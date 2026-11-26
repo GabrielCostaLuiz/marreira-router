@@ -6,8 +6,8 @@ contas de vários provedores. O que vale em TODA tarefa está aqui; o detalhe de
 
 ## Stack
 
-Next.js 16.4 (App Router, **sem** `cacheComponents`) · React 19 · TS estrito · Postgres 17 + Prisma 7 (adapter `pg`,
-client gerado em `src/generated/prisma`) · Vitest 5 · pnpm 11 · Node ≥ 24.14.
+Next.js 16.4 (App Router, **sem** `cacheComponents`, dev e build com **`--webpack`**) · React 19 · TS estrito ·
+Postgres 17 + Prisma 7 (adapter `pg`, client gerado em `src/generated/prisma`) · Vitest 5 · pnpm 11 · Node ≥ 24.14.
 
 ## Comandos
 
@@ -33,8 +33,8 @@ testes: o portão de todo commit) · `pnpm db:migrate`.
 
 ## Proibições
 
-- Não editar arquivo em `vendor/9router/` à mão: correção do upstream entra pelo script de sync; comportamento nosso
-  entra por adaptador em `src/upstream/`.
+- Não editar arquivo em `vendor/9router/` à mão: versão nova entra pelo `scripts/sync-9router.mjs`, correção no
+  código dele entra como `vendor/patches/NNN-*.patch`, comportamento nosso entra por adaptador em `src/upstream/`.
 - Não gravar configuração global de ferramenta do usuário (`~/.claude/settings.json`, `~/.codex/config.toml`): a
   tela de Integrações gera perfil isolado para colar.
 - Não criar senha padrão nem conta de admin com senha literal.
@@ -42,4 +42,5 @@ testes: o portão de todo commit) · `pnpm db:migrate`.
 ## Mapa
 
 - Plano da fase 1 (etapas E0-E8): seção "Etapas da fase 1" do `README.md`.
+- Motor do 9router (cópia, sync, patches, adaptadores, armadilhas do bundler e do uso de tokens): `.claude/rules/upstream.md`.
 - Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.

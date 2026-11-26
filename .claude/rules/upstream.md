@@ -1,0 +1,50 @@
+---
+paths:
+  - "vendor/**"
+  - "src/upstream/**"
+  - "scripts/sync-9router.mjs"
+  - "tools/aliases-do-tsconfig.ts"
+---
+
+# Motor do 9router (`vendor/9router/` + `src/upstream/`)
+
+O motor de tradução e de provedores é o `open-sse` do 9router (MIT), copiado em `vendor/9router/` com o **mesmo
+layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem disso. Versão e commit em
+`vendor/9router/UPSTREAM.json`.
+
+## Regras
+
+- **Nunca editar `vendor/9router/` à mão.** Atualizar = `node scripts/sync-9router.mjs --ref <tag>` (lista `COPIAR`
+  no script é a fonte única do que entra). Correção no código do upstream = arquivo novo em `vendor/patches/NNN-*.patch`
+  (gerar com `git diff --no-index --no-prefix a/<arq> b/<arq>`, caminhos relativos a `vendor/9router/`); o sync aplica
+  em ordem e FALHA se um patch não encaixar mais. Comportamento nosso = adaptador em `src/upstream/shims/`.
+- **Rodar o sync com o shell FORA de `vendor/`**: no Windows, pasta que é diretório atual de um processo não pode ser
+  apagada (EPERM no meio da cópia). O script é idempotente: rodar de novo resolve.
+- Código do app importa o motor **só pela fachada** `@/upstream` (`src/upstream/index.ts`), que define a pasta de dados
+  ANTES de o motor carregar. Sem isso o motor escreve em `~/.9router`, a pasta de um 9router instalado na máquina.
+- Aliases que o motor usa (`open-sse/*`, `@/lib/usageDb.js`, `@/lib/dataDir.js`, `open`, `ora`, `chalk`…) moram nos
+  `paths` do `tsconfig.json` (fonte única). O Vitest os deriva de lá (`tools/aliases-do-tsconfig.ts`), porque o
+  `tsconfigPaths` do Vite não vale para arquivos fora do `include` (o `vendor/` é excluído do typecheck).
+- Depois de qualquer sync: `pnpm test` (suíte de contrato `src/upstream/contrato.test.ts`, contra o provedor de mentira
+  `src/upstream/teste/provedor-falso.ts`) **e** `pnpm build` (o bundler acha coisas que o Vitest não acha).
+
+## Armadilhas já pagas
+
+- **Build com webpack, não Turbopack** (`next dev/build --webpack`, como o próprio 9router). O Turbopack avalia
+  `new Worker(path.join(process.cwd(), …))` do `deepseek-pow.js` em tempo de build: com o caminho fixo, falha porque
+  o arquivo mora em `vendor/`; com caminho variável, tenta empacotar o projeto inteiro.
+- `vendor/9router/package.json` **sem** `"type": "module"`: `src/mitm/antigravityIdeVersion.js` é CommonJS e, forçado
+  como ESM, vira "módulo sem exports".
+- O motor alcança arquivos de login pela CLI (`oauth/services/*.js`, `oauth/utils/ui.js`): por isso `open`, `ora` e
+  `chalk` têm adaptadores mudos. Servidor nunca abre navegador.
+- **Uso de tokens:** chega pelo `saveRequestUsage` (adaptador `shims/usageDb.ts`) ligado à tentativa por
+  AsyncLocalStorage (`comTentativa`), inclusive no fim de stream, depois de a rota já ter respondido.
+  - Patch 001: no stream OpenAI o uso real vem DEPOIS do `finish_reason`; sem o patch, a estimativa (chars/4 + 2000)
+    vencia o valor real no `Math.max` do `mergeUsage`.
+  - Patch 002: estimativa sai marcada (`estimado: true`).
+  - Sem stream e sem uso do upstream, o motor **não relata nada**: o executor registra "não relatado", nunca zero.
+  - O `usage` devolvido ao CLIENTE leva +2000 tokens (`BUFFER_TOKENS` do 9router, para o cliente compactar antes).
+    O registro interno guarda o valor real. Decidir na E4 se o cliente também vê o real.
+- O motor decide stream por `body.stream !== false`: pedido **sem** o campo vira stream. O executor normaliza
+  `stream` pelo endpoint antes de chamar (a spec da OpenAI e da Anthropic dizem `false` por padrão).
+- O detalhe que o motor relata traz o corpo do pedido e da resposta: o adaptador DESCARTA (só metadados).

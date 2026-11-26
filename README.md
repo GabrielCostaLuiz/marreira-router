@@ -7,17 +7,35 @@ combos por estágios, chaves com escopo por conta e o rastro de cada decisão.
 Nasce do protótipo de interface (`Prototipos/marreira-router`) e reaproveita o motor de tradução e de provedores do
 [9router](https://github.com/decolua/9router) (MIT), corrigindo o que faltava nele.
 
-> **Status:** fase 1 em construção. Pronto até aqui: fundação (E0). Ver o [plano por etapas](#etapas-da-fase-1).
+> **Status:** fase 1 em construção. Pronto até aqui: fundação (E0) e motor do 9router integrado (E1). Ver o
+> [plano por etapas](#etapas-da-fase-1).
 
 ## Stack
 
 | Camada | Escolha |
 |---|---|
-| App | Next.js 16.4 (App Router), React 19, TypeScript estrito |
+| App | Next.js 16.4 (App Router, build com **webpack**), React 19, TypeScript estrito |
 | Banco | Postgres 17 + Prisma 7 (adapter `pg`) |
-| Provedores e tradução | motor `open-sse` do 9router, copiado em `vendor/9router/` (etapa E1) |
+| Provedores e tradução | motor `open-sse` do 9router v0.5.123, copiado em [`vendor/9router/`](vendor/9router/NOTICE.md) |
 | Testes | Vitest 5 |
 | Gerenciador | pnpm 11 (Node ≥ 24.14) |
+
+## Motor do 9router
+
+O motor de tradução entre formatos (OpenAI, Anthropic, Responses, Gemini) e de chamada a cada provedor vem do
+9router, copiado **sem edição** em `vendor/9router/`. O que é nosso fica fora: a fachada tipada e os adaptadores em
+`src/upstream/`, e as correções ao código dele em [`vendor/patches/`](vendor/patches), aplicadas pelo script de sync.
+
+```bash
+node scripts/sync-9router.mjs --ref v0.5.124   # puxa outra versão, reaplica os patches
+pnpm test && pnpm build                        # a suíte de contrato diz se o motor novo continua servindo
+```
+
+| Patch | Corrige |
+|---|---|
+| 001 | no stream OpenAI, o uso real (que chega depois do `finish_reason`) perdia para a estimativa de +2000 tokens |
+| 002 | a estimativa de uso sai marcada como estimativa |
+| 003 | caminho do worker do DeepSeek Web configurável (`DEEPSEEK_POW_WORKER_PATH`) |
 
 ## Como rodar (desenvolvimento)
 
@@ -41,6 +59,7 @@ pnpm dev              # http://127.0.0.1:20140
 |---|---|
 | `DATABASE_URL` | conexão do Postgres |
 | `LOG_LEVEL` | nível do log (`info` por padrão; `silent` nos testes) |
+| `MR_DATA_DIR` | pasta de dados do motor (padrão `./data`); nunca a de um 9router instalado |
 
 O `.env.example` é a lista completa. Nenhum segredo é versionado.
 
@@ -56,7 +75,7 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 | Etapa | Conteúdo | Status |
 |---|---|---|
 | E0 | Fundação: projeto, banco, health check, documentação | pronto |
-| E1 | Motor do 9router copiado + adaptadores + suíte de contrato | — |
+| E1 | Motor do 9router copiado + adaptadores + suíte de contrato | pronto |
 | E2 | Modelo de dados + cofre de credenciais | — |
 | E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | — |
 | E4 | Proxy `/v1` (chat, messages, responses, models) | — |
