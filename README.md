@@ -93,6 +93,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 |---|---|---|
 | `X-MR-Accounts` / `X-MR-Exclude` | pedido | contas a usar / tirar (mesmo efeito de `modelo@conta` e `@!conta`; exige a chave permitir) |
 | `X-MR-Strategy` | pedido | troca a estratégia de escolha (exige a chave permitir) |
+| `X-MR-Session` | pedido | qual conversa é esta (`repo-api#feat-42`): mantém a sessão na mesma conta (afinidade); sem ele, vale a sessão que o cliente já manda |
 | `X-MR-Dry-Run: 1` | pedido | devolve o plano (estágios, candidatas, excluídas com motivo) sem chamar provedor |
 | `X-MR-Explain: 1` | pedido | devolve o rastro da decisão em `X-MR-Trace` |
 | `X-MR-Request-Id` | resposta | id do registro da requisição |
