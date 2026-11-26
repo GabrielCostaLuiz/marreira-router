@@ -19,6 +19,7 @@ export type {
   ResultadoDoChatCore,
 } from 'open-sse/handlers/chatCore.js';
 export { comTentativa, lerUso, tentativaAtual } from './contexto';
+export { comoChegaOSchema, pedeJsonSchema, type ChegadaDoSchema } from './saida-estruturada';
 export type { ContextoDaTentativa, DetalheDaTentativa, UsoDeTokens } from './contexto';
 
 export { handleChatCore, detectFormatByEndpoint, FORMATS, estimateInputTokens, getExecutor };

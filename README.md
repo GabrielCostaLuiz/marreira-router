@@ -169,6 +169,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | `X-MR-Request-Id` | resposta | id do registro da requisição |
 | `X-MR-Served` | resposta | conta e modelo que serviram (`cc@principal claude-opus-5-5`) |
 | `X-MR-Route` / `X-MR-Attempts` | resposta | combo e estágio (`dev-pesado#2`) / quantas tentativas |
+| `X-MR-Schema` | resposta | só em pedido com JSON schema: `nativo` (vai no campo de saída estruturada do provedor), `instrucao` (só no prompt) ou `ausente` (o provedor não tem como receber) |
 
 ## Etapas da fase 1
 
