@@ -8,8 +8,8 @@ Nasce do protótipo de interface (`Prototipos/marreira-router`) e reaproveita o 
 [9router](https://github.com/decolua/9router) (MIT), corrigindo o que faltava nele.
 
 > **Status:** fase 1 em construção. Pronto até aqui: fundação (E0), motor do 9router integrado (E1), modelo de
-> dados com cofre (E2), motor de roteamento (E3), proxy `/v1` (E4) e login + casca do painel (E5). As telas (E6) estão
-> saindo uma a uma. Ver o [plano por etapas](#etapas-da-fase-1).
+> dados com cofre (E2), motor de roteamento (E3), proxy `/v1` (E4), login + casca do painel (E5) e as telas com dados
+> reais (E6; falta só o login OAuth das assinaturas). Ver o [plano por etapas](#etapas-da-fase-1).
 
 ## Stack
 
@@ -114,7 +114,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | pronto |
 | E4 | Proxy `/v1` (chat, messages, responses, models) | pronto; falta `response_format` com JSON schema para Claude |
 | E5 | Login seguro + casca do painel | pronto (as telas com dados chegam na E6) |
-| E6 | Telas da fase 1 com dados reais | em andamento: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota, Integrações, Endpoint, Pools, Modelos, Regras e Configurações (geral, padrões, equipe por convite) prontas (conexão por chave, servidor local e compatível; login OAuth ainda não) |
+| E6 | Telas da fase 1 com dados reais | pronto: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota, Integrações, Endpoint, Pools, Modelos, Regras e Configurações (geral, padrões, equipe por convite). Conexão por chave, servidor local e compatível; falta o login OAuth das assinaturas (precisa de alguém entrar em cada conta) |
 | E7 | Importar do 9router | — |
 | E8 | Produção: Docker, compose, `scripts/deploy.sh` | — |
 
