@@ -8,7 +8,7 @@ Nasce do protótipo de interface (`Prototipos/marreira-router`) e reaproveita o 
 [9router](https://github.com/decolua/9router) (MIT), corrigindo o que faltava nele.
 
 > **Status:** fase 1 em construção. Pronto até aqui: fundação (E0), motor do 9router integrado (E1), modelo de
-> dados com cofre (E2) e motor de roteamento (E3). Ver o [plano por etapas](#etapas-da-fase-1).
+> dados com cofre (E2), motor de roteamento (E3) e proxy `/v1` (E4). Ver o [plano por etapas](#etapas-da-fase-1).
 
 ## Stack
 
@@ -61,6 +61,7 @@ pnpm dev              # http://127.0.0.1:20140
 | `LOG_LEVEL` | nível do log (`info` por padrão; `silent` nos testes) |
 | `MR_DATA_DIR` | pasta de dados do motor (padrão `./data`); nunca a de um 9router instalado |
 | `MR_MASTER_KEY` | chave mestra do cofre (32 bytes, `openssl rand -base64 32`); sem ela o app não abre o cofre |
+| `MR_PROXIES_CONFIAVEIS` | proxies reversos confiáveis na frente do app (padrão 0). Com 0, o IP do cliente é desconhecido e a lista de IPs de uma chave recusa tudo |
 
 O `.env.example` é a lista completa. Nenhum segredo é versionado.
 
@@ -69,7 +70,24 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 | Rota | O que é |
 |---|---|
 | `GET /api/health` | público e sem cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 ou 503 |
-| `/v1/*` | API compatível (chega na etapa E4); reescrita para `/api/v1/*` |
+| `POST /v1/chat/completions` | formato OpenAI (Cursor, Cline, SDKs OpenAI) |
+| `POST /v1/messages` | formato Anthropic (Claude Code) |
+| `POST /v1/messages/count_tokens` | estimativa local de tokens |
+| `POST /v1/responses` e `/v1/responses/compact` | Responses API (Codex) |
+| `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version` |
+
+Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_…` ou `x-api-key`) e é reescrito para
+`/api/v1/*`. Pedido sem `stream` responde JSON.
+
+| Cabeçalho | Sentido | O que faz |
+|---|---|---|
+| `X-MR-Accounts` / `X-MR-Exclude` | pedido | contas a usar / tirar (mesmo efeito de `modelo@conta` e `@!conta`; exige a chave permitir) |
+| `X-MR-Strategy` | pedido | troca a estratégia de escolha (exige a chave permitir) |
+| `X-MR-Dry-Run: 1` | pedido | devolve o plano (estágios, candidatas, excluídas com motivo) sem chamar provedor |
+| `X-MR-Explain: 1` | pedido | devolve o rastro da decisão em `X-MR-Trace` |
+| `X-MR-Request-Id` | resposta | id do registro da requisição |
+| `X-MR-Served` | resposta | conta e modelo que serviram (`cc@principal claude-opus-5-5`) |
+| `X-MR-Route` / `X-MR-Attempts` | resposta | combo e estágio (`dev-pesado#2`) / quantas tentativas |
 
 ## Etapas da fase 1
 
@@ -79,7 +97,7 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 | E1 | Motor do 9router copiado + adaptadores + suíte de contrato | pronto |
 | E2 | Modelo de dados + cofre de credenciais | pronto |
 | E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | pronto |
-| E4 | Proxy `/v1` (chat, messages, responses, models) | — |
+| E4 | Proxy `/v1` (chat, messages, responses, models) | pronto; falta `response_format` com JSON schema para Claude |
 | E5 | Login seguro + casca do painel | — |
 | E6 | Telas da fase 1 com dados reais | — |
 | E7 | Importar do 9router | — |

@@ -68,3 +68,32 @@ declare module 'open-sse/handlers/chatCore.js' {
 
   export function handleChatCore(args: ArgumentosDoChatCore): Promise<ResultadoDoChatCore>;
 }
+
+declare module 'open-sse/utils/usageTracking.js' {
+  /** Estimativa de tokens de entrada (~4 caracteres por token sobre o corpo inteiro). */
+  export function estimateInputTokens(body: unknown): number;
+}
+
+declare module 'open-sse/utils/sessionManager.js' {
+  export function resolveSessionIdentity(opts: {
+    headers?: Record<string, string>;
+    body?: unknown;
+    connectionId?: string;
+    workspaceId?: string;
+    scope?: string;
+  }): { sessionId: string; ephemeral: boolean };
+}
+
+declare module 'open-sse/executors/index.js' {
+  import type { CredenciaisDoMotor, LogDoMotor } from 'open-sse/handlers/chatCore.js';
+
+  export type ExecutorDoMotor = {
+    noAuth: boolean;
+    /** Token perto de expirar (pela antecedência de cada provedor). */
+    needsRefresh(credentials: CredenciaisDoMotor): boolean;
+    /** Renova o token; null quando o provedor não renova ou a renovação falhou. */
+    refreshCredentials(credentials: CredenciaisDoMotor, log?: LogDoMotor): Promise<Record<string, unknown> | null>;
+  };
+
+  export function getExecutor(provider: string): ExecutorDoMotor;
+}

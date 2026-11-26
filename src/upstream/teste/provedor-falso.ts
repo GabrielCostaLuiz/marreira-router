@@ -111,7 +111,10 @@ export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
       const caminho = (req.url ?? '').split('?')[0] ?? '';
       pedidos.push({ caminho, corpo, cabecalhos: req.headers });
       const modelo = String(corpo.model ?? '');
-      const erro = /erro-(\d{3})/.exec(modelo);
+      // Erro por modelo (`erro-429`) ou por CONTA: a chave com `erro-NNN` falha em qualquer modelo (é o que permite
+      // testar a troca de conta dentro do mesmo estágio).
+      const credencial = String(req.headers.authorization ?? req.headers['x-api-key'] ?? '');
+      const erro = /erro-(\d{3})/.exec(modelo) ?? /erro-(\d{3})/.exec(credencial);
       if (erro) {
         const status = Number(erro[1]);
         const extras: Record<string, string> = status === 429 ? { 'retry-after': '30' } : {};

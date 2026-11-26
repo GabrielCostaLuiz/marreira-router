@@ -5,8 +5,11 @@
 import './shims/dataDir';
 // Carrega o motor como o 9router faz: registra os tradutores e instala o fetch com proxy/keep-alive do upstream.
 import 'open-sse/index.js';
+import { getExecutor } from 'open-sse/executors/index.js';
 import { handleChatCore } from 'open-sse/handlers/chatCore.js';
 import { detectFormatByEndpoint, FORMATS } from 'open-sse/translator/formats.js';
+import { resolveSessionIdentity } from 'open-sse/utils/sessionManager.js';
+import { estimateInputTokens } from 'open-sse/utils/usageTracking.js';
 import { logDaArea } from '@/lib/log';
 
 export type {
@@ -18,7 +21,21 @@ export type {
 export { comTentativa, lerUso, tentativaAtual } from './contexto';
 export type { ContextoDaTentativa, DetalheDaTentativa, UsoDeTokens } from './contexto';
 
-export { handleChatCore, detectFormatByEndpoint, FORMATS };
+export { handleChatCore, detectFormatByEndpoint, FORMATS, estimateInputTokens, getExecutor };
+export type { ExecutorDoMotor } from 'open-sse/executors/index.js';
+
+const SEM_SESSAO = 'marreira-router:sem-sessao';
+const reservaDaSessao = resolveSessionIdentity({ headers: {}, body: {}, connectionId: SEM_SESSAO }).sessionId;
+
+/**
+ * Identidade da sessão do cliente (cache de prompt): o cabeçalho de sessão do Claude Code, o `prompt_cache_key` do
+ * Codex, `session_id`, ou a derivada da primeira resposta do assistente. Null quando não há nenhuma: o valor de
+ * reserva do motor é o mesmo para todo mundo e grudaria todas as sessões numa conta só.
+ */
+export function sessaoDoCliente(headers: Record<string, string>, body: unknown): string | null {
+  const { sessionId } = resolveSessionIdentity({ headers, body, connectionId: SEM_SESSAO });
+  return sessionId && sessionId !== reservaDaSessao ? sessionId : null;
+}
 
 const logMotor = logDaArea('motor-9router');
 

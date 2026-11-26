@@ -1,0 +1,433 @@
+// O executor do proxy `/v1`: autentica a chave, pede o plano ao motor de roteamento e percorre as candidatas chamando
+// o motor do 9router (`handleChatCore`) UMA conta por tentativa. Troca de conta só acontece antes de qualquer byte ir
+// ao cliente (a decisão sai do resultado da tentativa, que volta antes do corpo). Depois disso a resposta segue com
+// keep-alive, os cabeçalhos X-MR-* e o registro em lote.
+//
+// O que corrige do 9router: pedido sem `stream` responde JSON (lá, SSE); erro de credencial do PROVEDOR não volta
+// como 401 (o Claude Code acharia que a chave do Marreira Router morreu e pediria login); a mensagem de "prompt is
+// too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
+import { classificarFalha, decidir, efeitoNaConta, type ClasseDeFalha } from '@/engine/falhas';
+import { planejar } from '@/engine/planejar';
+import type { Candidata, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
+import { logDaArea } from '@/lib/log';
+import { estadoVivo, type EstadoVivo } from '@/server/estado';
+import { obterFoto, type FotoDoServidor } from '@/server/foto';
+import { comTentativa, detectFormatByEndpoint, estimateInputTokens, FORMATS, handleChatCore, logParaOMotor, sessaoDoCliente, type CredenciaisDoMotor, type UsoDeTokens } from '@/upstream';
+import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
+import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais } from './credenciais';
+import { comKeepAlive } from './keepalive';
+import { reservar } from './limitador';
+import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, saltosDeProxy, temImagem } from './pedido-http';
+import { novoIdDeRequisicao, registrar, type Registro, type Tentativa } from './registro';
+import { respostaDeErro } from './respostas';
+
+const log = logDaArea('proxy');
+
+export type EndpointDoProxy = '/v1/chat/completions' | '/v1/messages' | '/v1/responses' | '/v1/responses/compact';
+
+/** Teto de tentativas de uma requisição, somando todos os estágios. */
+const MAX_TENTATIVAS = 10;
+/** Sem stream, o motor só devolve quando a geração inteira acabou: o prazo do estágio não pode cortar resposta longa. */
+const PRAZO_MINIMO_SEM_STREAM_S = 300;
+/** Cabeçalhos do cliente que nunca seguem para o provedor (a chave do Marreira Router, cookies, os nossos X-MR-*). */
+const CABECALHOS_QUE_NAO_SEGUEM = /^(authorization|x-api-key|x-goog-api-key|cookie|x-mr-.*)$/i;
+
+type Resultado =
+  | { ok: true; resposta: Response; latenciaMs: number; uso: () => UsoDeTokens | null }
+  | { ok: false; status: number; mensagem: string; estourouTempo: boolean; renovaEm: number | null; latenciaMs: number };
+
+type Contexto = {
+  id: string;
+  inicio: number;
+  endpoint: EndpointDoProxy;
+  corpo: Record<string, unknown>;
+  querStream: boolean;
+  cabecalhos: Record<string, string>;
+  userAgent: string;
+  formato: string;
+  sessao: string | null;
+  servidor: FotoDoServidor;
+  foto: Foto;
+  estado: EstadoVivo;
+  plano: Plano;
+  explicar: boolean;
+  registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'rastro' | 'tentativas'>;
+};
+
+const cortar = (texto: string, n: number) => (texto.length > n ? `${texto.slice(0, n - 1)}…` : texto);
+
+export async function atender(request: Request, endpoint: EndpointDoProxy): Promise<Response> {
+  const inicio = Date.now();
+  const id = novoIdDeRequisicao();
+  const erro = (http: number, mensagem: string, extra: Record<string, string> = {}, codigo?: string) =>
+    respostaDeErro(endpoint, http, mensagem, { ...(codigo ? { codigo } : {}), cabecalhos: { 'X-MR-Request-Id': id, ...extra } });
+
+  const auth = await autenticar(request.headers);
+  if ('erro' in auth) {
+    log.warn({ id, endpoint, motivo: auth.erro }, 'pedido sem chave válida');
+    return erro(401, auth.erro === 'ausente' ? 'Falta a chave de API do Marreira Router (Authorization: Bearer mr_live_… ou x-api-key).' : 'Chave de API inválida.', {}, 'chave_invalida');
+  }
+  const { chave } = auth;
+
+  let corpo: Record<string, unknown>;
+  try {
+    const lido: unknown = await request.json();
+    if (!lido || typeof lido !== 'object' || Array.isArray(lido)) throw new Error('não é objeto');
+    corpo = lido as Record<string, unknown>;
+  } catch {
+    return erro(400, 'O corpo do pedido precisa ser um objeto JSON.', {}, 'corpo_invalido');
+  }
+
+  // A especificação (OpenAI e Anthropic) diz: sem `stream`, a resposta é JSON. O motor do 9router trata ausente como
+  // stream; aqui o campo vai sempre explícito.
+  const querStream = corpo.stream === true;
+  corpo.stream = querStream;
+  if (endpoint === '/v1/responses/compact') corpo._compact = true;
+
+  const servidor = await obterFoto();
+  const agora = Date.now();
+  const estado = estadoVivo();
+  const foto = estado.sobrepor(servidor.foto, agora);
+  const cabecalhos: Record<string, string> = {};
+  request.headers.forEach((valor, nome) => {
+    if (!CABECALHOS_QUE_NAO_SEGUEM.test(nome)) cabecalhos[nome] = valor;
+  });
+  const userAgent = request.headers.get('user-agent') ?? '';
+  const sessao = sessaoDoCliente(cabecalhos, corpo);
+  const tokensDeEntrada = estimateInputTokens(corpo);
+  const gasto = await gastoDaChave(chave.id, foto.padroes.fuso, agora);
+
+  const pedido: Pedido = {
+    chave,
+    modelo: typeof corpo.model === 'string' ? corpo.model : '',
+    contasDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-accounts')),
+    excluirDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-exclude')),
+    estrategiaDoCabecalho: estrategiaDoCabecalho(request.headers.get('x-mr-strategy')),
+    userAgent,
+    endpoint,
+    tokensDeEntrada,
+    temImagem: temImagem(corpo),
+    sessao,
+    ip: ipDoCliente(request.headers, saltosDeProxy()),
+    gasto,
+    agora,
+    aleatorio: Math.random,
+    afinidade: (chaveDoAlvo) => (sessao ? estado.afinidade(sessao, chaveDoAlvo, agora) : null),
+    rodizio: (chaveDoAlvo) => estado.rodizio(chaveDoAlvo),
+  };
+  const plano = planejar(foto, pedido);
+
+  if (cabecalhoLigado(request.headers.get('x-mr-dry-run'))) {
+    return Response.json({ object: 'mr.dry_run', id, plan: plano }, { headers: { 'X-MR-Request-Id': id, 'Cache-Control': 'no-store' } });
+  }
+
+  const registroBase: Contexto['registroBase'] = {
+    id,
+    em: new Date(inicio),
+    chaveId: chave.id,
+    cliente: nomeDoCliente(userAgent),
+    userAgent,
+    endpoint,
+    modeloPedido: pedido.modelo,
+    comboId: plano.comboId,
+    regraId: plano.regras[0] ?? null,
+    seletor: plano.pedido?.seletor.join(',') || null,
+    stream: querStream,
+    fuso: foto.padroes.fuso,
+  };
+  const recusar = (http: number, codigo: string, mensagem: string, extra: Record<string, string> = {}) => {
+    registrar({ ...registroBase, status: http, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: codigo, rastro: plano.passos, tentativas: [] });
+    return erro(http, mensagem, extra, codigo);
+  };
+
+  if (plano.bloqueio) {
+    const { http, codigo, mensagem } = plano.bloqueio;
+    return recusar(http, codigo, mensagem, http === 503 ? { 'Retry-After': '30' } : {});
+  }
+
+  const reserva = reservar(chave.id, chave.limites, tokensDeEntrada, agora);
+  if ('recusa' in reserva) {
+    return recusar(429, 'limite_da_chave', `A chave "${chave.nome}" atingiu o ${reserva.recusa.motivo}.`, { 'Retry-After': String(reserva.recusa.tenteEmS) });
+  }
+
+  const ctx: Contexto = {
+    id,
+    inicio,
+    endpoint,
+    corpo,
+    querStream,
+    cabecalhos,
+    userAgent,
+    formato: detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI,
+    sessao,
+    servidor,
+    foto,
+    estado,
+    plano,
+    explicar: cabecalhoLigado(request.headers.get('x-mr-explain')),
+    registroBase,
+  };
+  let entregueAoStream = false;
+  try {
+    const resposta = await percorrer(ctx, chave.id, () => {
+      entregueAoStream = true;
+      return reserva.liberar;
+    });
+    return resposta;
+  } catch (falha) {
+    log.error({ id, erro: (falha as Error).message }, 'falha inesperada no executor');
+    return erro(500, 'Falha interna do Marreira Router ao atender o pedido.', {}, 'erro_interno');
+  } finally {
+    if (!entregueAoStream) reserva.liberar();
+  }
+}
+
+async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () => () => void): Promise<Response> {
+  const { plano, estado, foto, servidor } = ctx;
+  const passos: PassoDoRastro[] = [...plano.passos];
+  const tentativas: Tentativa[] = [];
+  let ultima: { status: number; mensagem: string; classe: ClasseDeFalha; ref: string } | null = null;
+  let menorVolta: number | null = null;
+  const haProximo = (i: number) => plano.estagios.slice(i + 1).some((e) => e.candidatas.length > 0);
+
+  laco: for (const [i, estagio] of plano.estagios.entries()) {
+    let noEstagio = 0;
+    for (const [j, candidata] of estagio.candidatas.entries()) {
+      if (noEstagio >= estagio.tentativas) break;
+      if (tentativas.length >= MAX_TENTATIVAS) break laco;
+      noEstagio += 1;
+      const r = await tentar(ctx, candidata, estagio, tentativas.length + 1);
+      const titulo = `${candidata.ref} · ${estagio.modelo}`;
+
+      if (r.ok) {
+        tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'ok', status: r.resposta.status, erro: null, latenciaMs: r.latenciaMs });
+        passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: `Respondeu em ${r.latenciaMs} ms`, ms: r.latenciaMs });
+        passos.push({ tipo: 'fim', estado: 'ok', titulo: `Servido por ${candidata.ref}`, detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
+        return entregar(ctx, chaveId, { estagio, indice: i, candidata, resultado: r, passos, tentativas, entregarAoStream });
+      }
+
+      tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
+      passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${r.status || 'sem resposta'} · ${r.mensagem}`, 300), ms: r.latenciaMs });
+      const classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
+      ultima = { status: r.status, mensagem: r.mensagem, classe, ref: candidata.ref };
+      const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';
+      const efeito = efeitoNaConta({
+        classe,
+        status: r.status,
+        mensagem: r.mensagem,
+        agora: Date.now(),
+        esperaMaximaMin: servidor.configuracao.defaults.cooldownMaxMin,
+        renovaEm: r.renovaEm,
+        falhasSeguidas: estado.falhasSeguidas(candidata.contaId) + (contaComoFalhaSeguida ? 1 : 0),
+        fuso: foto.padroes.fuso,
+      });
+      estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida);
+      if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
+      log.info({ id: ctx.id, conta: candidata.ref, modelo: estagio.modelo, status: r.status, classe }, 'tentativa falhou');
+
+      const passo = decidir({ estagio, tentativasNoEstagio: noEstagio, restamCandidatas: j + 1 < estagio.candidatas.length, haProximoEstagio: haProximo(i), classe });
+      if (passo === 'devolver') break laco;
+      if (passo === 'proximo-estagio') {
+        passos.push({ tipo: 'estagio', estado: 'info', titulo: 'Avança de estágio', detalhe: `Falha de ${classe} e o estágio ${i + 1} deixa avançar.` });
+        continue laco;
+      }
+    }
+  }
+
+  // Nenhuma tentativa serviu.
+  const http = statusParaOCliente(ultima);
+  const mensagem = !ultima
+    ? 'Nenhuma conta disponível.'
+    : ultima.classe === 'client' || ultima.classe === 'context'
+      ? ultima.mensagem // o cliente precisa da mensagem do provedor como veio ("prompt is too long" → compactação)
+      : `Nenhuma conta conseguiu atender (${tentativas.length} ${tentativas.length === 1 ? 'tentativa' : 'tentativas'}). Última: ${ultima.ref} respondeu ${ultima.status || 'sem resposta'} · ${cortar(ultima.mensagem, 300)}`;
+  passos.push({ tipo: 'fim', estado: 'fail', titulo: 'Nenhuma tentativa serviu', detalhe: cortar(mensagem, 300) });
+  registrar({
+    ...ctx.registroBase,
+    status: http,
+    contaServidaId: null,
+    modeloServido: null,
+    latenciaMs: Date.now() - ctx.inicio,
+    primeiroTokenMs: null,
+    uso: null,
+    custoUsd: null,
+    equivalenteUsd: null,
+    motivoDoBloqueio: ultima ? `falha_${ultima.classe}` : 'sem_rota',
+    rastro: passos,
+    tentativas,
+  });
+  const extra: Record<string, string> = { 'X-MR-Attempts': String(tentativas.length) };
+  if (http === 429 || http === 503) extra['Retry-After'] = String(menorVolta ? Math.max(1, Math.ceil((menorVolta - Date.now()) / 1000)) : 30);
+  if (ctx.explicar) extra['X-MR-Trace'] = rastroNoCabecalho(passos);
+  return respostaDeErro(ctx.endpoint, http, mensagem, { codigo: ultima ? `upstream_${ultima.classe}` : 'sem_rota', cabecalhos: { 'X-MR-Request-Id': ctx.id, ...extra } });
+}
+
+/** O status que o CLIENTE recebe quando todas as tentativas falharam. */
+export function statusParaOCliente(ultima: { status: number; classe: ClasseDeFalha } | null): number {
+  if (!ultima) return 503;
+  switch (ultima.classe) {
+    case 'quota':
+      return 429;
+    case 'timeout':
+      return 504;
+    case 'auth':
+      // A credencial recusada é a da CONTA no provedor, não a chave do cliente: 401 aqui faria o Claude Code pedir login.
+      return 503;
+    case '5xx':
+      return ultima.status >= 500 && ultima.status <= 599 ? ultima.status : 502;
+    default:
+      return ultima.status >= 400 && ultima.status <= 499 ? ultima.status : 400;
+  }
+}
+
+async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlanejado, n: number): Promise<Resultado> {
+  const t0 = Date.now();
+  const falhou = (status: number, mensagem: string, extra: Partial<Extract<Resultado, { ok: false }>> = {}): Resultado => ({
+    ok: false,
+    status,
+    mensagem,
+    estourouTempo: false,
+    renovaEm: null,
+    latenciaMs: Date.now() - t0,
+    ...extra,
+  });
+
+  let credenciais: CredenciaisDoMotor;
+  try {
+    credenciais = await garantirTokenValido(candidata.upstreamId, candidata.contaId, await lerCredenciais(candidata.contaId));
+  } catch (e) {
+    if (e instanceof CredencialIlegivel) return falhou(401, e.message);
+    return falhou(0, `não foi possível ler a credencial: ${(e as Error).message}`);
+  }
+
+  const config = ctx.servidor.configDosProvedores.get(candidata.provedorId);
+  const credentials: CredenciaisDoMotor = {
+    ...credenciais,
+    connectionId: candidata.contaId,
+    providerSpecificData: { ...credenciais.providerSpecificData, ...(config?.baseUrl ? { baseUrl: config.baseUrl } : {}) },
+  };
+  const medida: { uso: UsoDeTokens | null } = { uso: null };
+  const prazoS = ctx.querStream ? estagio.timeoutS : Math.max(estagio.timeoutS, PRAZO_MINIMO_SEM_STREAM_S);
+
+  const chamada = comTentativa({ id: `${ctx.id}#${n}`, aoUsar: (uso) => (medida.uso = uso) }, () =>
+    handleChatCore({
+      body: { ...ctx.corpo, model: `${candidata.upstreamId}/${estagio.modelo}` },
+      modelInfo: { provider: candidata.upstreamId, model: estagio.modelo },
+      credentials,
+      log: logParaOMotor,
+      clientRawRequest: { endpoint: ctx.endpoint, body: ctx.corpo, headers: ctx.cabecalhos },
+      connectionId: candidata.contaId,
+      userAgent: ctx.userAgent,
+      sourceFormatOverride: ctx.formato,
+      providerThinking: config && config.thinking !== 'auto' ? { mode: config.thinking } : null,
+      providerOverrides: config && Object.keys(config.headers).length ? { headers: config.headers } : null,
+      onCredentialsRefreshed: (novas) => aoRenovarNoMotor(candidata.contaId, credenciais, novas),
+    }),
+  );
+
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<'prazo'>((resolver) => {
+    relogio = setTimeout(() => resolver('prazo'), prazoS * 1000);
+  });
+  try {
+    const r = await Promise.race([chamada, prazo]);
+    if (r === 'prazo') {
+      // A chamada segue no motor até o tempo de conexão dele; se ainda vier resposta, é descartada (corpo cancelado).
+      chamada.then(
+        (tarde) => {
+          if (tarde.success) void tarde.response.body?.cancel().catch(() => undefined);
+        },
+        () => undefined,
+      );
+      return falhou(504, `sem resposta em ${prazoS} s`, { estourouTempo: true });
+    }
+    if (!r.success) return falhou(r.status, r.error || 'erro do provedor', { renovaEm: r.resetsAtMs ?? null });
+    return { ok: true, resposta: r.response, latenciaMs: Date.now() - t0, uso: () => medida.uso };
+  } catch (e) {
+    return falhou(0, (e as Error).message || 'falha de rede');
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
+function rastroNoCabecalho(passos: PassoDoRastro[]): string {
+  const compacto = passos.map((p) => [p.estado, p.titulo, p.detalhe]);
+  return cortar(encodeURIComponent(JSON.stringify(compacto)), 7_500);
+}
+
+function entregar(
+  ctx: Contexto,
+  chaveId: string,
+  a: {
+    estagio: EstagioPlanejado;
+    indice: number;
+    candidata: Candidata;
+    resultado: Extract<Resultado, { ok: true }>;
+    passos: PassoDoRastro[];
+    tentativas: Tentativa[];
+    entregarAoStream: () => () => void;
+  },
+): Response | Promise<Response> {
+  const { estagio, candidata, resultado, passos, tentativas } = a;
+  const { estado, foto } = ctx;
+  const agora = Date.now();
+  const servida = foto.contas.find((c) => c.id === candidata.contaId);
+  if (servida) estado.registrarSucesso(candidata.contaId, agora, resultado.latenciaMs, servida);
+  estado.avancarRodizio(estagio.chaveDoAlvo);
+  if (ctx.sessao && estagio.sticky) estado.lembrar(ctx.sessao, estagio.chaveDoAlvo, candidata.contaId, agora);
+
+  const cabecalhos = new Headers(resultado.resposta.headers);
+  cabecalhos.delete('content-length');
+  cabecalhos.delete('content-encoding');
+  cabecalhos.set('X-MR-Request-Id', ctx.id);
+  cabecalhos.set('X-MR-Served', `${candidata.ref} ${estagio.modelo}`);
+  cabecalhos.set('X-MR-Route', ctx.plano.comboId ? `${ctx.plano.comboId}#${a.indice + 1}` : (ctx.plano.pedido?.tipo ?? 'auto'));
+  cabecalhos.set('X-MR-Attempts', String(tentativas.length));
+  if (ctx.explicar) cabecalhos.set('X-MR-Trace', rastroNoCabecalho(passos));
+
+  const modelo = foto.modelos.find((m) => m.id === estagio.modelo);
+  const fechar = (status: number, primeiroTokenMs: number | null) => {
+    const uso = resultado.uso();
+    const equivalente = custoDoUso(uso, modelo);
+    // Assinatura, grátis e local não cobram por uso: custo 0, e o equivalente mostra quanto sairia pela API.
+    const custo = candidata.custoZero ? (equivalente === null ? null : 0) : equivalente;
+    if (custo) somarGastoPendente(chaveId, custo);
+    if (uso) estado.registrarTokens(candidata.contaId, Date.now(), uso.entrada + uso.saida);
+    registrar({
+      ...ctx.registroBase,
+      status,
+      contaServidaId: candidata.contaId,
+      modeloServido: estagio.modelo,
+      latenciaMs: Date.now() - ctx.inicio,
+      primeiroTokenMs,
+      uso: uso ? { entrada: uso.entrada, saida: uso.saida, cache: uso.cache, estimado: uso.estimado } : null,
+      custoUsd: custo,
+      equivalenteUsd: equivalente,
+      motivoDoBloqueio: null,
+      rastro: passos,
+      tentativas,
+    });
+  };
+
+  const tipo = cabecalhos.get('content-type') ?? '';
+  if (resultado.resposta.body && tipo.includes('text/event-stream')) {
+    const liberar = a.entregarAoStream();
+    const corpo = comKeepAlive(resultado.resposta.body, {
+      intervaloMs: ctx.servidor.configuracao.defaults.keepAliveS * 1000,
+      formato: ctx.endpoint === '/v1/messages' ? 'anthropic' : 'comentario',
+      aoTerminar: (fim) => {
+        liberar();
+        // O uso chega no último evento do stream: espera a volta do laço para o motor terminar de anotar.
+        setTimeout(() => fechar(fim.motivo === 'fim' ? resultado.resposta.status : fim.motivo === 'cancelado' ? 499 : 502, fim.primeiroByteEm ? fim.primeiroByteEm - ctx.inicio : null), 0);
+      },
+    });
+    cabecalhos.set('Cache-Control', 'no-cache');
+    cabecalhos.set('X-Accel-Buffering', 'no');
+    return new Response(corpo, { status: resultado.resposta.status, headers: cabecalhos });
+  }
+
+  return resultado.resposta.arrayBuffer().then((bytes) => {
+    fechar(resultado.resposta.status, Date.now() - ctx.inicio);
+    return new Response(bytes, { status: resultado.resposta.status, headers: cabecalhos });
+  });
+}

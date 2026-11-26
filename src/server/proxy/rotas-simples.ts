@@ -1,0 +1,38 @@
+// As duas rotas do `/v1` que não chamam provedor: a lista de modelos e a contagem de tokens. Também exigem a chave.
+import { estadoVivo } from '@/server/estado';
+import { obterFoto } from '@/server/foto';
+import { autenticar, gastoDaChave } from './chave';
+import { estimarTokensAnthropic } from './contar-tokens';
+import { modelosDaChave, respostaDeModelos } from './modelos';
+import { ipDoCliente, saltosDeProxy } from './pedido-http';
+import { respostaDeErro } from './respostas';
+
+const SEM_CACHE = { 'Cache-Control': 'no-store' };
+const MENSAGEM_SEM_CHAVE = 'Falta uma chave de API válida do Marreira Router (Authorization: Bearer mr_live_… ou x-api-key).';
+
+export async function listarModelos(request: Request): Promise<Response> {
+  const formato = request.headers.has('anthropic-version') ? 'anthropic' : 'openai';
+  const endpoint = formato === 'anthropic' ? '/v1/messages' : '/v1/models';
+  const auth = await autenticar(request.headers);
+  if ('erro' in auth) return respostaDeErro(endpoint, 401, MENSAGEM_SEM_CHAVE, { codigo: 'chave_invalida' });
+  const servidor = await obterFoto();
+  const agora = Date.now();
+  const foto = estadoVivo().sobrepor(servidor.foto, agora);
+  const gasto = await gastoDaChave(auth.chave.id, foto.padroes.fuso, agora);
+  const modelos = modelosDaChave(foto, auth.chave, { ip: ipDoCliente(request.headers, saltosDeProxy()), gasto, agora });
+  return Response.json(respostaDeModelos(modelos, formato, new Date(servidor.tiradaEm)), { headers: SEM_CACHE });
+}
+
+export async function contarTokens(request: Request): Promise<Response> {
+  const endpoint = '/v1/messages/count_tokens';
+  const auth = await autenticar(request.headers);
+  if ('erro' in auth) return respostaDeErro(endpoint, 401, MENSAGEM_SEM_CHAVE, { codigo: 'chave_invalida' });
+  let corpo: unknown;
+  try {
+    corpo = await request.json();
+  } catch {
+    corpo = null;
+  }
+  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return respostaDeErro(endpoint, 400, 'O corpo do pedido precisa ser um objeto JSON.');
+  return Response.json({ input_tokens: estimarTokensAnthropic(corpo as Record<string, unknown>) }, { headers: SEM_CACHE });
+}

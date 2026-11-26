@@ -1,0 +1,113 @@
+// Credenciais das contas no caminho quente: lidas do banco (cifradas), decifradas só na tentativa, renovadas ANTES de
+// expirar e gravadas de volta quando o motor do 9router as renova sozinho (401 → refresh → `onCredentialsRefreshed`).
+//
+// A renovação tem trava por conta. OpenAI (Codex) e outros GIRAM o refresh token a cada renovação: duas requisições
+// renovando ao mesmo tempo com o mesmo token fazem o provedor revogar a sessão inteira (a conta desloga). Com a trava,
+// a segunda espera a primeira e usa o token novo.
+import type { CredenciaisDoMotor } from '@/upstream';
+import { getExecutor, logParaOMotor } from '@/upstream';
+import { logDaArea } from '@/lib/log';
+import { cofre } from '@/server/cofre';
+import { db } from '@/server/db';
+
+const log = logDaArea('credenciais');
+const VALIDADE_MS = 30_000;
+
+const cache = new Map<string, { dados: Uint8Array; dataKeyId: number; ate: number }>();
+const renovando = new Map<string, Promise<CredenciaisDoMotor>>();
+
+export class CredencialIlegivel extends Error {}
+
+export async function lerCredenciais(contaId: string, agora = Date.now()): Promise<CredenciaisDoMotor> {
+  let guardada = cache.get(contaId);
+  if (!guardada || guardada.ate <= agora) {
+    const linha = await db().account.findUnique({ where: { id: contaId }, select: { credentials: true, dataKeyId: true } });
+    if (!linha) throw new CredencialIlegivel('a conta não existe mais');
+    guardada = { dados: linha.credentials, dataKeyId: linha.dataKeyId, ate: agora + VALIDADE_MS };
+    cache.set(contaId, guardada);
+  }
+  try {
+    return await cofre().decifrarCredencial<CredenciaisDoMotor>(contaId, guardada.dados, guardada.dataKeyId);
+  } catch {
+    // Chave-mestra trocada, dado corrompido ou credencial de outra conta: nunca tentar com ela.
+    throw new CredencialIlegivel('a credencial não abre com a chave-mestra atual do cofre');
+  }
+}
+
+function expiraEm(c: Record<string, unknown>): Date | null {
+  if (typeof c.expiresAt === 'string' || typeof c.expiresAt === 'number') {
+    const d = new Date(c.expiresAt);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+/** Junta o que o provedor devolveu na renovação com a credencial atual (mesma regra do 9router). */
+export function mesclarRenovacao(atual: CredenciaisDoMotor, nova: Record<string, unknown>, agora = Date.now()): CredenciaisDoMotor {
+  const { expiresIn, ...resto } = nova;
+  delete resto.existingProviderSpecificData; // campo de trânsito do 9router, não é credencial
+  const expiresAt =
+    typeof expiresIn === 'number' && expiresIn > 0 ? new Date(agora + expiresIn * 1000).toISOString() : typeof resto.expiresAt === 'string' ? resto.expiresAt : atual.expiresAt;
+  const psd = resto.providerSpecificData as Record<string, unknown> | undefined;
+  return {
+    ...atual,
+    ...resto,
+    ...(expiresAt ? { expiresAt } : {}),
+    providerSpecificData: psd ? { ...atual.providerSpecificData, ...psd } : atual.providerSpecificData,
+    lastRefreshAt: new Date(agora).toISOString(),
+  };
+}
+
+export async function gravarCredenciais(contaId: string, credenciais: CredenciaisDoMotor): Promise<void> {
+  const { dados, dataKeyId } = await cofre().cifrarCredencial(contaId, credenciais);
+  await db().account.update({ where: { id: contaId }, data: { credentials: Uint8Array.from(dados), dataKeyId, tokenExpiresAt: expiraEm(credenciais) } });
+  cache.set(contaId, { dados, dataKeyId, ate: Date.now() + VALIDADE_MS });
+}
+
+/** Renova o token se estiver perto de expirar. Falha na renovação não impede a tentativa: o motor tenta de novo no 401. */
+export async function garantirTokenValido(upstreamId: string, contaId: string, credenciais: CredenciaisDoMotor): Promise<CredenciaisDoMotor> {
+  const executor = getExecutor(upstreamId);
+  if (executor.noAuth || !credenciais.refreshToken || !executor.needsRefresh(credenciais)) return credenciais;
+  const emCurso = renovando.get(contaId);
+  if (emCurso) return emCurso;
+  const tarefa = (async () => {
+    try {
+      // Relê do banco dentro da trava: outro processo (ou a tarefa de fundo) pode ter renovado agora há pouco.
+      cache.delete(contaId);
+      const atual = await lerCredenciais(contaId);
+      if (!executor.needsRefresh(atual)) return atual;
+      const nova = await executor.refreshCredentials(atual, logParaOMotor);
+      if (!nova || !(nova.accessToken || nova.apiKey || nova.copilotToken)) {
+        log.warn({ contaId, upstreamId }, 'renovação antecipada do token não devolveu credencial: segue com a atual');
+        return atual;
+      }
+      const mesclada = mesclarRenovacao(atual, nova);
+      await gravarCredenciais(contaId, mesclada);
+      log.info({ contaId, upstreamId }, 'token renovado antes de expirar');
+      return mesclada;
+    } catch (erro) {
+      log.warn({ contaId, upstreamId, erro: (erro as Error).message }, 'renovação antecipada do token falhou: segue com a atual');
+      return credenciais;
+    } finally {
+      renovando.delete(contaId);
+    }
+  })();
+  renovando.set(contaId, tarefa);
+  return tarefa;
+}
+
+/** O motor renovou sozinho (depois de um 401): grava a nova credencial. */
+export async function aoRenovarNoMotor(contaId: string, atual: CredenciaisDoMotor, nova: Record<string, unknown>): Promise<void> {
+  try {
+    await gravarCredenciais(contaId, mesclarRenovacao(atual, nova));
+    log.info({ contaId }, 'token renovado pelo motor depois de um 401');
+  } catch (erro) {
+    log.error({ contaId, erro: (erro as Error).message }, 'não foi possível gravar o token renovado');
+  }
+}
+
+/** Quem grava credencial por fora (conectar conta, importar) chama isto. */
+export function esquecerCredencial(contaId?: string): void {
+  if (contaId) cache.delete(contaId);
+  else cache.clear();
+}
