@@ -9,6 +9,7 @@ import { estadoVivo } from '@/server/estado';
 import { chaveDoBanco, obterFoto } from '@/server/foto';
 import { gastoDaChave } from '@/server/proxy/chave';
 import { custoDoUso, listaDoCabecalho } from '@/server/proxy/pedido-http';
+import { comoChegaOSchema, FORMATS } from '@/upstream';
 
 export const CLIENTES_DE_EXEMPLO = ['claude-cli/2.4.1', 'codex-cli/0.61', 'cursor/1.9', 'opencode/1.2', 'github-actions', 'curl/8.9'];
 
@@ -23,6 +24,8 @@ export const esquemaDaSimulacao = z.object({
   sessao: texto(200),
   ip: texto(64),
   imagem: z.boolean().default(false),
+  /** O pedido traz JSON schema de saída (simula um cliente OpenAI: `/v1/chat/completions`). */
+  schema: z.boolean().default(false),
 });
 export type Simulacao = z.infer<typeof esquemaDaSimulacao>;
 
@@ -38,6 +41,7 @@ export function simulacaoDaUrl(params: Record<string, string | string[] | undefi
     sessao: um('sessao'),
     ip: um('ip'),
     imagem: um('imagem') === '1',
+    schema: um('schema') === '1',
   });
   return lido.success ? lido.data : null;
 }
@@ -60,6 +64,7 @@ export async function simularRota(s: Simulacao, agora = Date.now()) {
     endpoint: '/v1/chat/completions',
     tokensDeEntrada: s.tokens,
     temImagem: s.imagem,
+    garanteSchema: s.schema ? (p) => comoChegaOSchema(p.upstreamId, FORMATS.OPENAI) === 'nativo' : null,
     sessao,
     ip: s.ip || null,
     gasto: await gastoDaChave(chave.id, foto.padroes.fuso, agora),
@@ -122,16 +127,17 @@ export async function dadosDoSimulador() {
   const automatico = foto.provedores.find((p) => p.autoRoute)?.modelos.find((x) => x !== '*');
   const exemplos: Array<{ rotulo: string; s: Simulacao }> = [];
   if (ativa) {
-    const base = { chave: ativa.id, cliente: 'claude-cli/2.4.1', tokens: 30_000, contas: '', sessao: '', ip: '', imagem: false };
+    const base = { chave: ativa.id, cliente: 'claude-cli/2.4.1', tokens: 30_000, contas: '', sessao: '', ip: '', imagem: false, schema: false };
     if (combo) exemplos.push({ rotulo: `Combo ${combo.id}`, s: { ...base, modelo: combo.id, tokens: 42_000 } });
     if (conta && modeloDaConta) exemplos.push({ rotulo: 'Conta específica', s: { ...base, modelo: `${conta.provedorId}/${modeloDaConta}@${conta.alias}` } });
     if (automatico) exemplos.push({ rotulo: 'Automático (sem prefixo)', s: { ...base, modelo: automatico, cliente: 'codex-cli/0.61' } });
     if (automatico) exemplos.push({ rotulo: 'Contexto gigante', s: { ...base, modelo: automatico, tokens: 320_000 } });
     if (combo) exemplos.push({ rotulo: 'Com imagem', s: { ...base, modelo: combo.id, imagem: true } });
+    if (combo) exemplos.push({ rotulo: 'Com JSON schema', s: { ...base, modelo: combo.id, cliente: 'meu-app/1.0', schema: true } });
     exemplos.push({ rotulo: 'Modelo que não existe', s: { ...base, modelo: 'modelo-que-nao-existe' } });
   }
   const revogada = chaves.find((k) => k.status === 'revoked');
-  if (revogada && combo) exemplos.push({ rotulo: 'Chave revogada', s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false } });
+  if (revogada && combo) exemplos.push({ rotulo: 'Chave revogada', s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, schema: false } });
 
   return { chaves, sugestoes: [...sugestoes].slice(0, 200), exemplos, padrao: exemplos[0]?.s ?? null };
 }

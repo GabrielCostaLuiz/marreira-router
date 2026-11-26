@@ -135,6 +135,36 @@ describe('capacidade e contexto (o 9router trocava calado)', () => {
     expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
   });
 
+  describe('pedido com JSON schema (decisão do Paulo, 26/11/2026: conta que não garante fica fora)', () => {
+    const soClaudeECodex = (p: { id: string }) => p.id === 'cc' || p.id === 'cx';
+
+    it('o estágio de quem não garante fica sem candidata, com o motivo; os outros seguem', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', garanteSchema: soClaudeECodex }));
+      expect(refs(plano, 0)).toEqual(['cc@principal', 'cc@time-b']);
+      expect(refs(plano, 1)).toEqual(['cx@principal', 'cx@secundaria']);
+      expect(refs(plano, 2)).toEqual([]);
+      expect(motivoDe(plano, 'glm@coding', 2)).toBe('GLM (Z.ai) não garante o JSON schema pedido');
+      expect(plano.bloqueio).toBeNull();
+    });
+
+    it('nenhuma conta da rota garante: 400 que diz por quê (esperar não resolve)', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato', garanteSchema: soClaudeECodex }));
+      expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'schema_sem_garantia' });
+    });
+
+    it('o inverso: quem garante existe mas está em espera → 503 de sempre, não 400', () => {
+      const foto = fotoDeExemplo();
+      foto.contas = foto.contas.map((c) => (c.provedorId === 'cc' ? { ...c, status: 'cooldown', cooldownAte: AGORA + 60_000 } : c));
+      const plano = planejar(foto, pedidoDeExemplo({ modelo: 'cc/claude-opus-5-5', garanteSchema: soClaudeECodex }));
+      expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    });
+
+    it('sem schema no pedido, nada muda', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato' }));
+      expect(refs(plano, 0)).toEqual(['glm@coding']);
+    });
+  });
+
   it('pedido maior que o contexto do modelo: candidata sai antes de gastar uma tentativa', () => {
     const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', tokensDeEntrada: 300_000 }));
     expect(refs(plano, 0)).toEqual([]);
