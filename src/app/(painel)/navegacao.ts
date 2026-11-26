@@ -4,10 +4,11 @@
 import type { NomeDoIcone } from '@/components/icone';
 import type { Permissao } from '@/server/auth/papeis';
 
-export type Tela = { id: string; rotulo: string; caminho: string; icone: NomeDoIcone; permissao: Permissao; pronta: boolean };
+export type Tela = { id: string; rotulo: string; caminho: string; icone: NomeDoIcone; permissao: Permissao };
 export type Area = { grupo: string; curto: string; icone: NomeDoIcone; descricao: string; telas: Tela[] };
 
-const tela = (id: string, rotulo: string, caminho: string, icone: NomeDoIcone, permissao: Permissao = 'painel.ver', pronta = false): Tela => ({ id, rotulo, caminho, icone, permissao, pronta });
+// Tela sem página própria cai na provisória (`[...tela]`), que diz o que ela vai ter.
+const tela = (id: string, rotulo: string, caminho: string, icone: NomeDoIcone, permissao: Permissao = 'painel.ver'): Tela => ({ id, rotulo, caminho, icone, permissao });
 
 export const AREAS: Area[] = [
   {
@@ -49,7 +50,7 @@ export const AREAS: Area[] = [
     curto: 'Sistema',
     icone: 'settings',
     descricao: 'Segurança e preferências',
-    telas: [tela('security', 'Segurança da conta', '/seguranca', 'shield', 'painel.ver', true), tela('settings', 'Configurações', '/configuracoes', 'settings', 'configuracoes.editar')],
+    telas: [tela('security', 'Segurança da conta', '/seguranca', 'shield'), tela('settings', 'Configurações', '/configuracoes', 'settings', 'configuracoes.editar')],
   },
 ];
 
