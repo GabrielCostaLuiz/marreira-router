@@ -1,5 +1,10 @@
 // Modelo de dados do Marreira Router. Fonte do desenho: `js/data/seed.js` do protótipo (Prototipos/marreira-router).
 // Prisma 7: a URL do banco vem do `prisma.config.ts`.
+//
+// Colunas `Json` têm forma validada por Zod em `src/engine/esquemas.ts` (fonte única, usada pelo motor e pelo
+// servidor). O caminho quente do proxy NÃO lê estas tabelas a cada requisição: carrega em memória e invalida por
+// LISTEN/NOTIFY; o estado vivo das contas (espera, circuito, cota) é gravado de forma assíncrona.
+// As tabelas do login (usuário, sessão, 2FA, passkey) entram na E5, geradas pelo better-auth.
 
 generator client {
   provider = "prisma-client"
@@ -8,6 +13,37 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+/// Como escolher a conta dentro de um alvo (provedor, pool ou estágio). Ver `MR.reg.strategies` do protótipo.
+enum Estrategia {
+  quota
+  priority
+  round_robin @map("round-robin")
+  weighted
+  least_used  @map("least-used")
+  latency
+  cost
+  random
+}
+
+enum StatusDaConta {
+  ok
+  warn
+  cooldown
+  error
+  paused
+}
+
+enum Circuito {
+  closed
+  half
+  open
+}
+
+enum StatusDaChave {
+  active
+  revoked
 }
 
 /// Chave-valor por escopo. Atende o `kvStore` que o motor do 9router usa (ex.: assinaturas de pensamento do Gemini)
@@ -19,4 +55,317 @@ model KvEntry {
   updatedAt DateTime @updatedAt
 
   @@id([scope, key])
+}
+
+/// Provedor conectado. `id` é o prefixo que o cliente digita no modelo (`cc/claude-opus-5-5`) e coincide com o alias
+/// do 9router (cc, cx, ag, gh, kr, glm…); `upstreamId` é o id do provedor no motor (claude, codex, antigravity…).
+/// Compatíveis com OpenAI/Anthropic podem existir várias vezes: `upstreamId` = openai-compatible-chat-<id>.
+model Provider {
+  id         String     @id
+  upstreamId String
+  name       String
+  /// oauth | apikey | free | local | webCookie (categoria do catálogo do 9router)
+  kind       String
+  strategy   Estrategia @default(quota)
+  /// Afinidade de sessão: a mesma sessão fica na mesma conta e reaproveita o cache de prompt.
+  sticky     Boolean    @default(false)
+  /// Entra no roteamento automático (modelo pedido sem prefixo). Kiro nasce desligado (termos do serviço).
+  autoRoute  Boolean    @default(true)
+  timeoutS   Int        @default(90)
+  retries    Int        @default(1)
+  /// Modelos canônicos que este provedor serve (ids de `Model`).
+  models     String[]
+  /// Configuração do provedor: baseUrl de compatível, cabeçalhos extras, modo de raciocínio. Ver esquemas.ts.
+  config     Json       @default("{}")
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  accounts Account[]
+}
+
+/// Uma conta de um provedor (uma assinatura, uma chave de API, um servidor local). `alias` é único no provedor e é o
+/// que o seletor usa: `cc/claude-opus-5-5@principal`.
+model Account {
+  id                 String        @id @default(cuid())
+  providerId         String
+  alias              String
+  label              String
+  email              String?
+  plan               String?
+  tags               String[]
+  priority           Int           @default(1)
+  weight             Int           @default(100)
+  status             StatusDaConta @default(ok)
+  cooldownUntil      DateTime?
+  lastError          String?
+  circuit            Circuito      @default(closed)
+  /// Credenciais (token OAuth, chave de API, dados do provedor) cifradas pelo cofre: AES-256-GCM, ligadas ao id da
+  /// conta (AAD). Nunca em texto puro no banco, no log ou numa resposta da API.
+  credentials        Bytes
+  /// Qual chave de dados do cofre cifrou `credentials` (rotação sem reescrever tudo de uma vez).
+  dataKeyId          Int
+  tokenExpiresAt     DateTime?
+  lastUsedAt         DateTime?
+  /// Teto mensal em dólares para conta cobrada por uso (null = sem teto).
+  monthlyCapUsd      Decimal?      @db.Decimal(12, 4)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  provider    Provider      @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  dataKey     DataKey       @relation(fields: [dataKeyId], references: [id], onDelete: Restrict)
+  quotas      QuotaWindow[]
+  poolMembers PoolMember[]
+
+  @@unique([providerId, alias])
+  @@index([status])
+}
+
+/// Janela de cota de uma conta ("Janela 5 h", "Semanal", "Premium do mês"), lida do provedor quando ele informa.
+model QuotaWindow {
+  id        String    @id @default(cuid())
+  accountId String
+  label     String
+  usedPct   Float
+  resetsAt  DateTime?
+  updatedAt DateTime  @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, label])
+}
+
+/// Grupo de contas (de um ou vários provedores) usado como alvo único por combos, chaves e modelos virtuais.
+model Pool {
+  id          String     @id
+  name        String
+  description String     @default("")
+  strategy    Estrategia @default(quota)
+  sticky      Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  members PoolMember[]
+}
+
+model PoolMember {
+  poolId    String
+  accountId String
+  position  Int
+
+  pool    Pool    @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([poolId, accountId])
+}
+
+/// Catálogo canônico de modelos: a identidade de um modelo, servido por vários provedores. Preço de referência em
+/// US$ por milhão de tokens (base do custo equivalente e, na revenda, do preço ao cliente).
+model Model {
+  id            String   @id
+  name          String
+  family        String
+  contextTokens Int
+  priceInPerM   Decimal  @db.Decimal(12, 4)
+  priceOutPerM  Decimal  @db.Decimal(12, 4)
+  /// tools | vision | reasoning | audio …
+  capabilities  String[]
+  updatedAt     DateTime @updatedAt
+}
+
+/// Modelo virtual: um nome estável (`mr/opus`) que resolve para alvos (pool, contas, provedor ou combo).
+model VirtualModel {
+  id          String  @id
+  description String  @default("")
+  /// Modelo canônico pedido nos alvos (null quando o alvo é um combo, que já define o modelo de cada estágio).
+  model       String?
+  /// Lista de alvos em ordem. Ver `esquemaAlvoDoModeloVirtual` em esquemas.ts.
+  targets     Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Combo: cadeia de estágios. Cada estágio = modelo + alvo + estratégia + portão de avanço.
+model Combo {
+  id          String   @id
+  description String   @default("")
+  /// hybrid | models | accounts (só rótulo do painel)
+  kind        String   @default("hybrid")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  stages ComboStage[]
+}
+
+model ComboStage {
+  id        String     @id @default(cuid())
+  comboId   String
+  position  Int
+  model     String
+  /// { type: "pool", id } | { type: "accounts", ids } | { type: "provider", id }. Ver `esquemaAlvo`.
+  target    Json
+  strategy  Estrategia @default(quota)
+  /// quota | 5xx | timeout | context | budget | auth: quando este estágio desiste e passa ao próximo.
+  advanceOn String[]
+  timeoutS  Int        @default(90)
+  tries     Int        @default(2)
+  sticky    Boolean    @default(false)
+
+  combo Combo @relation(fields: [comboId], references: [id], onDelete: Cascade)
+
+  @@unique([comboId, position])
+}
+
+/// Regra avaliada em ordem, antes do combo: condições (cliente, modelo, tamanho, imagem, horário, chave, orçamento)
+/// e uma ação (trocar a rota, filtrar modelos, priorizar contas, tráfego sombra).
+model Rule {
+  id         String   @id @default(cuid())
+  name       String
+  position   Int
+  active     Boolean  @default(true)
+  conditions Json
+  action     Json
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([position])
+}
+
+/// Chave de API do roteador. Só o HASH é guardado (o valor aparece uma vez, na criação). `prefix` e `last4`
+/// identificam a chave no painel sem revelá-la.
+model ApiKey {
+  id         String        @id @default(cuid())
+  name       String
+  prefix     String
+  last4      String
+  /// SHA-256 da chave com o pepper do cofre: a busca na requisição é por igualdade neste índice.
+  hash       String        @unique
+  status     StatusDaChave @default(active)
+  ownerName  String?
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  lastIp     String?
+  /// Escopo de contas (por provedor: nenhuma, todas, escolhidas ou por etiqueta; pools; seletor do cliente).
+  scope      Json
+  /// Modelos e combos liberados, e o modelo fixo.
+  models     Json
+  /// req/min, tokens/min, concorrência, orçamento em US$ por dia e por mês, o que fazer no teto.
+  limits     Json
+  /// IPs, origens (CORS), mascaramento de dados pessoais, bloqueio de injeção, registro de corpo.
+  security   Json
+  /// Rotação com janela de troca: a chave nova aponta para a anterior, que segue válida até `graceUntil`.
+  rotatedFromId String?
+  graceUntil    DateTime?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([status])
+}
+
+/// Chave de dados do cofre, guardada EMBRULHADA pela chave mestra (`MR_MASTER_KEY`, só no ambiente). Trocar a chave
+/// mestra = re-embrulhar estas linhas; trocar a chave de dados = criar uma nova e re-cifrar as contas aos poucos.
+model DataKey {
+  id        Int       @id @default(autoincrement())
+  wrapped   Bytes
+  createdAt DateTime  @default(now())
+  retiredAt DateTime?
+
+  accounts Account[]
+}
+
+/// Configuração geral da instância (padrões de roteamento, economia de tokens, segurança, preferências). Uma linha.
+model Settings {
+  id        Int      @id @default(1)
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Uma requisição recebida em `/v1/*`, com o rastro da decisão. Só metadados: o conteúdo da conversa não é guardado.
+model RequestLog {
+  id             String   @id
+  at             DateTime @default(now())
+  keyId          String?
+  clientName     String?
+  userAgent      String?
+  endpoint       String
+  requestedModel String
+  comboId        String?
+  ruleId         String?
+  selector       String?
+  status         Int
+  servedAccountId String?
+  servedModel    String?
+  stream         Boolean
+  latencyMs      Int
+  ttftMs         Int?
+  /// Uso de tokens. Null quando o upstream não relatou (nunca zero no lugar de "não sei").
+  inputTokens    Int?
+  outputTokens   Int?
+  cachedTokens   Int?
+  usageEstimated Boolean  @default(false)
+  /// Custo cobrado pelo provedor (só conta cobrada por uso) e custo equivalente pelo preço de referência do modelo.
+  costUsd        Decimal? @db.Decimal(14, 6)
+  equivUsd       Decimal? @db.Decimal(14, 6)
+  blockReason    String?
+  /// Passos do rastro (chave, regras, estágios, tentativas, resultado). Ver `esquemaPassoDoRastro`.
+  trace          Json
+
+  attempts RequestAttempt[]
+
+  @@index([at])
+  @@index([keyId, at])
+  @@index([servedAccountId, at])
+}
+
+/// Cada tentativa de uma requisição (uma conta, um modelo). Base das métricas por conta: sucesso, latência, falhas.
+model RequestAttempt {
+  id         String  @id @default(cuid())
+  requestId  String
+  position   Int
+  stageIndex Int
+  accountId  String
+  model      String
+  /// ok | failed | skipped
+  outcome    String
+  status     Int?
+  error      String?
+  latencyMs  Int?
+
+  request RequestLog @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, position])
+  @@index([accountId])
+}
+
+/// Consumo agregado por dia, chave, conta e modelo (painéis de uso e, na revenda, faturamento). '' = sem chave/conta.
+model UsageDaily {
+  day          DateTime @db.Date
+  keyId        String
+  accountId    String
+  model        String
+  requests     Int      @default(0)
+  inputTokens  BigInt   @default(0)
+  outputTokens BigInt   @default(0)
+  cachedTokens BigInt   @default(0)
+  costUsd      Decimal  @default(0) @db.Decimal(14, 6)
+  equivUsd     Decimal  @default(0) @db.Decimal(14, 6)
+
+  @@id([day, keyId, accountId, model])
+}
+
+/// Auditoria das ações sensíveis (credencial, chave, permissão, configuração), com antes e depois.
+model AuditLog {
+  id        String   @id @default(cuid())
+  at        DateTime @default(now())
+  actorId   String?
+  actorName String
+  action    String
+  target    String
+  detail    String   @default("")
+  ip        String?
+  before    Json?
+  after     Json?
+
+  @@index([at])
 }
