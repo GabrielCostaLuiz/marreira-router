@@ -2,32 +2,37 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CabecalhoDaPagina, Cartao } from '@/components/pecas';
 import { duracao } from '@/lib/formato';
+import { PAPEIS, pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { dadosDasConfiguracoes } from '@/server/painel/configuracoes';
+import { dadosDaEquipe, PAPEIS_DA_EQUIPE } from '@/server/painel/equipe';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import pacote from '../../../../package.json';
+import { BotaoConvidar, TabelaDaEquipe } from './equipe';
 import { FormularioGeral, FormularioPadroes } from './formularios';
 
 export const metadata: Metadata = { title: 'Configurações' };
 
-const ABAS = { geral: 'Geral', padroes: 'Padrões de roteamento', sobre: 'Sobre' } as const;
+const ABAS = { geral: 'Geral', padroes: 'Padrões de roteamento', equipe: 'Equipe', sobre: 'Sobre' } as const;
 type Aba = keyof typeof ABAS;
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Configuracoes({ searchParams }: Props) {
-  await exigirPermissao('configuracoes.editar');
+  const usuario = await exigirPermissao('configuracoes.editar');
+  const veEquipe = pode(usuario.papel, 'equipe.gerenciar');
+  const abas = (Object.keys(ABAS) as Aba[]).filter((a) => a !== 'equipe' || veEquipe);
   const pedida = (await searchParams).aba;
-  const aba: Aba = typeof pedida === 'string' && pedida in ABAS ? (pedida as Aba) : 'geral';
-  const dados = await dadosDasConfiguracoes();
+  const aba: Aba = typeof pedida === 'string' && (abas as string[]).includes(pedida) ? (pedida as Aba) : 'geral';
+  const [dados, equipe] = await Promise.all([dadosDasConfiguracoes(), aba === 'equipe' ? dadosDaEquipe(usuario.id, agoraDaRequisicao()) : null]);
   const noAr = process.uptime() * 1000;
   const agora = agoraDaRequisicao();
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina sobretitulo="Sistema" titulo="Configurações" descricao="Padrões da instância, retenção, trava do login e versão." />
+      <CabecalhoDaPagina sobretitulo="Sistema" titulo="Configurações" descricao="Padrões da instância, retenção, trava do login, equipe e versão." />
       <nav className="tabs" aria-label="Seções das configurações">
-        {(Object.keys(ABAS) as Aba[]).map((a) => (
+        {abas.map((a) => (
           <Link key={a} className="tab" href={a === 'geral' ? '/configuracoes' : `/configuracoes?aba=${a}`} aria-current={aba === a ? 'page' : undefined}>
             {ABAS[a]}
           </Link>
@@ -35,6 +40,21 @@ export default async function Configuracoes({ searchParams }: Props) {
       </nav>
       {aba === 'geral' ? <FormularioGeral geral={dados.geral} fusos={dados.fusos} /> : null}
       {aba === 'padroes' ? <FormularioPadroes padroes={dados.padroes} /> : null}
+      {aba === 'equipe' && equipe ? (
+        <Cartao titulo="Equipe" descricao="Quem entra no painel e o que pode fazer." acoes={<BotaoConvidar papeis={PAPEIS} podeConvidar={[...PAPEIS_DA_EQUIPE]} />} corpo="colado">
+          <TabelaDaEquipe equipe={equipe} papeis={PAPEIS} podeConvidar={[...PAPEIS_DA_EQUIPE]} agora={agoraDaRequisicao()} />
+        </Cartao>
+      ) : null}
+      {aba === 'equipe' ? (
+        <div className="grid-2">
+          {Object.values(PAPEIS).map((p) => (
+            <div key={p.rotulo} className="kind-card">
+              <span className="t-label">{p.rotulo}</span>
+              <p>{p.descricao}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {aba === 'sobre' ? (
         <Cartao titulo="Sobre esta instância">
           <dl className="kv">

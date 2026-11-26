@@ -144,3 +144,6 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
 .faixa-de-hora .input { width: 100%; padding-inline: var(--sp-2); }
 /* O views.css do protótipo manda todo .input de .cond-row para a coluna 1 no celular; aqui os dois ficam lado a lado. */
 .dlg .faixa-de-hora > .input { grid-column: auto; }
+
+/* Avatar de convite pendente: a pessoa ainda não entrou. */
+.avatar--pending { background: transparent; border: 1px dashed var(--line-strong, var(--line)); color: var(--ink-3); }
