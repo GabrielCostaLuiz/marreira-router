@@ -36,6 +36,18 @@ export function decidir(a: { estagio: Pick<EstagioPlanejado, 'avancaEm' | 'tenta
   return avanca ? 'proximo-estagio' : 'devolver';
 }
 
+/**
+ * Repetir na MESMA conta (as "novas tentativas" do provedor) antes de passar à próxima. Só erro 5xx, que costuma
+ * passar em segundos: tempo esgotado já custou o prazo inteiro, e cota, credencial ou contexto não mudam repetindo.
+ * Circuito que acabou de abrir encerra a repetição.
+ */
+export function repeteNaMesmaConta(a: { classe: ClasseDeFalha; feitas: number; permitidas: number; circuitoAbriu: boolean }): boolean {
+  return a.classe === '5xx' && !a.circuitoAbriu && a.feitas < a.permitidas;
+}
+
+/** Pausa antes de repetir na mesma conta (multiplicada pela vez: 0,5 s, 1 s, 1,5 s…). */
+export const PAUSA_ANTES_DE_REPETIR_MS = 500;
+
 /** Falhas seguidas de 5xx/tempo que abrem o circuito da conta. */
 export const FALHAS_PARA_ABRIR_O_CIRCUITO = 3;
 

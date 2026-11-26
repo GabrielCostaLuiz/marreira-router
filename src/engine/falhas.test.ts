@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classificarFalha, decidir, efeitoNaConta } from './falhas';
+import { classificarFalha, decidir, efeitoNaConta, repeteNaMesmaConta } from './falhas';
 
 describe('classificarFalha', () => {
   it.each([
@@ -84,5 +84,18 @@ describe('efeitoNaConta', () => {
 
   it('erro do pedido não mexe na conta', () => {
     expect(efeitoNaConta({ ...base, classe: 'client', status: 400, renovaEm: null })).toBeNull();
+  });
+});
+
+describe('repeteNaMesmaConta', () => {
+  const base = { classe: '5xx' as const, feitas: 0, permitidas: 1, circuitoAbriu: false };
+  it('repete 5xx enquanto houver novas tentativas', () => {
+    expect(repeteNaMesmaConta(base)).toBe(true);
+    expect(repeteNaMesmaConta({ ...base, feitas: 1 })).toBe(false);
+    expect(repeteNaMesmaConta({ ...base, permitidas: 0 })).toBe(false);
+  });
+  it('não repete tempo esgotado, cota, credencial nem contexto; circuito aberto encerra', () => {
+    for (const classe of ['timeout', 'quota', 'auth', 'context', 'client'] as const) expect(repeteNaMesmaConta({ ...base, classe })).toBe(false);
+    expect(repeteNaMesmaConta({ ...base, circuitoAbriu: true })).toBe(false);
   });
 });

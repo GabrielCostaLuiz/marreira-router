@@ -36,7 +36,7 @@ async function semear() {
   const baseUrl = `${provedor.url}/v1`;
   await db().settings.create({ data: { id: 1, data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 } } } });
   // fa: cobrada por uso (compatível com OpenAI); fb: "assinatura" (compatível com Anthropic, custo zero); fc: credencial morta.
-  await db().provider.create({ data: { id: 'fa', upstreamId: 'openai-compatible-chat-fa', name: 'Falso A', kind: 'apikey', strategy: 'priority', models: ['modelo-a', 'erro-500', 'sem-uso'], config: { baseUrl } } });
+  await db().provider.create({ data: { id: 'fa', upstreamId: 'openai-compatible-chat-fa', name: 'Falso A', kind: 'apikey', strategy: 'priority', models: ['modelo-a', 'erro-500', 'sem-uso', 'oscila-1', 'oscila-2'], config: { baseUrl } } });
   await db().provider.create({ data: { id: 'fb', upstreamId: 'anthropic-compatible-fb', name: 'Falso B', kind: 'oauth', strategy: 'priority', models: ['modelo-a'], config: { baseUrl } } });
   await db().provider.create({ data: { id: 'fc', upstreamId: 'openai-compatible-chat-fc', name: 'Falso C', kind: 'apikey', strategy: 'priority', autoRoute: false, models: ['modelo-a'], config: { baseUrl } } });
   await criarConta('conta-fa-ruim', 'fa', 'ruim', 1, { apiKey: 'chave-erro-429' });
@@ -172,6 +172,28 @@ describe('chat/completions', () => {
     const ruim = await db().account.findUniqueOrThrow({ where: { id: 'conta-fa-ruim' } });
     expect(ruim.status).toBe('cooldown');
     expect(ruim.cooldownUntil).not.toBeNull();
+  });
+
+  it('5xx passageiro: repete na MESMA conta (novas tentativas do provedor) e serve sem trocar de conta', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/oscila-1@boa', messages: mensagens }, { 'x-mr-explain': '1' }));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-mr-served')).toBe('fa@boa oscila-1');
+    expect(r.headers.get('x-mr-attempts')).toBe('2');
+    expect(decodeURIComponent(r.headers.get('x-mr-trace') ?? '')).toContain('Nova tentativa em fa@boa');
+    expect(provedor.pedidos.filter((p) => p.corpo.model === 'oscila-1')).toHaveLength(2);
+  });
+
+  it('com novas tentativas = 0, o 5xx passa direto para a próxima conta', async () => {
+    await db().provider.update({ where: { id: 'fa' }, data: { retries: 0 } });
+    // A conta 'ruim' passa a responder (credencial boa): o 500 do 'oscila' cai nela primeiro, e sem repetição vai para a 'boa'.
+    const { dados, dataKeyId } = await cofre().cifrarCredencial('conta-fa-ruim', { apiKey: 'chave-boa-ruim' });
+    await db().account.update({ where: { id: 'conta-fa-ruim' }, data: { credentials: Uint8Array.from(dados), dataKeyId } });
+    invalidarFoto();
+    esquecerCredencial();
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/oscila-2', messages: mensagens }));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-mr-served')).toBe('fa@boa oscila-2');
+    expect(r.headers.get('x-mr-attempts')).toBe('2');
   });
 
   it('com stream: SSE com [DONE] e o uso registrado no fim do stream', async () => {
