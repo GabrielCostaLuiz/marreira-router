@@ -1,0 +1,178 @@
+// Estado VIVO das contas, em memória: espera, circuito, falhas seguidas, rodízio, afinidade de sessão e estatística
+// (latência e tokens recentes). É o que muda a cada requisição; o banco recebe as mudanças de status de forma
+// assíncrona (o painel e um reinício leem de lá), sem segurar a resposta ao cliente.
+import type { EfeitoNaConta } from '@/engine/falhas';
+import type { Conta, Estatistica, Foto } from '@/engine/tipos';
+import { logDaArea } from '@/lib/log';
+import { db } from '@/server/db';
+
+const log = logDaArea('estado');
+
+const AMOSTRAS_DE_LATENCIA = 50;
+const JANELA_DE_TOKENS_MS = 5 * 3_600_000;
+const VALIDADE_DA_AFINIDADE_MS = 3_600_000;
+
+type Viva = {
+  status?: Conta['status'];
+  cooldownAte?: number | null;
+  circuito?: Conta['circuito'];
+  ultimoErro?: string | null;
+  falhasSeguidas: number;
+  latencias: number[];
+  tokens: Array<{ em: number; n: number }>;
+};
+
+export class EstadoVivo {
+  private readonly contas = new Map<string, Viva>();
+  private readonly rodizios = new Map<string, number>();
+  private readonly afinidades = new Map<string, { contaId: string; ate: number }>();
+  private readonly pendentes = new Map<string, Partial<Pick<Viva, 'status' | 'cooldownAte' | 'circuito' | 'ultimoErro'>> & { usadaEm?: number }>();
+  private gravando: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private readonly gravar: (contaId: string, mudanca: Record<string, unknown>) => Promise<void> = gravarNoBanco) {}
+
+  private viva(contaId: string): Viva {
+    let v = this.contas.get(contaId);
+    if (!v) {
+      v = { falhasSeguidas: 0, latencias: [], tokens: [] };
+      this.contas.set(contaId, v);
+    }
+    return v;
+  }
+
+  /** A foto do banco com o estado vivo por cima. Circuito aberto cuja espera passou vira meio-aberto (sondagem). */
+  sobrepor(foto: Foto, agora: number): Foto {
+    const contas = foto.contas.map((c) => {
+      const v = this.contas.get(c.id);
+      const mesclada: Conta = v
+        ? {
+            ...c,
+            status: v.status ?? c.status,
+            cooldownAte: v.cooldownAte !== undefined ? v.cooldownAte : c.cooldownAte,
+            circuito: v.circuito ?? c.circuito,
+            ultimoErro: v.ultimoErro !== undefined ? v.ultimoErro : c.ultimoErro,
+          }
+        : c;
+      if (mesclada.circuito === 'open' && mesclada.status !== 'error' && mesclada.cooldownAte !== null && mesclada.cooldownAte <= agora) {
+        return { ...mesclada, circuito: 'half' as const };
+      }
+      return mesclada;
+    });
+    const estatisticas: Record<string, Estatistica> = {};
+    for (const [id, v] of this.contas) estatisticas[id] = this.estatistica(v, agora);
+    return { ...foto, contas, estatisticas };
+  }
+
+  private estatistica(v: Viva, agora: number): Estatistica {
+    const ordenadas = [...v.latencias].sort((a, b) => a - b);
+    const p95 = ordenadas.length ? (ordenadas[Math.min(ordenadas.length - 1, Math.floor(ordenadas.length * 0.95))] ?? null) : null;
+    const tokens5h = v.tokens.filter((t) => agora - t.em < JANELA_DE_TOKENS_MS).reduce((s, t) => s + t.n, 0);
+    return { p95Ms: p95, tokens5h };
+  }
+
+  rodizio(chaveDoAlvo: string): number {
+    return this.rodizios.get(chaveDoAlvo) ?? 0;
+  }
+
+  avancarRodizio(chaveDoAlvo: string): void {
+    this.rodizios.set(chaveDoAlvo, this.rodizio(chaveDoAlvo) + 1);
+  }
+
+  afinidade(sessao: string, chaveDoAlvo: string, agora: number): string | null {
+    const a = this.afinidades.get(`${sessao}|${chaveDoAlvo}`);
+    return a && a.ate > agora ? a.contaId : null;
+  }
+
+  lembrar(sessao: string, chaveDoAlvo: string, contaId: string, agora: number): void {
+    this.afinidades.set(`${sessao}|${chaveDoAlvo}`, { contaId, ate: agora + VALIDADE_DA_AFINIDADE_MS });
+    if (this.afinidades.size > 20_000) {
+      for (const [k, a] of this.afinidades) if (a.ate <= agora) this.afinidades.delete(k);
+    }
+  }
+
+  falhasSeguidas(contaId: string): number {
+    return this.viva(contaId).falhasSeguidas;
+  }
+
+  /** Falha numa tentativa: conta a falha (5xx/tempo) e aplica o efeito que o motor decidiu. */
+  registrarFalha(contaId: string, efeito: EfeitoNaConta | null, contaComoFalhaSeguida: boolean): void {
+    const v = this.viva(contaId);
+    if (contaComoFalhaSeguida) v.falhasSeguidas += 1;
+    if (!efeito) return;
+    const mudanca: Partial<Viva> = { ultimoErro: efeito.ultimoErro };
+    if (efeito.status) mudanca.status = efeito.status;
+    if (efeito.cooldownAte !== undefined) mudanca.cooldownAte = efeito.cooldownAte;
+    if (efeito.circuito) mudanca.circuito = efeito.circuito;
+    Object.assign(v, mudanca);
+    this.agendar(contaId, mudanca);
+  }
+
+  /**
+   * Sucesso: zera falhas e anota a latência. Limpa só o que o sucesso desmente (espera, erro, circuito): `warn`
+   * (cota alta, informada pela leitura de cota) continua valendo.
+   */
+  registrarSucesso(contaId: string, agora: number, latenciaMs: number, atual: Pick<Conta, 'status' | 'circuito'>): void {
+    const v = this.viva(contaId);
+    const desmentido = v.falhasSeguidas > 0 || atual.circuito !== 'closed' || atual.status === 'cooldown' || atual.status === 'error';
+    v.falhasSeguidas = 0;
+    v.latencias.push(latenciaMs);
+    if (v.latencias.length > AMOSTRAS_DE_LATENCIA) v.latencias.shift();
+    if (desmentido) {
+      const status = atual.status === 'cooldown' || atual.status === 'error' ? 'ok' : atual.status;
+      Object.assign(v, { status, circuito: 'closed', cooldownAte: null, ultimoErro: null });
+      this.agendar(contaId, { status, circuito: 'closed', cooldownAte: null, ultimoErro: null });
+    }
+    this.agendar(contaId, { usadaEm: agora });
+  }
+
+  registrarTokens(contaId: string, agora: number, n: number): void {
+    if (n <= 0) return;
+    const v = this.viva(contaId);
+    v.tokens.push({ em: agora, n });
+    v.tokens = v.tokens.filter((t) => agora - t.em < JANELA_DE_TOKENS_MS);
+  }
+
+  /** Esquece o estado vivo de uma conta (ex.: o admin religou a conta no painel; vale o que está no banco). */
+  esquecer(contaId: string): void {
+    this.contas.delete(contaId);
+  }
+
+  private agendar(contaId: string, mudanca: Record<string, unknown>): void {
+    this.pendentes.set(contaId, { ...this.pendentes.get(contaId), ...mudanca });
+    this.gravando ??= setTimeout(() => void this.descarregar(), 500);
+  }
+
+  /** Grava no banco as mudanças acumuladas (também chamado nos testes, para não depender do temporizador). */
+  async descarregar(): Promise<void> {
+    if (this.gravando) clearTimeout(this.gravando);
+    this.gravando = null;
+    const lote = [...this.pendentes];
+    this.pendentes.clear();
+    await Promise.all(
+      lote.map(async ([contaId, m]) => {
+        const dados: Record<string, unknown> = {};
+        if (m.status !== undefined) dados.status = m.status;
+        if (m.cooldownAte !== undefined) dados.cooldownUntil = m.cooldownAte === null ? null : new Date(m.cooldownAte);
+        if (m.circuito !== undefined) dados.circuit = m.circuito;
+        if (m.ultimoErro !== undefined) dados.lastError = m.ultimoErro;
+        if (m.usadaEm !== undefined) dados.lastUsedAt = new Date(m.usadaEm);
+        try {
+          await this.gravar(contaId, dados);
+        } catch (erro) {
+          log.warn({ contaId, erro: (erro as Error).message }, 'não foi possível gravar o estado da conta');
+        }
+      }),
+    );
+  }
+}
+
+async function gravarNoBanco(contaId: string, dados: Record<string, unknown>): Promise<void> {
+  await db().account.updateMany({ where: { id: contaId }, data: dados });
+}
+
+const globalComEstado = globalThis as typeof globalThis & { __mrEstado?: EstadoVivo };
+
+export function estadoVivo(): EstadoVivo {
+  globalComEstado.__mrEstado ??= new EstadoVivo();
+  return globalComEstado.__mrEstado;
+}
