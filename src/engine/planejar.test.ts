@@ -1,0 +1,199 @@
+// Cenários do Simulador do protótipo, agora contra o motor de verdade.
+import { describe, expect, it } from 'vitest';
+import { contasNoEscopo, planejar } from './planejar';
+import { AGORA, chaveDeExemplo, fotoDeExemplo, pedidoDeExemplo } from './teste/foto-de-exemplo';
+import type { Plano } from './tipos';
+
+const refs = (plano: Plano, estagio = 0) => plano.estagios[estagio]?.candidatas.map((c) => c.ref) ?? [];
+const motivoDe = (plano: Plano, ref: string, estagio = 0) => plano.estagios[estagio]?.excluidas.find((e) => e.ref === ref)?.motivo;
+
+describe('chave', () => {
+  it('revogada → 401', () => {
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave: chaveDeExemplo({ status: 'revoked' }) })).bloqueio).toMatchObject({ http: 401, codigo: 'chave_revogada' });
+  });
+
+  it('expirada → 401', () => {
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave: chaveDeExemplo({ expiraEm: AGORA - 1 }) })).bloqueio).toMatchObject({ http: 401, codigo: 'chave_expirada' });
+  });
+
+  it('IP fora da lista → 403, com o IP no motivo', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ ip: '177.12.40.9', chave: chaveDeExemplo({ seguranca: { ips: ['127.0.0.1/32', '192.168.0.0/24'] } }) }));
+    expect(plano.bloqueio).toMatchObject({ http: 403, codigo: 'ip_recusado' });
+    expect(plano.bloqueio?.mensagem).toContain('177.12.40.9');
+  });
+
+  it('escopo: contas escolhidas + provedor inteiro + pool', () => {
+    const escopo = contasNoEscopo(chaveDeExemplo(), fotoDeExemplo());
+    expect(escopo.has('cc.principal')).toBe(true);
+    expect(escopo.has('cc.pessoal')).toBe(false);
+    expect(escopo.has('cx.secundaria')).toBe(true);
+    expect(escopo.has('gh.empresa')).toBe(false);
+  });
+});
+
+describe('seletor de contas', () => {
+  it('cc/claude-opus-5-5@principal: só a conta pedida; as outras saem com o motivo', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'cc/claude-opus-5-5@principal' }));
+    expect(plano.bloqueio).toBeNull();
+    expect(refs(plano)).toEqual(['cc@principal']);
+    expect(motivoDe(plano, 'cc@time-b')).toContain('não bate com o seletor');
+    expect(motivoDe(plano, 'cc@pessoal')).toBe('fora do escopo da chave');
+  });
+
+  it('X-MR-Accounts soma ao seletor do modelo; X-MR-Exclude tira', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'cc/claude-opus-5-5', excluirDoCabecalho: ['principal'] }));
+    expect(refs(plano)).toEqual(['cc@time-b']);
+  });
+
+  it('chave sem permissão de escolher conta recusa o seletor → 403', () => {
+    const chave = chaveDeExemplo({ escopo: { providers: { cc: { mode: 'all' } }, clientSelect: false } });
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' })).bloqueio).toMatchObject({ http: 403, codigo: 'seletor_recusado' });
+  });
+
+  it('pedir pelo nome uma conta fora do escopo não fura o escopo', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'cc/claude-opus-5-5@pessoal' }));
+    expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    expect(motivoDe(plano, 'cc@pessoal')).toBe('fora do escopo da chave');
+  });
+});
+
+describe('combo por estágios', () => {
+  it('dev-pesado: pool Claude Max por cota (folga maior primeiro), depois Codex e GLM', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado' }));
+    expect(plano.comboId).toBe('dev-pesado');
+    expect(plano.estagios).toHaveLength(3);
+    expect(refs(plano, 0)).toEqual(['cc@principal', 'cc@time-b']);
+    expect(plano.estagios[0]?.candidatas[0]?.motivo).toBe('folga de 36% na cota');
+    expect(refs(plano, 1)).toEqual(['cx@principal', 'cx@secundaria']);
+    expect(refs(plano, 2)).toEqual(['glm@coding']);
+    expect(plano.estagios[2]?.avancaEm).toEqual(['quota', '5xx']);
+  });
+
+  it('rodízio: a vez do alvo gira a ordem', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', rodizio: () => 1 }));
+    expect(refs(plano, 1)).toEqual(['cx@secundaria', 'cx@principal']);
+  });
+
+  it('afinidade de sessão: a conta lembrada vai para a frente no estágio sticky', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', sessao: 'repo#feat-42', afinidade: () => 'cc.time-b' }));
+    expect(refs(plano, 0)).toEqual(['cc@time-b', 'cc@principal']);
+    expect(plano.estagios[0]?.candidatas[0]?.motivo).toContain('afinidade de sessão');
+  });
+
+  it('combo desativado → 503', () => {
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'offline' })).bloqueio).toMatchObject({ http: 503, codigo: 'combo_inativo' });
+  });
+});
+
+describe('regras e modelo fixo', () => {
+  it('Claude Code pedindo haiku vai para o combo barato (regra r1)', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'claude-haiku-5-5', userAgent: 'claude-cli/2.4.1 (external, cli)' }));
+    expect(plano.regras).toEqual(['r1']);
+    expect(plano.comboId).toBe('rapido-barato');
+    expect(refs(plano, 0)).toEqual(['glm@coding']);
+  });
+
+  it('regra que troca a rota vale mesmo quando a chave não libera o destino (decisão do admin)', () => {
+    const chave = chaveDeExemplo({ modelos: { mode: 'list', list: ['claude-haiku-5-5'], combos: [] } });
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'claude-haiku-5-5', userAgent: 'claude-cli/2.4.1' }));
+    expect(plano.bloqueio).toBeNull();
+    expect(plano.comboId).toBe('rapido-barato');
+  });
+
+  it('modelo fixo da chave troca qualquer pedido', () => {
+    const chave = chaveDeExemplo({ escopo: { providers: { cx: { mode: 'all' } }, pools: ['gpt'] }, modelos: { mode: 'list', combos: ['revisao-codigo'], forced: 'revisao-codigo' } });
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'qualquer-coisa' }));
+    expect(plano.comboId).toBe('revisao-codigo');
+    expect(plano.passos.find((p) => p.titulo === 'Modelo fixo da chave')).toBeDefined();
+  });
+});
+
+describe('modelos liberados pela chave', () => {
+  const chave = chaveDeExemplo({ escopo: { providers: { cx: { mode: 'all' } }, pools: ['gpt'] }, modelos: { mode: 'pattern', list: ['gpt-*'], combos: ['revisao-codigo'] } });
+
+  it('padrão gpt-*: libera gpt-5.5, recusa claude → 403', () => {
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'gpt-5.5' })).bloqueio).toBeNull();
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'claude-opus-5-5' })).bloqueio).toMatchObject({ http: 403, codigo: 'modelo_fora_da_chave' });
+  });
+
+  it('combo fora da lista da chave → 403', () => {
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'dev-pesado' })).bloqueio).toMatchObject({ http: 403, codigo: 'modelo_fora_da_chave' });
+  });
+});
+
+describe('capacidade e contexto (o 9router trocava calado)', () => {
+  it('pedido com imagem tira o modelo sem visão, com o motivo', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato', temImagem: true }));
+    expect(refs(plano, 0)).toEqual([]);
+    expect(motivoDe(plano, 'glm@coding', 0)).toBe('GLM-5.1 Air não tem visão e o pedido traz imagem');
+    expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+  });
+
+  it('pedido maior que o contexto do modelo: candidata sai antes de gastar uma tentativa', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', tokensDeEntrada: 300_000 }));
+    expect(refs(plano, 0)).toEqual([]);
+    expect(motivoDe(plano, 'cc@principal', 0)).toContain('menor que o pedido');
+    expect(refs(plano, 1)).toEqual(['cx@principal', 'cx@secundaria']);
+  });
+});
+
+describe('estado das contas', () => {
+  it('conta em espera sai com a hora de volta; passada a hora, volta a servir', () => {
+    const chave = chaveDeExemplo({ escopo: { providers: { cc: { mode: 'all' } }, clientSelect: true } });
+    const emEspera = planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@pessoal' }));
+    expect(motivoDe(emEspera, 'cc@pessoal')).toBe('em espera até 10:52 (429 · janela de 5 h esgotada)');
+    expect(emEspera.bloqueio?.mensagem).toContain('A primeira conta volta às 10:52');
+    const depois = planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@pessoal', agora: AGORA + 30 * 60_000 }));
+    expect(refs(depois)).toEqual(['cc@pessoal']);
+  });
+
+  it('Kiro (fora do roteamento automático) só atende quando pedido pelo nome', () => {
+    const auto = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'claude-sonnet-5-5' }));
+    expect(motivoDe(auto, 'kr@gratis')).toContain('fora do roteamento automático');
+    const peloNome = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'claude-sonnet-5-5@gratis' }));
+    expect(refs(peloNome)).toEqual(['kr@gratis']);
+  });
+
+  it('Kiro como alvo de um combo configurado pelo admin atende (o combo o pede pelo nome)', () => {
+    const foto = fotoDeExemplo();
+    foto.combos.push({ id: 'gratis', ativo: true, estagios: [{ modelo: 'claude-sonnet-5-5', alvo: { type: 'provider', id: 'kr' }, estrategia: 'priority', avancaEm: ['5xx'], timeoutS: 60, tentativas: 1, sticky: false }] });
+    expect(refs(planejar(foto, pedidoDeExemplo({ modelo: 'gratis' })))).toEqual(['kr@gratis']);
+  });
+});
+
+describe('orçamento da chave', () => {
+  it('teto atingido + rebaixar: só rotas sem custo por uso', () => {
+    const chave = chaveDeExemplo({ limites: { budgetMonthUsd: 30, onBudget: 'downgrade' } });
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'mr/opus', gasto: { diaUsd: 2, mesUsd: 31 } }));
+    expect(refs(plano, 0)).toEqual(['cc@principal', 'cc@time-b']);
+    expect(refs(plano, 1)).toEqual([]);
+    expect(motivoDe(plano, 'or@empresa', 1)).toContain('cobrada por uso');
+  });
+
+  it('teto atingido + bloquear → 402', () => {
+    const chave = chaveDeExemplo({ limites: { budgetDayUsd: 5, onBudget: 'block' } });
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, gasto: { diaUsd: 5.01, mesUsd: 10 } })).bloqueio).toMatchObject({ http: 402, codigo: 'orcamento_esgotado' });
+  });
+});
+
+describe('modelo desconhecido e estratégia do cliente', () => {
+  it('modelo que ninguém serve → 404 com parecidos', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'claude-opus-9' }));
+    expect(plano.bloqueio).toMatchObject({ http: 404, codigo: 'modelo_desconhecido' });
+    expect(plano.bloqueio?.mensagem).toContain('claude-opus-5-5');
+  });
+
+  it('X-MR-Strategy troca a estratégia só quando a chave deixa o cliente escolher', () => {
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', estrategiaDoCabecalho: 'priority' })).estagios[0]?.estrategia).toBe('priority');
+    const semPermissao = chaveDeExemplo({ escopo: { providers: { cc: { mode: 'all' } }, pools: ['claude-max'], clientSelect: false } });
+    expect(planejar(fotoDeExemplo(), pedidoDeExemplo({ chave: semPermissao, modelo: 'dev-pesado', estrategiaDoCabecalho: 'priority' })).estagios[0]?.estrategia).toBe('quota');
+  });
+});
+
+describe('rastro', () => {
+  it('conta a história em passos: chave, regras, estágios', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado' }));
+    expect(plano.passos.map((p) => p.tipo)).toEqual(['chave', 'regra', 'estagio', 'estagio', 'estagio']);
+    expect(plano.passos[0]?.detalhe).toMatch(/^Válida · \d+ contas no escopo$/);
+  });
+});
