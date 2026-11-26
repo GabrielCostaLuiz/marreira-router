@@ -111,3 +111,20 @@ a.chip[aria-current="page"] { border-color: var(--lamp); background: var(--lamp-
 /* Pedaço de texto que só quebra inteiro (conta · modelo no Simulador): "glm-5" não vira "glm-" + "5". Mais longo
    que a linha, ainda quebra por dentro. */
 .parte-inteira { display: inline-block; max-width: 100%; }
+
+/* Aba que é link (a aba vive na URL, `?aba=`): o mesmo visual da aba de botão. */
+a.tab { text-decoration: none; }
+a.tab[aria-current="page"] { color: var(--ink); font-weight: 600; }
+a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: -1px; height: 2px; background: var(--lamp-strong); border-radius: 2px 2px 0 0; }
+
+/* Alvo de modelo virtual no editor: uma linha por alvo, com a posição e os botões de ordem. */
+.alvo-virtual { padding: 4px var(--sp-2) 4px var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.alvo-virtual .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Chip em coluna estreita (rótulo longo, como "Antigravity (todas as contas)" a 320 px): o texto corta com reticências
+   em vez de vazar do chip; o rótulo inteiro fica no title. */
+.chip { overflow: hidden; }
+.chip > span:not(.mono-badge) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Catálogo de modelos: o id (claude-haiku-5-5) não quebra no hífen; a tabela rola dentro do próprio contêiner. */
+.table--modelos .cell-main .t-mono { white-space: nowrap; }
