@@ -27,6 +27,7 @@ classes do protótipo.
 | `src/components/copiar.tsx`, `menu-de-acoes.tsx` | copiar com aviso leve; menu "…" da linha (flutua dentro de `.table-wrap`) |
 | `src/lib/formato.ts` | o `MR.fmt`: números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
 | `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla e cor de cada provedor |
+| `src/lib/regras-texto.ts` | como uma regra do motor se lê (campo, operador, ação, valor): fonte única do cartão e do editor de Regras |
 | `src/components/rastro.tsx` | rastro da decisão (detalhe da requisição e Simulador) |
 | `src/components/graficos.tsx` | gráficos do protótipo em SVG de servidor: faísca, barras, faixa de disponibilidade, linhas (hover pelo `<title>`, cor do token, texto na cor de texto) |
 | `urlDasRequisicoes` (`src/lib/url.ts`) | fonte única dos links da tela de Requisições (filtros na URL, `?id=` abre o detalhe) |

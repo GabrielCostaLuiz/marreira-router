@@ -128,3 +128,19 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
 
 /* Catálogo de modelos: o id (claude-haiku-5-5) não quebra no hífen; a tabela rola dentro do próprio contêiner. */
 .table--modelos .cell-main .t-mono { white-space: nowrap; }
+
+/* Linha de condição das Regras no celular: o CSS do protótipo põe o valor em meia coluna, e o valor de horário (dois
+   campos de hora) ou de chaves não cabe; o seletor de operador saía cortado do modal. Aqui: campo, operador e o "x" na
+   primeira linha; o valor ocupa a segunda inteira. */
+@media (max-width: 640px) {
+  .dlg .cond-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .dlg .cond-row > :nth-child(3) { grid-row: 2; grid-column: 1 / -1; }
+  .dlg .cond-row > :nth-child(4) { grid-row: 1; grid-column: 3; }
+  .cond-row .input[type="time"] { min-width: 0; }
+}
+
+/* Faixa de horário da regra: dois campos de hora em metades iguais (em row-2 eles encolhiam até cortar "22:00"). */
+.faixa-de-hora { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+.faixa-de-hora .input { width: 100%; padding-inline: var(--sp-2); }
+/* O views.css do protótipo manda todo .input de .cond-row para a coluna 1 no celular; aqui os dois ficam lado a lado. */
+.dlg .faixa-de-hora > .input { grid-column: auto; }
