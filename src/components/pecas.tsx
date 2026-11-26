@@ -66,12 +66,13 @@ export function EstadoDaConta({ status, volta }: { status: keyof typeof ESTADO_D
   );
 }
 
-export function EstadoDoCircuito({ circuito }: { circuito: keyof typeof CIRCUITO }) {
+/** `comNome`: "Circuito aberto" em vez de só "Aberto" (fora de uma coluna chamada Circuito). */
+export function EstadoDoCircuito({ circuito, comNome }: { circuito: keyof typeof CIRCUITO; comNome?: boolean }) {
   const c = CIRCUITO[circuito] ?? CIRCUITO.closed;
   return (
     <span className="status" title={c.descricao}>
       <Lampada tipo={c.lamp} />
-      {c.rotulo}
+      {comNome ? `Circuito ${c.rotulo.toLowerCase()}` : c.rotulo}
     </span>
   );
 }

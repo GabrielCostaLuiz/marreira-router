@@ -36,6 +36,9 @@ classes do protótipo.
   com o motivo; erro inesperado vai ao log e volta genérico. A operação de verdade mora em `src/server/painel/<área>.ts`
   (testável sem HTTP), audita com antes/depois e invalida o cache do proxy (`invalidarFoto`, `esquecerChaves`).
   Escolhido no lugar do tRPC do plano: sem dependência nova, e as telas leem direto no servidor.
+- **Permissão por ação, não por tela:** em Provedores, conectar/editar/trocar credencial/remover/ajustar é
+  `roteamento.editar`; pausar, religar e mover a prioridade é `contas.operar` (o operador do dia a dia). A tela mostra
+  só o que o papel pode; quem decide é o `executar` da ação.
 - **Tela nova** = entrada em `navegacao.ts` (com a permissão) + a página chamando `exigirPermissao(...)`. Esconder do
   menu não protege nada; a tela que o papel não alcança responde 404.
 - **Tema e menu recolhido em cookie** (`mr-tema`, `mr-menu-recolhido`), lidos no servidor: a casca já nasce certa,
