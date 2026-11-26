@@ -151,6 +151,36 @@ async function criarConta(provedorId: string, dados: NovaConta, ator: Ator, nome
 
 // ─── Operações ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * O provedor do catálogo no banco: o que já existe, ou um novo com o prefixo do catálogo e os padrões da instância.
+ * Usado ao conectar a primeira conta e na importação do 9router (`ajustes` traz a estratégia e a lista de modelos de lá).
+ */
+export async function garantirProvedorDoCatalogo(item: ItemDoCatalogo, ator: Ator, ajustes: { estrategia?: Estrategia; modelos?: string[] } = {}) {
+  const existente = await db().provider.findFirst({ where: { upstreamId: item.upstreamId } });
+  if (existente) return { provedor: existente, criado: false };
+  const ocupado = await db().provider.findUnique({ where: { id: item.prefixo } });
+  if (ocupado) throw new Recusa(`O prefixo ${item.prefixo}/ já é do provedor ${ocupado.name}.`, 'Prefixo em uso');
+  const { configuracao } = await obterFoto();
+  const provedor = await db().provider.create({
+    data: {
+      id: item.prefixo,
+      upstreamId: item.upstreamId,
+      name: item.nome,
+      kind: item.tipo,
+      strategy: estrategiaParaOBanco(ajustes.estrategia ?? configuracao.defaults.strategy),
+      timeoutS: configuracao.defaults.timeoutS,
+      retries: configuracao.defaults.retries,
+      // Kiro nasce fora do automático (termos do serviço), como no protótipo.
+      autoRoute: item.upstreamId !== 'kiro',
+      models: ajustes.modelos ?? item.modelos.map((m) => m.id),
+    },
+  });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.conectado', alvo: provedor.name, detalhe: `prefixo ${provedor.id}/`, ip: ator.ip });
+  // Os modelos dele entram no catálogo com o preço e o contexto do motor (custo, equivalente, contexto estourado).
+  await completarCatalogoSemFalhar();
+  return { provedor, criado: true };
+}
+
 /** Conecta uma conta de um provedor do catálogo; cria o provedor na primeira conta. */
 export async function conectarConta(upstreamId: string, dados: NovaConta, ator: Ator) {
   const item = itemDoCatalogo(upstreamId);
@@ -158,29 +188,7 @@ export async function conectarConta(upstreamId: string, dados: NovaConta, ator: 
   if (!item.metodos.includes(dados.credencial.tipo)) {
     throw new Recusa(item.pendente ?? `${item.nome} não conecta desse jeito.`, 'Ainda não dá para conectar assim');
   }
-  let provedor = await db().provider.findFirst({ where: { upstreamId } });
-  if (!provedor) {
-    const ocupado = await db().provider.findUnique({ where: { id: item.prefixo } });
-    if (ocupado) throw new Recusa(`O prefixo ${item.prefixo}/ já é do provedor ${ocupado.name}.`, 'Prefixo em uso');
-    const { configuracao } = await obterFoto();
-    provedor = await db().provider.create({
-      data: {
-        id: item.prefixo,
-        upstreamId,
-        name: item.nome,
-        kind: item.tipo,
-        strategy: estrategiaParaOBanco(configuracao.defaults.strategy),
-        timeoutS: configuracao.defaults.timeoutS,
-        retries: configuracao.defaults.retries,
-        // Kiro nasce fora do automático (termos do serviço), como no protótipo.
-        autoRoute: upstreamId !== 'kiro',
-        models: item.modelos.map((m) => m.id),
-      },
-    });
-    await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.conectado', alvo: provedor.name, detalhe: `prefixo ${provedor.id}/`, ip: ator.ip });
-    // Os modelos dele entram no catálogo com o preço e o contexto do motor (custo, equivalente, contexto estourado).
-    await completarCatalogoSemFalhar();
-  }
+  const { provedor } = await garantirProvedorDoCatalogo(item, ator);
   return criarConta(provedor.id, dados, ator, provedor.name);
 }
 
