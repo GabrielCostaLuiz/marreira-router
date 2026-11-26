@@ -23,3 +23,18 @@ export function destinoSeguro(volta: string | null | undefined): string {
   if (!volta || !volta.startsWith('/') || volta.startsWith('//') || volta.startsWith('/\\') || /^\/(api|v1)(\/|$)/.test(volta)) return '/';
   return volta;
 }
+
+/** Filtros da tela de Requisições que viajam na URL (`?status=&chave=&provedor=&q=&id=`). */
+export type FiltrosNaUrl = { status?: string; chave?: string; provedor?: string; q?: string; id?: string };
+
+/** Caminho da tela de Requisições com os filtros: a fonte única desses links (lista, detalhe, CSV, tela de chave). */
+export function urlDasRequisicoes(f: FiltrosNaUrl = {}, base: '/requisicoes' | '/requisicoes/csv' = '/requisicoes'): string {
+  const p = new URLSearchParams();
+  if (f.status && f.status !== 'todas') p.set('status', f.status);
+  if (f.chave) p.set('chave', f.chave);
+  if (f.provedor) p.set('provedor', f.provedor);
+  if (f.q) p.set('q', f.q);
+  if (f.id) p.set('id', f.id);
+  const qs = p.toString();
+  return qs ? `${base}?${qs}` : base;
+}

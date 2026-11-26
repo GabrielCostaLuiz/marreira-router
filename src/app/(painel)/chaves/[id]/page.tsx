@@ -7,7 +7,7 @@ import { CabecalhoDaPagina, Cartao, Estado, Lampada, Leitura, Leituras, Medidor,
 import { daqui, dinheiro, ha, noFuso, num, plural, tokens } from '@/lib/formato';
 import { ESTADO_DA_CONTA } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
-import { linkPublico } from '@/lib/url';
+import { linkPublico, urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
@@ -104,7 +104,7 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
             titulo="Últimas requisições desta chave"
             corpo="colado"
             acoes={
-              <Link className="btn btn--ghost btn--sm" href={`/requisicoes?chave=${k.id}`}>
+              <Link className="btn btn--ghost btn--sm" href={urlDasRequisicoes({ chave: k.id })}>
                 Abrir registro
                 <Icone nome="arrow-right" />
               </Link>
@@ -125,7 +125,7 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                     {recentes.map((r) => (
                       <tr key={r.id}>
                         <td className="t-mono">
-                          <Link href={`/requisicoes?id=${r.id}`}>{datas.hora(r.at)}</Link>
+                          <Link href={urlDasRequisicoes({ chave: k.id, id: r.id })}>{datas.hora(r.at)}</Link>
                         </td>
                         <td className="t-mono t-sm">{r.requestedModel}</td>
                         <td className="t-mono t-sm">{r.conta ?? <span className="t-stop">{r.blockReason ?? '—'}</span>}</td>

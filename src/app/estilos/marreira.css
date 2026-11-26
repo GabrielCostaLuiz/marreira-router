@@ -70,3 +70,12 @@ button.link {
 /* Selo de aviso longo dentro do estágio ("Nenhuma conta válida neste estágio") quebra a linha a 320 px em vez de
    empurrar a página 3 px para o lado. */
 .stage__live .badge { white-space: normal; height: auto; min-height: 22px; padding-block: 3px; }
+
+/* Linha inteira clicável numa tabela (Requisições): o link da primeira célula se estica sobre a linha. */
+.table tr.is-clickable { position: relative; }
+.table tr.is-clickable:hover td { background: var(--surface-2); }
+.linha-link { color: inherit; }
+.linha-link::after { content: ""; position: absolute; inset: 0; }
+.linha-link:focus-visible { outline: none; }
+.table tr.is-clickable:has(.linha-link:focus-visible) { outline: 2px solid var(--focus, var(--lamp)); outline-offset: -2px; }
+.table tr.is-selected td { background: var(--surface-2); }
