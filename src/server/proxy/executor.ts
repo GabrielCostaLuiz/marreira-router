@@ -6,7 +6,7 @@
 // O que corrige do 9router: pedido sem `stream` responde JSON (lá, SSE); erro de credencial do PROVEDOR não volta
 // como 401 (o Claude Code acharia que a chave do Marreira Router morreu e pediria login); a mensagem de "prompt is
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
-import { classificarFalha, decidir, efeitoNaConta, type ClasseDeFalha } from '@/engine/falhas';
+import { classificarFalha, decidir, efeitoNaConta, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar } from '@/engine/planejar';
 import type { Candidata, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
@@ -197,34 +197,43 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
       if (noEstagio >= estagio.tentativas) break;
       if (tentativas.length >= MAX_TENTATIVAS) break laco;
       noEstagio += 1;
-      const r = await tentar(ctx, candidata, estagio, tentativas.length + 1);
       const titulo = `${candidata.ref} · ${estagio.modelo}`;
+      // "Novas tentativas" do provedor: repetir na MESMA conta antes de passar à próxima (só 5xx, ver o motor).
+      const permitidas = foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0;
+      let classe: ClasseDeFalha = 'client';
+      for (let repetidas = 0; ; repetidas++) {
+        const r = await tentar(ctx, candidata, estagio, tentativas.length + 1);
 
-      if (r.ok) {
-        tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'ok', status: r.resposta.status, erro: null, latenciaMs: r.latenciaMs });
-        passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: `Respondeu em ${r.latenciaMs} ms`, ms: r.latenciaMs });
-        passos.push({ tipo: 'fim', estado: 'ok', titulo: `Servido por ${candidata.ref}`, detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
-        return entregar(ctx, chaveId, { estagio, indice: i, candidata, resultado: r, passos, tentativas, entregarAoStream });
+        if (r.ok) {
+          tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'ok', status: r.resposta.status, erro: null, latenciaMs: r.latenciaMs });
+          passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: `Respondeu em ${r.latenciaMs} ms`, ms: r.latenciaMs });
+          passos.push({ tipo: 'fim', estado: 'ok', titulo: `Servido por ${candidata.ref}`, detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
+          return entregar(ctx, chaveId, { estagio, indice: i, candidata, resultado: r, passos, tentativas, entregarAoStream });
+        }
+
+        tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
+        passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${r.status || 'sem resposta'} · ${r.mensagem}`, 300), ms: r.latenciaMs });
+        classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
+        ultima = { status: r.status, mensagem: r.mensagem, classe, ref: candidata.ref };
+        const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';
+        const efeito = efeitoNaConta({
+          classe,
+          status: r.status,
+          mensagem: r.mensagem,
+          agora: Date.now(),
+          esperaMaximaMin: servidor.configuracao.defaults.cooldownMaxMin,
+          renovaEm: r.renovaEm,
+          falhasSeguidas: estado.falhasSeguidas(candidata.contaId) + (contaComoFalhaSeguida ? 1 : 0),
+          fuso: foto.padroes.fuso,
+        });
+        estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida);
+        if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
+        log.info({ id: ctx.id, conta: candidata.ref, modelo: estagio.modelo, status: r.status, classe }, 'tentativa falhou');
+
+        if (tentativas.length >= MAX_TENTATIVAS || !repeteNaMesmaConta({ classe, feitas: repetidas, permitidas, circuitoAbriu: efeito?.circuito === 'open' })) break;
+        passos.push({ tipo: 'tentativa', estado: 'info', titulo: `Nova tentativa em ${candidata.ref}`, detalhe: `${repetidas + 1}ª de ${permitidas} na mesma conta: erro ${r.status || 'sem resposta'} do provedor costuma passar.` });
+        await new Promise((resolver) => setTimeout(resolver, PAUSA_ANTES_DE_REPETIR_MS * (repetidas + 1)));
       }
-
-      tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
-      passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${r.status || 'sem resposta'} · ${r.mensagem}`, 300), ms: r.latenciaMs });
-      const classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
-      ultima = { status: r.status, mensagem: r.mensagem, classe, ref: candidata.ref };
-      const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';
-      const efeito = efeitoNaConta({
-        classe,
-        status: r.status,
-        mensagem: r.mensagem,
-        agora: Date.now(),
-        esperaMaximaMin: servidor.configuracao.defaults.cooldownMaxMin,
-        renovaEm: r.renovaEm,
-        falhasSeguidas: estado.falhasSeguidas(candidata.contaId) + (contaComoFalhaSeguida ? 1 : 0),
-        fuso: foto.padroes.fuso,
-      });
-      estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida);
-      if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
-      log.info({ id: ctx.id, conta: candidata.ref, modelo: estagio.modelo, status: r.status, classe }, 'tentativa falhou');
 
       const passo = decidir({ estagio, tentativasNoEstagio: noEstagio, restamCandidatas: j + 1 < estagio.candidatas.length, haProximoEstagio: haProximo(i), classe });
       if (passo === 'devolver') break laco;

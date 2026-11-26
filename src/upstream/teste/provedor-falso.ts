@@ -2,6 +2,7 @@
 // o da Anthropic (`/v1/messages`), com e sem stream. O cenário vem no NOME do modelo pedido:
 //   erro-429 · erro-500 · erro-401 → responde com esse status
 //   lento-<ms>                     → espera <ms> antes de responder (stream: espera entre o 1º e o 2º pedaço)
+//   oscila-<tag>                   → o PRIMEIRO pedido de cada tag responde 500; os seguintes, sucesso (falha passageira)
 //   sem-uso                        → responde sem o campo `usage` (o motor precisa estimar)
 //   qualquer outro                 → sucesso, com o texto "Olá mundo"
 // O `model` da resposta é sempre MODELO_SERVIDO, para os testes verem o que o motor faz com ele.
@@ -105,6 +106,7 @@ async function responderAnthropic(res: ServerResponse, corpo: Record<string, unk
 
 export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
   const pedidos: PedidoRecebido[] = [];
+  const oscilaram = new Set<string>();
   const servidor = createServer(async (req, res) => {
     try {
       const corpo = await lerCorpo(req);
@@ -121,6 +123,11 @@ export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
         const mensagem = status === 429 ? 'Rate limit reached for requests' : status === 401 ? 'Invalid API key' : 'Upstream exploded';
         if (caminho.endsWith('/messages')) return json(res, status, { type: 'error', error: { type: 'api_error', message: mensagem } }, extras);
         return json(res, status, { error: { message: mensagem, type: 'api_error', code: String(status) } }, extras);
+      }
+      const oscila = /oscila-([\w-]+)/.exec(modelo)?.[1];
+      if (oscila && !oscilaram.has(oscila)) {
+        oscilaram.add(oscila);
+        return json(res, 500, { error: { message: 'Upstream hiccup', type: 'api_error', code: '500' } });
       }
       const atraso = Number(/lento-(\d+)/.exec(modelo)?.[1] ?? 0);
       if (caminho.endsWith('/chat/completions')) return await responderOpenAI(res, corpo, atraso);

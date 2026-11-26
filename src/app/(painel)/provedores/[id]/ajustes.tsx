@@ -154,7 +154,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                   Novas tentativas <span className="field__req">*</span>
                 </label>
                 <input className="input" id="p-retries" name="retries" type="number" min={0} max={5} step={1} required defaultValue={provedor.retries} />
-                <span className="field__hint">Na mesma conta, antes de passar à próxima.</span>
+                <span className="field__hint">Na mesma conta, antes de passar à próxima, quando o provedor responde erro 5xx. Tempo esgotado, limite e credencial passam direto.</span>
               </div>
             </div>
           </div>
