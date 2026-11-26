@@ -41,6 +41,12 @@ function entrar(senha = SENHA) {
 
 const cookieDe = (r: Response) => r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 
+/** Trilha de auditoria em ordem: `acao|ator|detalhe` (ator = nome de quem fez, ou '-' quando ninguém entrou). */
+async function trilha() {
+  const linhas = await db().auditLog.findMany({ orderBy: { id: 'asc' } });
+  return linhas.map((l) => `${l.action}|${l.actorId ? l.actorName : '-'}|${l.detail}`);
+}
+
 beforeAll(async () => {
   await db().$executeRawUnsafe('TRUNCATE "Account", "DataKey" RESTART IDENTITY CASCADE');
 });
@@ -160,6 +166,44 @@ describe('verificação em duas etapas', () => {
     expect((await postar('/two-factor/verify-backup-code', { code: recuperacao }, passoB)).status).toBe(200);
     const passoC = cookieDe(await entrar());
     expect((await postar('/two-factor/verify-backup-code', { code: recuperacao }, passoC)).status).toBeGreaterThanOrEqual(400);
+
+    // A trilha conta a história certa: senha certa com 2FA pela frente NÃO é `login.ok` (era, antes do plugin).
+    expect(await trilha()).toEqual([
+      'instancia.criada|Dono|proprietário criado no primeiro acesso',
+      'login.ok|Dono|',
+      '2fa.ligado|Dono|app autenticador confirmado com o primeiro código',
+      'login.senha-ok|Dono|senha certa; falta a verificação em duas etapas',
+      'login.2fa-falhou|Dono|senha certa, app autenticador recusado',
+      'login.ok|Dono|senha + app autenticador',
+      'login.senha-ok|Dono|senha certa; falta a verificação em duas etapas',
+      'login.ok|Dono|senha + código de recuperação',
+      'login.senha-ok|Dono|senha certa; falta a verificação em duas etapas',
+      'login.2fa-falhou|Dono|senha certa, código de recuperação recusado',
+    ]);
+  });
+
+  it('códigos novos, desligar o 2FA e sair ficam na auditoria com quem fez', async () => {
+    await criarDono();
+    let cookie = cookieDe(await entrar());
+    const ligado = await auth().api.enableTwoFactor({ body: { password: SENHA }, headers: cabecalhos({ cookie }) });
+    if (ligado.method !== 'totp') throw new Error('esperava TOTP');
+    const segredo = new URL(ligado.totpURI).searchParams.get('secret')!;
+    const confirmado = await postar('/two-factor/verify-totp', { code: totp(segredo) }, cookie);
+    expect(confirmado.status).toBe(200);
+    cookie = cookieDe(confirmado); // ligar o 2FA gira a sessão
+
+    expect((await postar('/two-factor/generate-backup-codes', { password: SENHA }, cookie)).status).toBe(200);
+    const desligado = await postar('/two-factor/disable', { password: SENHA }, cookie);
+    expect(desligado.status).toBe(200);
+    cookie = cookieDe(desligado);
+    expect((await postar('/sign-out', {}, cookie)).status).toBe(200);
+
+    expect((await trilha()).slice(2)).toEqual([
+      '2fa.ligado|Dono|app autenticador confirmado com o primeiro código',
+      '2fa.codigos-novos|Dono|os 10 códigos anteriores deixaram de valer',
+      '2fa.desligado|Dono|',
+      'login.saiu|Dono|',
+    ]);
   });
 });
 

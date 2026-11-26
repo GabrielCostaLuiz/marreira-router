@@ -16,7 +16,7 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
 |---|---|
 | `index.ts` | configuração; hooks da trava em `/sign-in/email` |
 | `trava.ts` | `security.lockoutAfter` senhas erradas (padrão 5) travam a CONTA por 15 min; auditoria de cada tentativa |
-| `primeiro-acesso.ts` | token de uso único no log enquanto não há usuário; cria o proprietário com trava de transação |
+| `auditoria-do-login.ts` | plugin que audita entrada, saída, 2FA e chaves de acesso (ver "Decidido") || `primeiro-acesso.ts` | token de uso único no log enquanto não há usuário; cria o proprietário com trava de transação |
 | `usuarios.ts` | cria usuário + credencial (cadastro público está desligado) |
 | `papeis.ts` | os 5 papéis e `pode(papel, permissao)`: fonte única, ninguém compara `role` solto |
 | `src/lib/senha.ts` | régua de força (mínimo 12, nível "Razoável"), a mesma no medidor da tela e no servidor |
@@ -36,3 +36,10 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
 - **Seed de dev** (`SEED_PASSWORD="$(cat ~/.secrets/seed-password.txt)" pnpm db:seed`): a senha do cofre é anterior
   à régua de 12, então o seed pula a régua de força (mínimo 8) e SE RECUSA a rodar contra banco que não seja local.
 - O login do better-auth não confere tamanho de senha (só o cadastro): a conta de seed entra.
+- **Auditoria do login é um PLUGIN posto depois do `twoFactor` e do `passkey`**, nunca o `hooks.after` da
+  configuração: os hooks da configuração rodam ANTES dos hooks dos plugins e não veem o `twoFactorRedirect` (a senha
+  certa com 2FA pela frente saía como `login.ok`). Ações: `login.ok` (com o método no detalhe), `login.senha-ok`,
+  `login.falhou`, `login.travado`, `login.2fa-falhou`, `login.saiu`, `2fa.ligado`, `2fa.desligado`,
+  `2fa.codigos-novos`, `passkey.cadastrada`, `passkey.removida`. O teste `auth.server.test.ts` cobra a trilha inteira.
+- **`/two-factor/verify-totp` tem dois usos**: sem cookie de sessão conclui uma entrada; com sessão liga o 2FA (e gira
+  a sessão). A auditoria decide pelo cookie de sessão na requisição.
