@@ -47,4 +47,5 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 - Cofre de credenciais e chaves de API (hierarquia de chaves, AAD por conta, rotação): `.claude/rules/cofre.md`.
 - Motor de roteamento (arquivos, semântica decidida de seletor, escopo, orçamento, falhas): `.claude/rules/engine.md`.
 - Proxy `/v1` (executor, keep-alive, IP do cliente, credenciais, registro, o que volta ao cliente): `.claude/rules/proxy.md`.
+- Login do painel (primeiro acesso, trava, 2FA, papéis, seed de dev): `.claude/rules/login.md`.
 - Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.

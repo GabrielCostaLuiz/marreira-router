@@ -1,0 +1,65 @@
+// Trava da conta por senhas erradas seguidas: `security.lockoutAfter` erros (padrão 5) travam a conta por 15 minutos.
+// É POR CONTA, não por IP: forjar `X-Forwarded-For` não ajuda a adivinhar senha. A chave de acesso (passkey) continua
+// entrando, para que alguém errando de propósito não tranque o dono do lado de fora.
+import { APIError } from 'better-auth/api';
+import { esquemaConfiguracao } from '@/engine/esquemas';
+import { logDaArea } from '@/lib/log';
+import { auditar } from '@/server/auditoria';
+import { db } from '@/server/db';
+
+const log = logDaArea('login');
+export const MINUTOS_DE_TRAVA = 15;
+
+function hora(d: Date, fuso: string): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, hour: '2-digit', minute: '2-digit' }).format(d);
+}
+
+async function configuracao() {
+  const linha = await db().settings.findUnique({ where: { id: 1 } });
+  return esquemaConfiguracao.parse(linha?.data ?? {});
+}
+
+const normalizar = (email: string) => email.trim().toLowerCase();
+
+export async function conferirTravaAntesDoLogin(email: string, agora = new Date()): Promise<void> {
+  const usuario = await db().user.findUnique({ where: { email: normalizar(email) }, select: { lockedUntil: true } });
+  if (usuario?.lockedUntil && usuario.lockedUntil > agora) {
+    const { prefs } = await configuracao();
+    throw new APIError('FORBIDDEN', {
+      code: 'CONTA_TRAVADA',
+      message: `Conta travada por senhas erradas até ${hora(usuario.lockedUntil, prefs.tz)}. Entre com a chave de acesso ou espere.`,
+    });
+  }
+}
+
+/** Depois do `/sign-in/email`: erro de credencial conta uma falha; senha certa (com ou sem 2FA pela frente) zera. */
+export async function aoTerminarLogin(email: string, retorno: unknown, ip: string | null, agora = new Date()): Promise<void> {
+  const usuario = await db().user.findUnique({ where: { email: normalizar(email) }, select: { id: true, name: true, failedLogins: true } });
+  if (!usuario) {
+    // E-mail que não existe: não há conta para travar. Fica no log (tentativa de adivinhar e-mail).
+    if (retorno instanceof APIError) log.warn({ ip }, 'login com e-mail desconhecido');
+    return;
+  }
+  if (retorno instanceof APIError) {
+    if (retorno.statusCode !== 401) return; // travada (403), limite (429)… não contam de novo
+    const { security } = await configuracao();
+    const falhas = usuario.failedLogins + 1;
+    const travar = falhas >= security.lockoutAfter;
+    await db().user.update({
+      where: { id: usuario.id },
+      data: travar ? { failedLogins: 0, lockedUntil: new Date(agora.getTime() + MINUTOS_DE_TRAVA * 60_000) } : { failedLogins: falhas },
+    });
+    await auditar({
+      atorId: null,
+      atorNome: 'desconhecido',
+      acao: travar ? 'login.travado' : 'login.falhou',
+      alvo: usuario.name,
+      detalhe: travar ? `${security.lockoutAfter} senhas erradas seguidas: conta travada por ${MINUTOS_DE_TRAVA} min` : `senha errada (${falhas} de ${security.lockoutAfter})`,
+      ip,
+    });
+    return;
+  }
+  await db().user.update({ where: { id: usuario.id }, data: { failedLogins: 0, lockedUntil: null } });
+  const pede2fa = typeof retorno === 'object' && retorno !== null && 'twoFactorRedirect' in retorno;
+  await auditar({ atorId: usuario.id, atorNome: usuario.name, acao: pede2fa ? 'login.senha-ok' : 'login.ok', alvo: usuario.name, detalhe: pede2fa ? 'senha certa; falta a verificação em duas etapas' : '', ip });
+}

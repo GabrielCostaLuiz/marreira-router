@@ -44,7 +44,7 @@ pnpm install
 cp .env.example .env
 pnpm db:up            # Postgres em 127.0.0.1:55440 (docker compose)
 pnpm db:migrate       # aplica as migrações
-pnpm dev              # http://127.0.0.1:20140
+pnpm dev              # http://localhost:20140
 ```
 
 | Comando | O que faz |
@@ -52,6 +52,10 @@ pnpm dev              # http://127.0.0.1:20140
 | `pnpm verificar` | typecheck + lint + testes (o portão de cada commit) |
 | `pnpm test` | só os testes (os `*.server.test.ts` usam o banco `mrouter_teste`, criado sozinho: precisa do `pnpm db:up`) |
 | `pnpm db:deploy` | aplica migrações sem gerar novas (produção) |
+| `SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria a conta de teste do proprietário (a senha vem do ambiente, nunca literal) |
+
+**Primeiro acesso:** não existe senha padrão. Com a instância vazia, o servidor imprime no log um token de uso único
+e o endereço `/primeiro-acesso`; é lá que nasce a conta de proprietário.
 
 ## Variáveis de ambiente
 
@@ -61,6 +65,7 @@ pnpm dev              # http://127.0.0.1:20140
 | `LOG_LEVEL` | nível do log (`info` por padrão; `silent` nos testes) |
 | `MR_DATA_DIR` | pasta de dados do motor (padrão `./data`); nunca a de um 9router instalado |
 | `MR_MASTER_KEY` | chave mestra do cofre (32 bytes, `openssl rand -base64 32`); sem ela o app não abre o cofre |
+| `MR_URL_PUBLICA` | endereço público do painel e da API (padrão `http://localhost:20140`); base dos links, dos cookies e da passkey |
 | `MR_PROXIES_CONFIAVEIS` | proxies reversos confiáveis na frente do app (padrão 0). Com 0, o IP do cliente é desconhecido e a lista de IPs de uma chave recusa tudo |
 
 O `.env.example` é a lista completa. Nenhum segredo é versionado.
@@ -70,6 +75,7 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 | Rota | O que é |
 |---|---|
 | `GET /api/health` | público e sem cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 ou 503 |
+| `/api/auth/*` | login do painel (better-auth): senha, verificação em duas etapas, chave de acesso |
 | `POST /v1/chat/completions` | formato OpenAI (Cursor, Cline, SDKs OpenAI) |
 | `POST /v1/messages` | formato Anthropic (Claude Code) |
 | `POST /v1/messages/count_tokens` | estimativa local de tokens |
