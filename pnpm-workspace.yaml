@@ -1,0 +1,16 @@
+# Configuração do pnpm 11 (a do projeto mora aqui, não no package.json).
+
+# pnpm 11 não roda script de instalação de dependência sem permissão explícita. Entram só os que o projeto precisa:
+#  - @prisma/engines e prisma: o schema-engine e o CLI (`migrate`, `generate`);
+#  - esbuild: binário nativo que o vite/tsx usam.
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+  sharp: true
+  unrs-resolver: true
+
+overrides:
+  # O @prisma/config 7.10.1 fixa effect 3.20.0, com aviso alto (GHSA-7589-6fvf-x4pw, ReDoS, corrigido em 3.22.1).
+  # Mesmo major, só a linha corrigida. REMOVER quando o Prisma trouxer effect >= 3.22.1 por conta própria.
+  effect: ^3.22.1

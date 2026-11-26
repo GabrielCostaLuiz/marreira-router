@@ -1,0 +1,70 @@
+# Marreira Router
+
+Roteador de IA self-hosted: **um endpoint compatível com OpenAI, Anthropic e Gemini** que distribui as requisições
+entre várias contas de vários provedores (assinaturas OAuth, chaves de API, modelos locais), com pools de contas,
+combos por estágios, chaves com escopo por conta e o rastro de cada decisão.
+
+Nasce do protótipo de interface (`Prototipos/marreira-router`) e reaproveita o motor de tradução e de provedores do
+[9router](https://github.com/decolua/9router) (MIT), corrigindo o que faltava nele.
+
+> **Status:** fase 1 em construção. Pronto até aqui: fundação (E0). Ver o [plano por etapas](#etapas-da-fase-1).
+
+## Stack
+
+| Camada | Escolha |
+|---|---|
+| App | Next.js 16.4 (App Router), React 19, TypeScript estrito |
+| Banco | Postgres 17 + Prisma 7 (adapter `pg`) |
+| Provedores e tradução | motor `open-sse` do 9router, copiado em `vendor/9router/` (etapa E1) |
+| Testes | Vitest 5 |
+| Gerenciador | pnpm 11 (Node ≥ 24.14) |
+
+## Como rodar (desenvolvimento)
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm db:up            # Postgres em 127.0.0.1:55440 (docker compose)
+pnpm db:migrate       # aplica as migrações
+pnpm dev              # http://127.0.0.1:20140
+```
+
+| Comando | O que faz |
+|---|---|
+| `pnpm verificar` | typecheck + lint + testes (o portão de cada commit) |
+| `pnpm test` | só os testes |
+| `pnpm db:deploy` | aplica migrações sem gerar novas (produção) |
+
+## Variáveis de ambiente
+
+| Variável | Para quê |
+|---|---|
+| `DATABASE_URL` | conexão do Postgres |
+| `LOG_LEVEL` | nível do log (`info` por padrão; `silent` nos testes) |
+
+O `.env.example` é a lista completa. Nenhum segredo é versionado.
+
+## Endpoints
+
+| Rota | O que é |
+|---|---|
+| `GET /api/health` | público e sem cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 ou 503 |
+| `/v1/*` | API compatível (chega na etapa E4); reescrita para `/api/v1/*` |
+
+## Etapas da fase 1
+
+| Etapa | Conteúdo | Status |
+|---|---|---|
+| E0 | Fundação: projeto, banco, health check, documentação | pronto |
+| E1 | Motor do 9router copiado + adaptadores + suíte de contrato | — |
+| E2 | Modelo de dados + cofre de credenciais | — |
+| E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | — |
+| E4 | Proxy `/v1` (chat, messages, responses, models) | — |
+| E5 | Login seguro + casca do painel | — |
+| E6 | Telas da fase 1 com dados reais | — |
+| E7 | Importar do 9router | — |
+| E8 | Produção: Docker, compose, `scripts/deploy.sh` | — |
+
+## Licença e créditos
+
+O código em `vendor/9router/` é do 9router (© decolua, licença MIT), mantido com o aviso original.

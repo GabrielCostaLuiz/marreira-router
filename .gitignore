@@ -1,0 +1,40 @@
+# dependências
+node_modules/
+.pnpm-store/
+
+# build e cache
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# client do Prisma (gerado por `prisma generate`: postinstall, db:migrate e typecheck)
+src/generated/
+
+# testes
+coverage/
+test-results/
+
+# ambiente (os valores moram no cofre ~/.secrets/; só o .env.example é versionado)
+.env
+.env.*
+!.env.example
+
+# dados locais do roteador (pasta de dados do motor, backups, dumps)
+data/
+backups/
+*.dump
+
+# sistema e editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Claude Code: configuração local da máquina
+.claude/settings.local.json
+.claude/worktrees/

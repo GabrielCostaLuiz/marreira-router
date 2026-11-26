@@ -1,0 +1,27 @@
+# Postgres de DESENVOLVIMENTO e de teste (`pnpm db:up`). Produção é o docker-compose.prod.yml (etapa E8).
+#
+# `name` fixo: o nome do contêiner e do volume não depende da pasta do repositório.
+# Porta alta e só em 127.0.0.1 (não colide com os Postgres dos outros projetos da máquina e não fica exposta na rede).
+# Sem senha de propósito: só escuta em loopback e só guarda dado fictício. A senha de produção vem do cofre.
+name: marreira-router
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mrouter
+      POSTGRES_DB: mrouter
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - '127.0.0.1:55440:5432'
+    volumes:
+      - postgres-dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mrouter -d mrouter']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-dados:

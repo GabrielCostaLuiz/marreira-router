@@ -1,0 +1,45 @@
+# Marreira Router
+
+Roteador de IA self-hosted (na linha do 9router): um endpoint compatível com OpenAI/Anthropic/Gemini sobre várias
+contas de vários provedores. O que vale em TODA tarefa está aqui; o detalhe de cada área mora em `.claude/rules/`
+(carrega sozinho quando o código da área é tocado) e em `docs/`.
+
+## Stack
+
+Next.js 16.4 (App Router, **sem** `cacheComponents`) · React 19 · TS estrito · Postgres 17 + Prisma 7 (adapter `pg`,
+client gerado em `src/generated/prisma`) · Vitest 5 · pnpm 11 · Node ≥ 24.14.
+
+## Comandos
+
+`pnpm db:up` (Postgres dev em 127.0.0.1:55440) · `pnpm dev` (porta 20140) · `pnpm verificar` (typecheck + lint +
+testes: o portão de todo commit) · `pnpm db:migrate`.
+
+## Arquitetura (fronteiras por pasta)
+
+| Pasta | O que é | Pode importar |
+|---|---|---|
+| `src/engine/` | motor de roteamento puro (decisão + rastro) | nada de I/O: sem `node:*`, Prisma, Next ou `fetch` |
+| `vendor/9router/` | cópia **verbatim** do motor do 9router (`open-sse` + `src/lib/oauth`) | — (não editar à mão) |
+| `src/upstream/` | fachada tipada + adaptadores que o código copiado importa | `vendor/9router`, `src/server` |
+| `src/server/` | banco, cofre, executor do proxy, tarefas de fundo | tudo |
+| `src/app/api/v1/` | rotas da API compatível (`/v1/*` é reescrito para cá) | `src/server`, `src/engine` |
+
+## Convenções
+
+- Texto de UI em pt-BR acentuado; identificador, rota e enum sem acento. Commit em pt-BR, header sem acento.
+- Log só pelo `src/lib/log.ts` (`logDaArea('<area>')`); nunca `console.log` no app. Segredo nunca no log.
+- Segredo nunca no repositório: vem do ambiente (cofre `~/.secrets/` no PC). O app falha em vez de usar valor de reserva.
+- Rotas de API dinâmicas com `export const dynamic = 'force-dynamic'`; resposta de `/api/health` sem cache.
+
+## Proibições
+
+- Não editar arquivo em `vendor/9router/` à mão: correção do upstream entra pelo script de sync; comportamento nosso
+  entra por adaptador em `src/upstream/`.
+- Não gravar configuração global de ferramenta do usuário (`~/.claude/settings.json`, `~/.codex/config.toml`): a
+  tela de Integrações gera perfil isolado para colar.
+- Não criar senha padrão nem conta de admin com senha literal.
+
+## Mapa
+
+- Plano da fase 1 (etapas E0-E8): seção "Etapas da fase 1" do `README.md`.
+- Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.
