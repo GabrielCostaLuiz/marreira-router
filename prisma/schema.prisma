@@ -254,7 +254,8 @@ model ApiKey {
   limits     Json
   /// IPs, origens (CORS), mascaramento de dados pessoais, bloqueio de injeção, registro de corpo.
   security   Json
-  /// Rotação com janela de troca: a chave nova aponta para a anterior, que segue válida até `graceUntil`.
+  /// Rotação com janela de troca. A chave mantém o id (histórico e orçamento seguem nela) e ganha o valor novo; o
+  /// valor ANTERIOR vira uma linha revogada que aponta para a chave aqui e autentica como ela até `graceUntil`.
   rotatedFromId String?
   graceUntil    DateTime?
   createdAt  DateTime      @default(now())

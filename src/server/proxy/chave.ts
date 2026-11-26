@@ -29,9 +29,14 @@ export async function autenticar(headers: Headers, agora = Date.now()): Promise<
   const linha = await db().apiKey.findUnique({ where: { hash } });
   let chave: Chave | null = null;
   if (linha) {
-    // Rotação com janela de troca: a chave anterior (revogada) segue valendo até `graceUntil`.
+    // Rotação com janela de troca: o valor anterior (linha revogada) segue valendo até `graceUntil`.
     const naJanelaDeTroca = linha.status === 'revoked' && linha.graceUntil !== null && linha.graceUntil.getTime() > agora;
-    chave = chaveDoBanco({ ...linha, status: naJanelaDeTroca ? 'active' : linha.status });
+    if (naJanelaDeTroca && linha.rotatedFromId) {
+      // Valor anterior de uma chave rotacionada: autentica COMO a chave (mesmo id, escopo, limites e orçamento).
+      // Revogar a chave principal derruba junto o valor anterior.
+      const principal = await db().apiKey.findUnique({ where: { id: linha.rotatedFromId } });
+      chave = principal?.status === 'active' ? chaveDoBanco(principal) : null;
+    } else chave = chaveDoBanco({ ...linha, status: naJanelaDeTroca ? 'active' : linha.status });
   }
   cache.set(hash, { chave, ate: agora + VALIDADE_MS });
   if (cache.size > 5_000) for (const [k, v] of cache) if (v.ate <= agora) cache.delete(k);
