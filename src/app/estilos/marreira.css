@@ -89,3 +89,21 @@ button.link {
 .seg a:hover { color: var(--ink); }
 .seg a[aria-current="page"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(14, 19, 22, .1); }
 .seg a:focus-visible { outline: 2px solid var(--lamp); outline-offset: 1px; }
+
+/* "Quanto o roteador poupou": os dois valores grandes lado a lado não cabiam em 320 px (estouro de 29 px). Abaixo
+   da largura de dois, empilham. */
+.savings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.savings > div { min-width: 0; }
+.savings strong { overflow-wrap: anywhere; }
+
+/* Gráfico de linhas (Saúde): legenda e eixos em HTML, área em SVG esticado. */
+.linhas { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.linhas__plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2); }
+.linhas__plot svg { width: 100%; display: block; overflow: visible; }
+.linhas__y { display: flex; flex-direction: column; justify-content: space-between; font-size: var(--fs-2xs); color: var(--ink-3); text-align: right; font-variant-numeric: tabular-nums; margin-block: -0.5em; }
+.linhas__x { display: grid; font-size: var(--fs-2xs); color: var(--ink-3); }
+.linhas__x span { white-space: nowrap; overflow: visible; }
+
+/* Chip que é link de filtro (provedor do gráfico da Saúde): o escolhido leva aria-current. */
+a.chip { text-decoration: none; }
+a.chip[aria-current="page"] { border-color: var(--lamp); background: var(--lamp-soft, var(--surface)); color: var(--ink); font-weight: 600; }

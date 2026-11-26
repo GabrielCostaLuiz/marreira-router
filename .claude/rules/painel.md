@@ -28,6 +28,7 @@ classes do protótipo.
 | `src/lib/formato.ts` | o `MR.fmt`: números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
 | `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla e cor de cada provedor |
 | `src/components/rastro.tsx` | rastro da decisão (detalhe da requisição e Simulador) |
+| `src/components/graficos.tsx` | gráficos do protótipo em SVG de servidor: faísca, barras, faixa de disponibilidade, linhas (hover pelo `<title>`, cor do token, texto na cor de texto) |
 | `urlDasRequisicoes` (`src/lib/url.ts`) | fonte única dos links da tela de Requisições (filtros na URL, `?id=` abre o detalhe) |
 | `src/proxy.ts` | só ADIANTA o redirecionamento de quem não tem cookie de sessão; quem protege é o layout |
 
