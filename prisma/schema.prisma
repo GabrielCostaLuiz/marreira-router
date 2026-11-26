@@ -485,3 +485,16 @@ model Passkey {
   @@index([userId])
   @@index([credentialID])
 }
+
+/// Convite para entrar na equipe do painel. O link leva um token de uso único que só existe no link: aqui fica o
+/// SHA-256 dele. Um convite pendente por e-mail (convidar de novo troca o link); aceito, ele some e vira `User`.
+model Invite {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  name        String
+  role        Papel
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  createdById String?
+  createdAt   DateTime @default(now())
+}
