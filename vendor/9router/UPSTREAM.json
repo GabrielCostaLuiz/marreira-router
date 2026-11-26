@@ -1,0 +1,18 @@
+{
+  "repo": "https://github.com/decolua/9router.git",
+  "ref": "v0.5.123",
+  "commit": "5ae63d22847e07042e235b40e1d926b65e509013",
+  "data": "2026-11-23T09:13:33+07:00",
+  "versao": "0.5.123",
+  "copiado": [
+    "LICENSE",
+    "open-sse",
+    "src/lib/oauth",
+    "src/lib/qoder",
+    "src/shared/utils/ssrfGuard.js",
+    "src/mitm/antigravityIdeVersion.js",
+    "src/shared/constants/providers.js",
+    "src/shared/constants/providersDisplay.js"
+  ],
+  "patches": []
+}
