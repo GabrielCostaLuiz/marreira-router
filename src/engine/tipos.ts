@@ -1,0 +1,199 @@
+// Tipos do motor de roteamento. O motor é PURO: recebe uma foto da configuração e do estado das contas (`Foto`) e um
+// pedido (`Pedido`), e devolve um plano (`Plano`) com o rastro da decisão. Quem lê o banco, chama o provedor e grava
+// o estado é o servidor (`src/server/`). Por isso aqui não entra `node:*`, Prisma, Next nem `fetch` (há um guard).
+import type {
+  Alvo,
+  AlvoDoModeloVirtual,
+  EscopoDaChave,
+  Estrategia,
+  LimitesDaChave,
+  ModelosDaChave,
+  PortaoDeAvanco,
+  SegurancaDaChave,
+} from './esquemas';
+import type { Regra } from './regras';
+
+/** Instante em milissegundos desde a época (o motor não lê o relógio: recebe `agora`). */
+export type Instante = number;
+
+export type Provedor = {
+  /** Prefixo que o cliente digita (`cc`), igual ao alias do 9router. */
+  id: string;
+  /** Id do provedor no motor do 9router (`claude`). */
+  upstreamId: string;
+  nome: string;
+  /** oauth | apikey | free | local | webCookie. Só `apikey` tem custo por uso. */
+  tipo: string;
+  estrategia: Estrategia;
+  sticky: boolean;
+  /** Entra no roteamento automático (modelo pedido sem prefixo, pools e provedores como alvo de estágio). */
+  autoRoute: boolean;
+  /** Modelos canônicos servidos. `*` = qualquer um (compatível com OpenAI, servidor local). */
+  modelos: string[];
+  timeoutS: number;
+  retries: number;
+};
+
+export type JanelaDeCota = { rotulo: string; usadoPct: number; renovaEm: Instante | null };
+
+export type Conta = {
+  id: string;
+  provedorId: string;
+  alias: string;
+  rotulo: string;
+  tags: string[];
+  prioridade: number;
+  peso: number;
+  status: 'ok' | 'warn' | 'cooldown' | 'error' | 'paused';
+  cooldownAte: Instante | null;
+  ultimoErro: string | null;
+  circuito: 'closed' | 'half' | 'open';
+  cotas: JanelaDeCota[];
+};
+
+export type Pool = { id: string; nome: string; estrategia: Estrategia; sticky: boolean; membros: string[] };
+
+export type Modelo = {
+  id: string;
+  nome: string;
+  contexto: number;
+  capacidades: string[];
+  /** US$ por milhão de tokens. */
+  precoEntrada: number;
+  precoSaida: number;
+};
+
+export type ModeloVirtual = { id: string; modelo: string | null; alvos: AlvoDoModeloVirtual[] };
+
+export type EstagioDoCombo = {
+  modelo: string;
+  alvo: Alvo;
+  estrategia: Estrategia;
+  avancaEm: PortaoDeAvanco[];
+  timeoutS: number;
+  tentativas: number;
+  sticky: boolean;
+};
+
+export type Combo = { id: string; ativo: boolean; estagios: EstagioDoCombo[] };
+
+export type Chave = {
+  id: string;
+  nome: string;
+  status: 'active' | 'revoked';
+  expiraEm: Instante | null;
+  escopo: EscopoDaChave;
+  modelos: ModelosDaChave;
+  limites: LimitesDaChave;
+  seguranca: SegurancaDaChave;
+};
+
+export type Padroes = {
+  estrategia: Estrategia;
+  timeoutS: number;
+  retries: number;
+  /** Fuso da instância (regras de horário e horas no rastro). */
+  fuso: string;
+};
+
+/** Estatística viva de uma conta (o servidor mantém em memória). */
+export type Estatistica = { p95Ms: number | null; tokens5h: number };
+
+/** Tudo o que o motor precisa saber da instância para decidir. */
+export type Foto = {
+  provedores: Provedor[];
+  contas: Conta[];
+  pools: Pool[];
+  modelos: Modelo[];
+  modelosVirtuais: ModeloVirtual[];
+  combos: Combo[];
+  regras: Regra[];
+  padroes: Padroes;
+  estatisticas: Record<string, Estatistica>;
+};
+
+export type Pedido = {
+  chave: Chave;
+  /** O `model` do corpo, como veio. */
+  modelo: string;
+  /** `X-MR-Accounts` e `X-MR-Exclude`, já separados por vírgula. */
+  contasDoCabecalho: string[];
+  excluirDoCabecalho: string[];
+  /** `X-MR-Strategy`. */
+  estrategiaDoCabecalho: Estrategia | null;
+  userAgent: string;
+  endpoint: string;
+  tokensDeEntrada: number;
+  temImagem: boolean;
+  /** Identidade da sessão (cache de prompt): `X-MR-Session` ou a que o motor do 9router deduz. */
+  sessao: string | null;
+  ip: string | null;
+  /** Quanto a chave já gastou (US$). */
+  gasto: { diaUsd: number; mesUsd: number };
+  agora: Instante;
+  /** Gerador aleatório injetado (estratégias aleatória, ponderada e latência). */
+  aleatorio: () => number;
+  /** Conta lembrada para esta sessão neste alvo (afinidade). */
+  afinidade: (chaveDoAlvo: string) => string | null;
+  /** Contador do rodízio deste alvo (o servidor incrementa a cada escolha). */
+  rodizio: (chaveDoAlvo: string) => number;
+};
+
+export type EstadoDoPasso = 'ok' | 'info' | 'skip' | 'fail';
+
+export type PassoDoRastro = {
+  tipo: 'chave' | 'regra' | 'estagio' | 'tentativa' | 'pulo' | 'bloqueio' | 'fim';
+  estado: EstadoDoPasso;
+  titulo: string;
+  detalhe: string;
+  ms?: number;
+};
+
+export type Candidata = {
+  contaId: string;
+  /** `cc@principal`, o nome que o usuário vê e digita. */
+  ref: string;
+  provedorId: string;
+  upstreamId: string;
+  /** Por que está nesta posição (ex.: "folga de 36% na cota"). */
+  motivo: string;
+  /** Assinatura, grátis ou local: não cobra por uso. */
+  custoZero: boolean;
+};
+
+export type EstagioPlanejado = {
+  rotulo: string;
+  modelo: string;
+  estrategia: Estrategia;
+  avancaEm: PortaoDeAvanco[];
+  tentativas: number;
+  timeoutS: number;
+  sticky: boolean;
+  /** Chave da afinidade e do rodízio deste alvo. */
+  chaveDoAlvo: string;
+  /** Pedido explícito de provedor (`cc/modelo`): aceita modelo fora da lista do provedor. */
+  explicito: boolean;
+  candidatas: Candidata[];
+  excluidas: Array<{ ref: string; motivo: string }>;
+};
+
+export type Bloqueio = { http: number; codigo: string; mensagem: string };
+
+export type PedidoInterpretado = {
+  bruto: string;
+  tipo: 'combo' | 'virtual' | 'provedor' | 'auto';
+  provedorId: string | null;
+  modelo: string;
+  seletor: string[];
+  /** Marcador de contexto do Claude Code (`[1m]`), tirado do nome antes de rotear. */
+  marcadorDeContexto: string | null;
+};
+
+export type Plano = {
+  pedido: PedidoInterpretado | null;
+  comboId: string | null;
+  regras: string[];
+  estagios: EstagioPlanejado[];
+  bloqueio: Bloqueio | null;
+  passos: PassoDoRastro[];
+};
