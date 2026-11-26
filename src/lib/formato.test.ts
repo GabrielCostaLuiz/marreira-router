@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daqui, dinheiro, duracao, ha, noFuso, tokens } from './formato';
+import { daqui, dinheiro, duracao, ha, ms, noFuso, tokens } from './formato';
 
 const MIN = 60_000;
 const HORA = 60 * MIN;
@@ -49,5 +49,16 @@ describe('noFuso', () => {
     const t = Date.UTC(2026, 10, 26, 14, 30);
     expect(noFuso('America/Manaus').hm(t)).toBe('10:30');
     expect(noFuso('UTC').hm(t)).toBe('14:30');
+  });
+});
+
+describe('ms', () => {
+  it('milissegundo inteiro, segundos com uma casa, zero sem medida', () => {
+    expect(ms(26.75)).toBe('27 ms');
+    expect(ms(4.5)).toBe('5 ms');
+    expect(ms(999.6)).toBe('1,0 s');
+    expect(ms(3100)).toBe('3,1 s');
+    expect(ms(0)).toBe('—');
+    expect(ms(null)).toBe('—');
   });
 });
