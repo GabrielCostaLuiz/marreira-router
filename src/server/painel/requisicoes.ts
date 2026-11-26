@@ -42,7 +42,8 @@ async function onde(f: Filtros, contas: Contas): Promise<Prisma.RequestLogWhereI
   const e: Prisma.RequestLogWhereInput[] = [];
   if (f.status === 'sucesso') e.push({ status: { gte: 200, lt: 300 } });
   if (f.status === 'desvio') e.push({ status: { gte: 200, lt: 300 }, attempts: { some: { outcome: 'failed' } } });
-  if (f.status === 'bloqueadas') e.push({ blockReason: { not: null } });
+  // Bloqueio da política, não falha de entrega (ver ehBloqueioDaPolitica).
+  if (f.status === 'bloqueadas') e.push({ blockReason: { not: null }, NOT: [{ blockReason: { startsWith: 'falha_' } }, { blockReason: 'sem_rota' }] });
   if (f.status === 'falharam') e.push({ status: { gte: 500 } });
   if (f.chave) e.push({ keyId: f.chave });
   if (f.provedor) e.push({ servedAccountId: { in: [...contas].filter(([, c]) => c.provedorId === f.provedor).map(([id]) => id) } });

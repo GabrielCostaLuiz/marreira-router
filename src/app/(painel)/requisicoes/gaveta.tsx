@@ -9,6 +9,7 @@ import { Icone } from '@/components/icone';
 import { SeloDeStatus } from '@/components/pecas';
 import { Rastro } from '@/components/rastro';
 import { dinheiro, ms, noFuso, num } from '@/lib/formato';
+import { motivoLegivel } from '@/lib/rotulos';
 import type { DetalheDaRequisicao } from '@/server/painel/requisicoes';
 
 const RESULTADO = { ok: 'Serviu', failed: 'Falhou', skipped: 'Pulada' } as const;
@@ -71,7 +72,7 @@ export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRe
             {r.seletor ? <span className="t-faint"> · seletor {r.seletor}</span> : null}
           </dd>
           <dt>Rota final</dt>
-          <dd>{r.conta ? <span className="t-mono">{`${r.conta} · ${r.modeloServido ?? '?'}`}</span> : <span className="t-stop">{r.motivoDoBloqueio ?? 'nenhuma conta serviu'}</span>}</dd>
+          <dd>{r.conta ? <span className="t-mono">{`${r.conta} · ${r.modeloServido ?? '?'}`}</span> : <span className="t-stop">{motivoLegivel(r.motivoDoBloqueio)}</span>}</dd>
           <dt>Tokens</dt>
           <dd>
             {r.entrada === null && r.saida === null ? (

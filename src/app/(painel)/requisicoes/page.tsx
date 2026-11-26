@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, SeloDeStatus, Vazio } from '@/components/pecas';
 import { dinheiro, ms, noFuso, num, pct, tokens } from '@/lib/formato';
+import { motivoLegivel } from '@/lib/rotulos';
 import { urlDasRequisicoes } from '@/lib/url';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { detalheDaRequisicao, FILTROS_DE_STATUS, filtrosDaUrl, LIMITE_DA_LISTA, listarRequisicoes } from '@/server/painel/requisicoes';
@@ -80,7 +81,7 @@ export default async function Requisicoes({ searchParams }: Props) {
                             <span className="t-mono">{r.modeloServido}</span>
                           </span>
                         ) : (
-                          <span className="t-stop t-sm">{r.motivoDoBloqueio ?? 'sem rota'}</span>
+                          <span className="t-stop t-sm">{motivoLegivel(r.motivoDoBloqueio)}</span>
                         )}
                       </td>
                       <td className="num">{r.tentativas > 1 ? <span className="badge badge--hold">{r.tentativas} tentativas</span> : <span className="t-faint">{r.tentativas || '—'}</span>}</td>

@@ -44,7 +44,7 @@ beforeAll(async () => {
     ],
   });
   await db().requestLog.create({ data: { ...base, id: 'req_bloq', at: new Date(agora - 1000), clientName: 'curl', requestedModel: 'opus', status: 403, blockReason: 'IP fora da lista' } });
-  await db().requestLog.create({ data: { ...base, id: 'req_5xx', at: new Date(agora), clientName: 'curl', requestedModel: 'glm-5', status: 503 } });
+  await db().requestLog.create({ data: { ...base, id: 'req_5xx', at: new Date(agora), clientName: 'curl', requestedModel: 'glm-5', status: 503, blockReason: 'falha_5xx' } });
   invalidarFoto();
 });
 

@@ -55,3 +55,39 @@ export function estadoDaRequisicao(status: number): { rotulo: string; lamp: Lamp
   if (status < 500) return { rotulo: String(status), lamp: 'caution' };
   return { rotulo: String(status), lamp: 'stop' };
 }
+
+/**
+ * O proxy grava um código para todo pedido não servido (`RequestLog.blockReason`): bloqueio da política (chave,
+ * escopo, orçamento, IP, modelo) ou falha de entrega (`falha_<classe>` quando as tentativas falharam, `sem_rota` quando
+ * nenhuma conta podia atender). Só o bloqueio sai da taxa de sucesso; a falha conta contra.
+ */
+export function ehBloqueioDaPolitica(codigo: string | null | undefined): boolean {
+  return Boolean(codigo) && !codigo!.startsWith('falha_') && codigo !== 'sem_rota';
+}
+
+const MOTIVOS: Record<string, string> = {
+  chave_invalida: 'chave inválida',
+  chave_expirada: 'chave expirada',
+  chave_revogada: 'chave revogada',
+  ip_recusado: 'IP fora da lista da chave',
+  orcamento_esgotado: 'orçamento da chave esgotado',
+  modelo_fora_da_chave: 'modelo não liberado na chave',
+  seletor_recusado: 'a chave não permite escolher conta',
+  modelo_ausente: 'pedido sem modelo',
+  modelo_desconhecido: 'nenhum provedor serve o modelo',
+  provedor_desconhecido: 'prefixo de provedor desconhecido',
+  combo_desconhecido: 'combo inexistente',
+  combo_inativo: 'combo desligado',
+  virtual_sem_modelo: 'modelo virtual sem modelo definido',
+  sem_rota: 'nenhuma conta disponível',
+};
+
+/** O código gravado pelo proxy em português (`falha_quota` → "todas as tentativas falharam: cota esgotada (429)"). */
+export function motivoLegivel(codigo: string | null | undefined): string {
+  if (!codigo) return 'sem rota';
+  if (codigo.startsWith('falha_')) {
+    const classe = codigo.slice(6) as keyof typeof PORTAO;
+    return `as tentativas falharam: ${PORTAO[classe]?.rotulo.toLowerCase() ?? classe}`;
+  }
+  return MOTIVOS[codigo] ?? codigo.replaceAll('_', ' ');
+}
