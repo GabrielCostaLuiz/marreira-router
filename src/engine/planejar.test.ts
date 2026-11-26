@@ -22,6 +22,12 @@ describe('chave', () => {
     expect(plano.bloqueio?.mensagem).toContain('177.12.40.9');
   });
 
+  it('IP desconhecido com lista definida: recusa e diz por quê (falha fechada)', () => {
+    const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ ip: null, chave: chaveDeExemplo({ seguranca: { ips: ['127.0.0.1/32'] } }) }));
+    expect(plano.bloqueio).toMatchObject({ http: 403, codigo: 'ip_recusado' });
+    expect(plano.bloqueio?.mensagem).toContain('MR_PROXIES_CONFIAVEIS');
+  });
+
   it('escopo: contas escolhidas + provedor inteiro + pool', () => {
     const escopo = contasNoEscopo(chaveDeExemplo(), fotoDeExemplo());
     expect(escopo.has('cc.principal')).toBe(true);
