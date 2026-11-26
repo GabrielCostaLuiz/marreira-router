@@ -1,0 +1,47 @@
+---
+paths:
+  - "src/app/?painel?/**"
+  - "src/app/?login?/**"
+  - "src/app/estilos/**"
+  - "src/app/layout.tsx"
+  - "src/components/**"
+  - "src/proxy.ts"
+  - "src/lib/tema.ts"
+---
+
+# Painel (casca, telas, componentes)
+
+Visual e fluxo vêm do protótipo (`Prototipos/marreira-router`: `index.html`, `js/shell.js`, `css/`). O CSS dele entra
+**como está** em `src/app/estilos/`; o que é nosso fica só em `marreira.css`. Os componentes React geram as mesmas
+classes do protótipo.
+
+| Arquivo | O que é |
+|---|---|
+| `src/app/(painel)/navegacao.ts` | **fonte única** de áreas e telas (rótulo, ícone, caminho, permissão). Menu, migalhas, Ctrl+K e a tela provisória leem daqui |
+| `src/app/(painel)/layout.tsx` | confere a sessão no servidor e monta a casca com as telas que o papel alcança |
+| `src/components/casca/casca.tsx` | trilho, menu da área, topo, menu da conta, paleta Ctrl+K, tema, sair |
+| `src/app/(painel)/[...tela]/page.tsx` + `o-que-vem.ts` | tela provisória de quem ainda não tem conteúdo (some tela a tela na E6) |
+| `src/app/(painel)/seguranca/` | 2FA (ligar com QR, desligar, códigos novos) e chaves de acesso |
+| `src/components/dialogo.tsx`, `resultado.tsx`, `formulario.ts` | modal nativo, contrato único de resultado, conferência dos obrigatórios |
+| `src/proxy.ts` | só ADIANTA o redirecionamento de quem não tem cookie de sessão; quem protege é o layout |
+
+## Decidido
+
+- **Tela nova** = entrada em `navegacao.ts` (com a permissão) + a página chamando `exigirPermissao(...)`. Esconder do
+  menu não protege nada; a tela que o papel não alcança responde 404.
+- **Tema e menu recolhido em cookie** (`mr-tema`, `mr-menu-recolhido`), lidos no servidor: a casca já nasce certa,
+  sem piscar e sem script inline. Menu do celular aberto é derivado do caminho (navegar fecha sem efeito).
+- **Navegar pelo roteador do Next** (`router.push/replace` + `refresh` depois de entrar/sair), nunca
+  `window.location` (o lint do Next reclama, e recarregar perde o estado).
+- **Toda escrita responde num modal; confirmação destrutiva é o nosso `Dialogo`.** O guard
+  `src/components/padrao-de-modais.test.ts` reprova `confirm(`/`alert(`/`prompt(` e `<dialog>`/`showModal` fora do
+  `Dialogo`.
+- **`.card` não tem respiro próprio**: o conteúdo vai em `card__head` + `card__body`. Linha com botões leva
+  `row-wrap` (sem ele, "Desligar" estourou 70 px a 360 px de largura).
+- **Passkey em dev exige `http://localhost`** (não `127.0.0.1`): o `rpID` vem do host de `MR_URL_PUBLICA`.
+
+## Conferir antes de dar como pronto
+
+`pnpm build` + `next start`, e no agent-browser: 320, 360, 414, 768, 1024 e 1440 px, claro e escuro. Estouro
+horizontal se mede, não se olha: `document.documentElement.scrollWidth - clientWidth` tem de dar ≤ 0 (o -15 é a
+calha reservada da barra de rolagem).

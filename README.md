@@ -106,7 +106,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | E2 | Modelo de dados + cofre de credenciais | pronto |
 | E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | pronto |
 | E4 | Proxy `/v1` (chat, messages, responses, models) | pronto; falta `response_format` com JSON schema para Claude |
-| E5 | Login seguro + casca do painel | — |
+| E5 | Login seguro + casca do painel | pronto (as telas com dados chegam na E6) |
 | E6 | Telas da fase 1 com dados reais | — |
 | E7 | Importar do 9router | — |
 | E8 | Produção: Docker, compose, `scripts/deploy.sh` | — |
