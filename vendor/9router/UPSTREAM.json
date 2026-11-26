@@ -14,5 +14,8 @@
     "src/shared/constants/providers.js",
     "src/shared/constants/providersDisplay.js"
   ],
-  "patches": []
+  "patches": [
+    "001-uso-real-substitui-estimativa.patch",
+    "002-estimativa-preserva-a-marca.patch"
+  ]
 }

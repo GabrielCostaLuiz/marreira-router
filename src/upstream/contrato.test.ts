@@ -77,7 +77,16 @@ describe('cliente OpenAI (/v1/chat/completions) → upstream compatível com Ope
     expect(texto).toContain('Olá');
     expect(texto).toContain(' mundo');
     expect(texto).toContain('[DONE]');
+    // O uso vem DEPOIS do finish_reason (como na OpenAI): sem o patch 001, a estimativa (chars/4 + 2000) venceria.
+    expect(usos.at(-1)).toEqual({ entrada: 12, saida: 3, cache: 4, criacaoDeCache: 0, raciocinio: 0, estimado: false });
+  });
+
+  it('upstream sem uso nenhum, com stream: o motor estima e o registro sai marcado como estimativa (patch 002)', async () => {
+    const { resultado, usos } = await chamar({ endpoint: '/v1/chat/completions', provider: OPENAI_COMPAT, body: { model: 'gpt-sem-uso', messages: mensagens, stream: true } });
+    await corpoTexto(resultado);
     expect(usos).toHaveLength(1);
+    expect(usos[0]?.estimado).toBe(true);
+    expect(usos[0]?.saida).toBeGreaterThan(0);
   });
 
   it('upstream sem uso nenhum, sem stream: o motor NÃO relata uso (o executor registra "não relatado", nunca zero)', async () => {

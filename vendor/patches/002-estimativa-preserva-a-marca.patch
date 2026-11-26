@@ -1,0 +1,14 @@
+diff --git a/open-sse/utils/usageTracking.js b/open-sse/utils/usageTracking.js
+index ba77bf5..3062912 100644
+--- a/open-sse/utils/usageTracking.js
++++ b/open-sse/utils/usageTracking.js
+@@ -206,6 +206,9 @@ export function canonicalizeUsage(usage) {
+     cache_creation_input_tokens: cacheCreation,
+   };
+   if (reasoning > 0) result.reasoning_tokens = reasoning;
++  // marreira-router (vendor/patches/002): keep the estimate flag, so usage storage can tell an estimate
++  // (chars/4 + BUFFER_TOKENS, when the upstream reports nothing) from a measured value.
++  if (usage.estimated) result.estimated = true;
+   return result;
+ }
+ 
