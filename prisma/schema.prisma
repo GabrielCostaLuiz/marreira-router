@@ -369,3 +369,118 @@ model AuditLog {
 
   @@index([at])
 }
+
+// ─── Login do painel (better-auth) ───────────────────────────────────────────────────────────────────────────────
+// Os nomes de campo são os que o better-auth espera. A conta de login é `AuthAccount` (o `Account` daqui é a conta
+// num PROVEDOR de IA); o better-auth recebe `account.modelName = "authAccount"`.
+
+/// Os 5 papéis do painel (protótipo, `registry.roles`).
+enum Papel {
+  owner
+  admin
+  finance
+  operator
+  viewer
+}
+
+model User {
+  id               String    @id
+  name             String
+  email            String    @unique
+  emailVerified    Boolean   @default(false)
+  image            String?
+  role             Papel     @default(viewer)
+  twoFactorEnabled Boolean?  @default(false)
+  /// Senhas erradas seguidas desde o último acerto; ao chegar em `security.lockoutAfter`, `lockedUntil` trava a conta.
+  failedLogins     Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  sessions   Session[]
+  accounts   AuthAccount[]
+  twoFactors TwoFactor[]
+  passkeys   Passkey[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  ipAddress String?
+  userAgent String?
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Credencial de login (a senha, com hash, mora em `password` com `providerId = "credential"`).
+model AuthAccount {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+/// Segredo TOTP e códigos de recuperação, cifrados pelo better-auth com o segredo dele (derivado da chave-mestra).
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@index([userId])
+}
+
+model Passkey {
+  id           String    @id
+  name         String?
+  publicKey    String
+  userId       String
+  credentialID String
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  aaguid       String?
+  createdAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([credentialID])
+}
