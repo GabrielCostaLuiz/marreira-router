@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.woff2 binary
+*.woff binary
+*.ttf binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.wasm binary
+# cópia do motor do 9router: texto como veio do upstream, sem diff semântico na revisão
+vendor/9router/** linguist-vendored

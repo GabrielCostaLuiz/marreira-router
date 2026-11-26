@@ -1,0 +1,22 @@
+// Modelo de dados do Marreira Router. Fonte do desenho: `js/data/seed.js` do protótipo (Prototipos/marreira-router).
+// Prisma 7: a URL do banco vem do `prisma.config.ts`.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Chave-valor por escopo. Atende o `kvStore` que o motor do 9router usa (ex.: assinaturas de pensamento do Gemini)
+/// e pequenos estados do sistema que não merecem tabela própria.
+model KvEntry {
+  scope     String
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@id([scope, key])
+}
