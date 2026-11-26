@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, temImagem } from './pedido-http';
+
+describe('ipDoCliente', () => {
+  const h = (xff: string) => new Headers({ 'x-forwarded-for': xff });
+
+  it('exposto direto (0 proxies): nada do cabeçalho vale, nem forjado como 127.0.0.1', () => {
+    expect(ipDoCliente(h('127.0.0.1'), 0)).toBeNull();
+    expect(ipDoCliente(new Headers({ 'x-real-ip': '127.0.0.1' }), 0)).toBeNull();
+  });
+
+  it('atrás de 1 proxy que acrescenta (nginx): o último, que ele escreveu; o forjado antes não vale', () => {
+    expect(ipDoCliente(h('127.0.0.1, 177.12.40.9'), 1)).toBe('177.12.40.9');
+  });
+
+  it('atrás de 1 proxy que reescreve (Caddy): o único item', () => {
+    expect(ipDoCliente(h('177.12.40.9'), 1)).toBe('177.12.40.9');
+  });
+
+  it('atrás de 2 proxies (Cloudflare → Caddy): o escrito pelo mais externo', () => {
+    expect(ipDoCliente(h('127.0.0.1, 177.12.40.9, 172.70.1.2'), 2)).toBe('177.12.40.9');
+  });
+
+  it('lista mais curta que os proxies declarados: desconhecido (não adivinha)', () => {
+    expect(ipDoCliente(h('177.12.40.9'), 2)).toBeNull();
+  });
+
+  it('x-real-ip só vale atrás de exatamente 1 proxy e sem X-Forwarded-For', () => {
+    expect(ipDoCliente(new Headers({ 'x-real-ip': '10.0.0.2' }), 1)).toBe('10.0.0.2');
+    expect(ipDoCliente(new Headers(), 1)).toBeNull();
+  });
+});
+
+describe('temImagem', () => {
+  it('reconhece imagem nos três formatos', () => {
+    expect(temImagem({ messages: [{ role: 'user', content: [{ type: 'text', text: 'oi' }, { type: 'image_url', image_url: { url: 'data:' } }] }] })).toBe(true);
+    expect(temImagem({ messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64' } }] }] })).toBe(true);
+    expect(temImagem({ input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'x' }] }] })).toBe(true);
+  });
+
+  it('texto puro e resultado de ferramenta sem imagem: não', () => {
+    expect(temImagem({ messages: [{ role: 'user', content: 'olá' }] })).toBe(false);
+    expect(temImagem({ messages: [{ role: 'user', content: [{ type: 'tool_result', content: [{ type: 'text', text: 'ok' }] }] }] })).toBe(false);
+  });
+
+  it('imagem dentro do resultado de ferramenta (print de tela do Claude Code): sim', () => {
+    expect(temImagem({ messages: [{ role: 'user', content: [{ type: 'tool_result', content: [{ type: 'image', source: {} }] }] }] })).toBe(true);
+  });
+});
+
+describe('cabeçalhos e cliente', () => {
+  it('nomeDoCliente', () => {
+    expect(nomeDoCliente('claude-cli/2.4.1 (external, cli)')).toBe('Claude Code');
+    expect(nomeDoCliente('codex_cli_rs/0.80.0')).toBe('Codex');
+    expect(nomeDoCliente('Mozilla/5.0')).toBeNull();
+  });
+
+  it('listas, estratégia e liga/desliga', () => {
+    expect(listaDoCabecalho(' principal, time-b ,, ')).toEqual(['principal', 'time-b']);
+    expect(listaDoCabecalho(null)).toEqual([]);
+    expect(estrategiaDoCabecalho('Round-Robin')).toBe('round-robin');
+    expect(estrategiaDoCabecalho('melhor')).toBeNull();
+    expect(cabecalhoLigado('1')).toBe(true);
+    expect(cabecalhoLigado('0')).toBe(false);
+    expect(cabecalhoLigado(null)).toBe(false);
+  });
+});
+
+describe('custoDoUso', () => {
+  const opus = { id: 'o', nome: 'o', contexto: 1, capacidades: [], precoEntrada: 5, precoSaida: 25 };
+
+  it('entrada sem cache + saída', () => {
+    expect(custoDoUso({ entrada: 1_000_000, saida: 100_000, cache: 0 }, opus)).toBe(7.5);
+  });
+
+  it('cache sai a 10% do preço de entrada', () => {
+    expect(custoDoUso({ entrada: 1_000_000, saida: 0, cache: 800_000 }, opus)).toBe(1.4);
+  });
+
+  it('sem uso relatado ou sem preço no catálogo: null (nunca zero no lugar de "não sei")', () => {
+    expect(custoDoUso(null, opus)).toBeNull();
+    expect(custoDoUso({ entrada: 10, saida: 10, cache: 0 }, undefined)).toBeNull();
+  });
+});

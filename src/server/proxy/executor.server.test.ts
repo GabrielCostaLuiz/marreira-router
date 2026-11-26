@@ -1,0 +1,252 @@
+// O proxy /v1 de ponta a ponta: rota → chave → plano → motor do 9router → provedor de mentira → registro no banco
+// de teste. Sem conta real. Cobre os critérios de aceite da fase 1 que dependem do caminho inteiro.
+import { randomBytes } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { POST as chatCompletions } from '@/app/api/v1/chat/completions/route';
+import { POST as contarTokensRota } from '@/app/api/v1/messages/count_tokens/route';
+import { POST as messages } from '@/app/api/v1/messages/route';
+import { POST as responses } from '@/app/api/v1/responses/route';
+import { GET as models } from '@/app/api/v1/models/route';
+import { gerarChaveDeApi } from '@/server/chaves-de-api';
+import { cofre } from '@/server/cofre';
+import { db } from '@/server/db';
+import { estadoVivo } from '@/server/estado';
+import { invalidarFoto } from '@/server/foto';
+import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
+import { iniciarProvedorFalso, MODELO_SERVIDO, type ProvedorFalso } from '@/upstream/teste/provedor-falso';
+import { esquecerChaves } from './chave';
+import { esquecerCredencial } from './credenciais';
+import { zerarLimitador } from './limitador';
+import { descarregarRegistros } from './registro';
+
+process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
+
+let provedor: ProvedorFalso;
+let chave = '';
+
+async function criarConta(id: string, providerId: string, alias: string, prioridade: number, credencial: Record<string, unknown>) {
+  const { dados, dataKeyId } = await cofre().cifrarCredencial(id, credencial);
+  await db().account.create({ data: { id, providerId, alias, label: alias, priority: prioridade, credentials: Uint8Array.from(dados), dataKeyId } });
+}
+
+async function semear() {
+  await db().$executeRawUnsafe(
+    'TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "PoolMember", "Pool", "ComboStage", "Combo", "Rule", "QuotaWindow", "Account", "Provider", "ApiKey", "Model", "VirtualModel", "Settings" RESTART IDENTITY CASCADE',
+  );
+  const baseUrl = `${provedor.url}/v1`;
+  await db().settings.create({ data: { id: 1, data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 } } } });
+  // fa: cobrada por uso (compatível com OpenAI); fb: "assinatura" (compatível com Anthropic, custo zero); fc: credencial morta.
+  await db().provider.create({ data: { id: 'fa', upstreamId: 'openai-compatible-chat-fa', name: 'Falso A', kind: 'apikey', strategy: 'priority', models: ['modelo-a', 'erro-500', 'sem-uso'], config: { baseUrl } } });
+  await db().provider.create({ data: { id: 'fb', upstreamId: 'anthropic-compatible-fb', name: 'Falso B', kind: 'oauth', strategy: 'priority', models: ['modelo-a'], config: { baseUrl } } });
+  await db().provider.create({ data: { id: 'fc', upstreamId: 'openai-compatible-chat-fc', name: 'Falso C', kind: 'apikey', strategy: 'priority', autoRoute: false, models: ['modelo-a'], config: { baseUrl } } });
+  await criarConta('conta-fa-ruim', 'fa', 'ruim', 1, { apiKey: 'chave-erro-429' });
+  await criarConta('conta-fa-boa', 'fa', 'boa', 2, { apiKey: 'chave-boa-a' });
+  await criarConta('conta-fb', 'fb', 'assinatura', 1, { apiKey: 'chave-boa-b' });
+  await criarConta('conta-fc', 'fc', 'morta', 1, { apiKey: 'chave-erro-401' });
+  await db().model.create({ data: { id: 'modelo-a', name: 'Modelo A', family: 'teste', contextTokens: 100_000, capabilities: ['tools'], priceInPerM: 1, priceOutPerM: 2 } });
+  await db().combo.create({
+    data: {
+      id: 'combo-x',
+      stages: {
+        create: [
+          { position: 0, model: 'erro-500', target: { type: 'provider', id: 'fa' }, strategy: 'priority', advanceOn: ['5xx'], timeoutS: 30, tries: 1 },
+          { position: 1, model: 'modelo-a', target: { type: 'provider', id: 'fb' }, strategy: 'priority', advanceOn: ['5xx'], timeoutS: 30, tries: 1 },
+        ],
+      },
+    },
+  });
+  const gerada = gerarChaveDeApi();
+  chave = gerada.valor;
+  await db().apiKey.create({
+    data: {
+      name: 'teste',
+      prefix: gerada.prefixo,
+      last4: gerada.ultimos4,
+      hash: cofre().hashDaChaveDeApi(gerada.valor),
+      scope: { providers: { fa: { mode: 'all' }, fb: { mode: 'all' }, fc: { mode: 'all' } }, clientSelect: true },
+      models: { mode: 'all' },
+      limits: {},
+      security: {},
+    },
+  });
+}
+
+beforeAll(async () => {
+  // As chaves de dados de outro arquivo de teste foram embrulhadas com outra chave-mestra: começa do zero, uma vez (o
+  // cofre do processo guarda a chave ativa em memória; apagá-la a cada teste deixaria a conta sem chave no banco).
+  await db().$executeRawUnsafe('TRUNCATE "Account", "DataKey" RESTART IDENTITY CASCADE');
+  definirBackendKv(backendEmMemoria());
+  provedor = await iniciarProvedorFalso();
+});
+
+beforeEach(async () => {
+  // O registro e o estado gravam em lote: o que sobrou do teste anterior vai ao banco ANTES da limpeza, não depois.
+  await descarregarRegistros();
+  await estadoVivo().descarregar();
+  await semear();
+  invalidarFoto();
+  esquecerChaves();
+  esquecerCredencial();
+  zerarLimitador();
+  for (const id of ['conta-fa-ruim', 'conta-fa-boa', 'conta-fb', 'conta-fc']) estadoVivo().esquecer(id);
+  provedor.pedidos.length = 0;
+});
+
+afterAll(async () => {
+  await descarregarRegistros();
+  await estadoVivo().descarregar();
+  await provedor.fechar();
+  await db().$disconnect();
+});
+
+function pedir(rota: string, corpo: unknown, extra: Record<string, string> = {}) {
+  return new Request(`http://127.0.0.1:20140${rota}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${chave}`, 'user-agent': 'teste/1.0', ...extra },
+    body: JSON.stringify(corpo),
+  });
+}
+
+const mensagens = [{ role: 'user', content: 'Diga olá' }];
+
+describe('chave', () => {
+  it('sem chave → 401 no formato da Anthropic em /v1/messages', async () => {
+    const r = await messages(new Request('http://x/v1/messages', { method: 'POST', body: '{}' }));
+    expect(r.status).toBe(401);
+    expect(await r.json()).toMatchObject({ type: 'error', error: { type: 'authentication_error' } });
+  });
+
+  it('chave inexistente → 401 no formato da OpenAI', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'modelo-a', messages: mensagens }, { authorization: 'Bearer mr_live_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }));
+    expect(r.status).toBe(401);
+    expect(await r.json()).toMatchObject({ error: { type: 'authentication_error' } });
+  });
+});
+
+describe('chat/completions', () => {
+  it('sem o campo stream responde JSON; 429 na primeira conta passa para a segunda antes de qualquer byte', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens }));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('application/json');
+    expect(r.headers.get('x-mr-served')).toBe('fa@boa modelo-a');
+    expect(r.headers.get('x-mr-attempts')).toBe('2');
+    const corpo = await r.json();
+    expect(corpo.object).toBe('chat.completion');
+    expect(corpo.model).toBe(MODELO_SERVIDO); // o model da resposta é o que o provedor serviu, sem maquiagem
+    expect(provedor.pedidos.every((p) => !String(p.cabecalhos.authorization).includes('mr_live_'))).toBe(true);
+
+    // A conta do 429 ficou em espera: a próxima requisição nem tenta nela.
+    const segunda = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens }));
+    expect(segunda.headers.get('x-mr-attempts')).toBe('1');
+
+    await descarregarRegistros();
+    const registros = await db().requestLog.findMany({ include: { attempts: { orderBy: { position: 'asc' } } }, orderBy: { at: 'asc' } });
+    expect(registros).toHaveLength(2);
+    const [primeiro] = registros;
+    expect(primeiro).toMatchObject({ status: 200, servedAccountId: 'conta-fa-boa', servedModel: 'modelo-a', stream: false, inputTokens: 12, outputTokens: 3, cachedTokens: 4 });
+    expect(primeiro?.attempts.map((t) => [t.accountId, t.outcome, t.status])).toEqual([
+      ['conta-fa-ruim', 'failed', 429],
+      ['conta-fa-boa', 'ok', 200],
+    ]);
+    expect(Number(primeiro?.costUsd)).toBeGreaterThan(0);
+    const diario = await db().usageDaily.findMany();
+    expect(diario).toHaveLength(1);
+    expect(diario[0]).toMatchObject({ accountId: 'conta-fa-boa', model: 'modelo-a', requests: 2 });
+
+    await estadoVivo().descarregar();
+    const ruim = await db().account.findUniqueOrThrow({ where: { id: 'conta-fa-ruim' } });
+    expect(ruim.status).toBe('cooldown');
+    expect(ruim.cooldownUntil).not.toBeNull();
+  });
+
+  it('com stream: SSE com [DONE] e o uso registrado no fim do stream', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a@boa', messages: mensagens, stream: true }));
+    expect(r.headers.get('content-type')).toContain('text/event-stream');
+    const texto = await r.text();
+    expect(texto).toContain('[DONE]');
+    await new Promise((resolver) => setTimeout(resolver, 20));
+    await descarregarRegistros();
+    expect(await db().requestLog.findFirst()).toMatchObject({ status: 200, stream: true, inputTokens: 12, outputTokens: 3 });
+  });
+
+  it('provedor sem uso relatado: registra "não relatado" (null), nunca zero', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/sem-uso@boa', messages: mensagens }));
+    expect(r.status).toBe(200);
+    await r.arrayBuffer();
+    await descarregarRegistros();
+    expect(await db().requestLog.findFirst()).toMatchObject({ inputTokens: null, outputTokens: null, costUsd: null });
+  });
+});
+
+describe('messages (Claude Code)', () => {
+  it('sem stream devolve um Message da Anthropic, servido pela "assinatura" (custo zero)', async () => {
+    const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 100, messages: mensagens }, { 'anthropic-version': '2023-06-01' }));
+    expect(r.status).toBe(200);
+    const corpo = await r.json();
+    expect(corpo.type).toBe('message');
+    expect(corpo.content[0].text).toBe('Olá mundo');
+    await descarregarRegistros();
+    const registro = await db().requestLog.findFirstOrThrow();
+    expect(Number(registro.costUsd)).toBe(0);
+    expect(Number(registro.equivUsd)).toBeGreaterThan(0);
+  });
+
+  it('credencial do PROVEDOR recusada (401) não volta como 401 ao cliente, e a conta pede login', async () => {
+    const r = await messages(pedir('/v1/messages', { model: 'fc/modelo-a', max_tokens: 100, messages: mensagens }));
+    expect(r.status).toBe(503);
+    expect(await r.json()).toMatchObject({ type: 'error', error: { type: 'overloaded_error' } });
+    await estadoVivo().descarregar();
+    expect(await db().account.findUniqueOrThrow({ where: { id: 'conta-fc' } })).toMatchObject({ status: 'error', circuit: 'open' });
+  });
+
+  it('combo: o estágio 1 dá 5xx e o estágio 2 serve; a rota diz qual estágio', async () => {
+    const r = await messages(pedir('/v1/messages', { model: 'combo-x', max_tokens: 100, messages: mensagens }));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-mr-route')).toBe('combo-x#2');
+    expect(r.headers.get('x-mr-served')).toBe('fb@assinatura modelo-a');
+  });
+
+  it('dry-run devolve o plano sem chamar provedor', async () => {
+    const r = await messages(pedir('/v1/messages', { model: 'combo-x', messages: mensagens }, { 'x-mr-dry-run': '1' }));
+    const corpo = await r.json();
+    expect(corpo.object).toBe('mr.dry_run');
+    expect(corpo.plan.estagios.map((e: { candidatas: Array<{ ref: string }> }) => e.candidatas.map((c) => c.ref))).toEqual([['fa@ruim', 'fa@boa'], ['fb@assinatura']]);
+    expect(provedor.pedidos).toHaveLength(0);
+  });
+
+  it('X-MR-Explain devolve o rastro no cabeçalho', async () => {
+    const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: mensagens }, { 'x-mr-explain': '1' }));
+    await r.arrayBuffer();
+    const rastro = JSON.parse(decodeURIComponent(r.headers.get('x-mr-trace') ?? '[]')) as string[][];
+    expect(rastro.at(-1)?.[1]).toBe('Servido por fb@assinatura');
+  });
+
+  it('count_tokens estima localmente', async () => {
+    const r = await contarTokensRota(pedir('/v1/messages/count_tokens', { model: 'x', messages: [{ role: 'user', content: 'a'.repeat(400) }] }));
+    expect(await r.json()).toEqual({ input_tokens: 100 });
+  });
+});
+
+describe('responses (Codex)', () => {
+  it('com stream: eventos da Responses API até o response.completed, e o uso registrado', async () => {
+    const r = await responses(pedir('/v1/responses', { model: 'fa/modelo-a@boa', input: 'Diga olá', stream: true }, { 'user-agent': 'codex_cli_rs/0.80.0' }));
+    expect(r.status).toBe(200);
+    const texto = await r.text();
+    expect(texto).toContain('response.output_text.delta');
+    expect(texto).toContain('response.completed');
+    await new Promise((resolver) => setTimeout(resolver, 20));
+    await descarregarRegistros();
+    expect(await db().requestLog.findFirst()).toMatchObject({ endpoint: '/v1/responses', clientName: 'Codex', status: 200, stream: true, inputTokens: 12 });
+  });
+});
+
+describe('models', () => {
+  it('lista o que a chave alcança; formato Anthropic quando o cliente manda anthropic-version', async () => {
+    const r = await models(new Request('http://x/v1/models', { headers: { 'x-api-key': chave, 'anthropic-version': '2023-06-01' } }));
+    const corpo = await r.json();
+    const ids = corpo.data.map((m: { id: string }) => m.id);
+    expect(ids).toContain('combo-x');
+    expect(ids).toContain('modelo-a');
+    expect(corpo.data[0].type).toBe('model');
+  });
+});

@@ -44,7 +44,7 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   - Patch 002: estimativa sai marcada (`estimado: true`).
   - Sem stream e sem uso do upstream, o motor **não relata nada**: o executor registra "não relatado", nunca zero.
   - O `usage` devolvido ao CLIENTE leva +2000 tokens (`BUFFER_TOKENS` do 9router, para o cliente compactar antes).
-    O registro interno guarda o valor real. Decidir na E4 se o cliente também vê o real.
+    O registro interno guarda o valor real. Decidido na E4: o cliente segue vendo o valor com a margem (ver `proxy.md`).
 - O motor decide stream por `body.stream !== false`: pedido **sem** o campo vira stream. O executor normaliza
   `stream` pelo endpoint antes de chamar (a spec da OpenAI e da Anthropic dizem `false` por padrão).
 - O detalhe que o motor relata traz o corpo do pedido e da resposta: o adaptador DESCARTA (só metadados).

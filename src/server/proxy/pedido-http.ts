@@ -1,0 +1,89 @@
+// O que o executor extrai do pedido HTTP antes de chamar o motor de roteamento: IP do cliente, imagem no corpo, nome
+// do cliente, listas dos cabeçalhos X-MR-* e o custo do uso. Funções puras (testadas sem servidor).
+import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
+import type { Modelo } from '@/engine/tipos';
+
+/**
+ * IP do cliente, ou null quando não dá para saber de verdade.
+ *
+ * O route handler do Next não expõe o endereço do socket, e o servidor do Next só preenche `X-Forwarded-For` quando o
+ * pedido chega SEM ele: se o cliente manda um, passa intacto (conferido por HTTP em 26/11/2026, `X-Forwarded-For:
+ * 10.9.9.9` chegou como veio). Então, exposto direto (`saltos` 0), o cabeçalho é do cliente e não vale nada: devolve
+ * null, e a chave com lista de IPs falha fechada. Atrás de `saltos` proxies confiáveis, cada um acrescenta (ou, como o
+ * Caddy, reescreve) o endereço de quem falou com ele: o cliente é o item escrito pelo proxy mais externo.
+ */
+export function ipDoCliente(headers: Headers, saltos: number): string | null {
+  if (saltos < 1) return null;
+  const lista = (headers.get('x-forwarded-for') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (lista.length) return lista[lista.length - saltos] ?? null;
+  // nginx com `proxy_set_header X-Real-IP $remote_addr` (reescreve, não acrescenta).
+  return saltos === 1 ? headers.get('x-real-ip')?.trim() || null : null;
+}
+
+/** Proxies confiáveis na frente do app (`MR_PROXIES_CONFIAVEIS`, padrão 0 = exposto direto). */
+export function saltosDeProxy(): number {
+  const n = Number(process.env.MR_PROXIES_CONFIAVEIS ?? 0);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+/** O pedido traz imagem? Formatos OpenAI (image_url), Anthropic (image, document com imagem) e Responses (input_image). */
+export function temImagem(corpo: unknown): boolean {
+  const visitar = (no: unknown, profundidade: number): boolean => {
+    if (profundidade > 6 || no === null || typeof no !== 'object') return false;
+    if (Array.isArray(no)) return no.some((item) => visitar(item, profundidade + 1));
+    const tipo = (no as { type?: unknown }).type;
+    if (tipo === 'image_url' || tipo === 'image' || tipo === 'input_image') return true;
+    const obj = no as Record<string, unknown>;
+    return ['messages', 'input', 'content', 'contents', 'parts'].some((campo) => campo in obj && visitar(obj[campo], profundidade + 1));
+  };
+  return visitar(corpo, 0);
+}
+
+const CLIENTES: Array<[RegExp, string]> = [
+  [/claude-cli|claude-code/i, 'Claude Code'],
+  [/codex/i, 'Codex'],
+  [/cursor/i, 'Cursor'],
+  [/cline/i, 'Cline'],
+  [/roo-?code/i, 'Roo Code'],
+  [/kilo/i, 'Kilo Code'],
+  [/opencode/i, 'OpenCode'],
+  [/continue/i, 'Continue'],
+  [/aider/i, 'Aider'],
+  [/openai\/js|openai-node/i, 'SDK OpenAI (Node)'],
+  [/openai\/python|openai-python/i, 'SDK OpenAI (Python)'],
+  [/anthropic-sdk|anthropic\/(js|python)/i, 'SDK Anthropic'],
+  [/curl\//i, 'curl'],
+];
+
+export function nomeDoCliente(userAgent: string): string | null {
+  return CLIENTES.find(([padrao]) => padrao.test(userAgent))?.[1] ?? null;
+}
+
+/** `a, b ,c` → ['a','b','c'] (cabeçalhos X-MR-Accounts e X-MR-Exclude). */
+export function listaDoCabecalho(valor: string | null): string[] {
+  return (valor ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function estrategiaDoCabecalho(valor: string | null): Estrategia | null {
+  const v = valor?.trim().toLowerCase();
+  return v && (ESTRATEGIAS as readonly string[]).includes(v) ? (v as Estrategia) : null;
+}
+
+export const cabecalhoLigado = (valor: string | null) => valor !== null && /^(1|true|yes|sim|on)$/i.test(valor.trim());
+
+/**
+ * Custo do uso pelo preço do catálogo (US$ por milhão). Leitura de cache sai a 10% do preço de entrada (a regra da
+ * Anthropic e da OpenAI). `entrada` já inclui o cache. Sem preço no catálogo, sem custo calculado (null).
+ */
+export function custoDoUso(uso: { entrada: number; saida: number; cache: number } | null, modelo: Modelo | undefined): number | null {
+  if (!uso || !modelo) return null;
+  const cache = Math.min(uso.cache, uso.entrada);
+  const usd = ((uso.entrada - cache) * modelo.precoEntrada + cache * modelo.precoEntrada * 0.1 + uso.saida * modelo.precoSaida) / 1e6;
+  return Math.round(usd * 1e6) / 1e6;
+}

@@ -1,0 +1,136 @@
+// Registro das requisições em LOTE: a resposta ao cliente nunca espera o banco. A cada 1 s (ou 100 itens) grava
+// RequestLog + RequestAttempt e soma o UsageDaily (upsert com incremento, atômico no Postgres).
+import { randomUUID } from 'node:crypto';
+import type { PassoDoRastro } from '@/engine/tipos';
+import { Prisma } from '@/generated/prisma/client';
+import { logDaArea } from '@/lib/log';
+import { db } from '@/server/db';
+import { inicioDoDiaEDoMes } from './chave';
+
+const log = logDaArea('registro');
+const INTERVALO_MS = 1_000;
+const LOTE_MAXIMO = 100;
+
+export type Tentativa = {
+  estagio: number;
+  contaId: string;
+  modelo: string;
+  resultado: 'ok' | 'failed';
+  status: number | null;
+  erro: string | null;
+  latenciaMs: number;
+};
+
+export type Registro = {
+  id: string;
+  em: Date;
+  chaveId: string | null;
+  cliente: string | null;
+  userAgent: string | null;
+  endpoint: string;
+  modeloPedido: string;
+  comboId: string | null;
+  regraId: string | null;
+  seletor: string | null;
+  status: number;
+  contaServidaId: string | null;
+  modeloServido: string | null;
+  stream: boolean;
+  latenciaMs: number;
+  primeiroTokenMs: number | null;
+  /** null = o upstream não relatou (nunca zero no lugar de "não sei"). */
+  uso: { entrada: number; saida: number; cache: number; estimado: boolean } | null;
+  custoUsd: number | null;
+  equivalenteUsd: number | null;
+  motivoDoBloqueio: string | null;
+  rastro: PassoDoRastro[];
+  tentativas: Tentativa[];
+  fuso: string;
+};
+
+export function novoIdDeRequisicao(): string {
+  return `req_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
+}
+
+let fila: Registro[] = [];
+let temporizador: ReturnType<typeof setTimeout> | null = null;
+
+export function registrar(r: Registro): void {
+  fila.push(r);
+  if (fila.length >= LOTE_MAXIMO) void descarregarRegistros();
+  else temporizador ??= setTimeout(() => void descarregarRegistros(), INTERVALO_MS);
+}
+
+/** Grava o que estiver na fila. Chamado pelo temporizador, ao encher o lote e nos testes. */
+export async function descarregarRegistros(): Promise<void> {
+  if (temporizador) clearTimeout(temporizador);
+  temporizador = null;
+  const lote = fila;
+  fila = [];
+  if (!lote.length) return;
+  try {
+    await db().$transaction([
+      db().requestLog.createMany({
+        data: lote.map((r) => ({
+          id: r.id,
+          at: r.em,
+          keyId: r.chaveId,
+          clientName: r.cliente,
+          userAgent: r.userAgent?.slice(0, 300) ?? null,
+          endpoint: r.endpoint,
+          requestedModel: r.modeloPedido.slice(0, 300),
+          comboId: r.comboId,
+          ruleId: r.regraId,
+          selector: r.seletor,
+          status: r.status,
+          servedAccountId: r.contaServidaId,
+          servedModel: r.modeloServido,
+          stream: r.stream,
+          latencyMs: r.latenciaMs,
+          ttftMs: r.primeiroTokenMs,
+          inputTokens: r.uso?.entrada ?? null,
+          outputTokens: r.uso?.saida ?? null,
+          cachedTokens: r.uso?.cache ?? null,
+          usageEstimated: r.uso?.estimado ?? false,
+          costUsd: r.custoUsd,
+          equivUsd: r.equivalenteUsd,
+          blockReason: r.motivoDoBloqueio,
+          trace: r.rastro as unknown as Prisma.InputJsonValue,
+        })),
+      }),
+      db().requestAttempt.createMany({
+        data: lote.flatMap((r) =>
+          r.tentativas.map((t, i) => ({
+            requestId: r.id,
+            position: i,
+            stageIndex: t.estagio,
+            accountId: t.contaId,
+            model: t.modelo,
+            outcome: t.resultado,
+            status: t.status,
+            error: t.erro?.slice(0, 500) ?? null,
+            latencyMs: t.latenciaMs,
+          })),
+        ),
+      }),
+      ...lote
+        .filter((r) => r.contaServidaId && r.modeloServido)
+        .map((r) => {
+          const dia = inicioDoDiaEDoMes(r.em.getTime(), r.fuso).dia;
+          return db().$executeRaw`
+            INSERT INTO "UsageDaily" ("day", "keyId", "accountId", "model", "requests", "inputTokens", "outputTokens", "cachedTokens", "costUsd", "equivUsd")
+            VALUES (${new Date(`${dia}T00:00:00Z`)}::date, ${r.chaveId ?? ''}, ${r.contaServidaId}, ${r.modeloServido}, 1,
+                    ${BigInt(r.uso?.entrada ?? 0)}, ${BigInt(r.uso?.saida ?? 0)}, ${BigInt(r.uso?.cache ?? 0)}, ${r.custoUsd ?? 0}, ${r.equivalenteUsd ?? 0})
+            ON CONFLICT ("day", "keyId", "accountId", "model") DO UPDATE SET
+              "requests" = "UsageDaily"."requests" + 1,
+              "inputTokens" = "UsageDaily"."inputTokens" + EXCLUDED."inputTokens",
+              "outputTokens" = "UsageDaily"."outputTokens" + EXCLUDED."outputTokens",
+              "cachedTokens" = "UsageDaily"."cachedTokens" + EXCLUDED."cachedTokens",
+              "costUsd" = "UsageDaily"."costUsd" + EXCLUDED."costUsd",
+              "equivUsd" = "UsageDaily"."equivUsd" + EXCLUDED."equivUsd"`;
+        }),
+    ]);
+  } catch (erro) {
+    log.error({ erro: (erro as Error).message, perdidos: lote.length }, 'não foi possível gravar o lote de requisições');
+  }
+}

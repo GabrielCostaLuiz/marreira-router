@@ -1,0 +1,57 @@
+---
+paths:
+  - "src/server/proxy/**"
+  - "src/app/api/v1/**"
+  - "src/server/foto.ts"
+  - "src/server/estado.ts"
+---
+
+# Proxy `/v1` (`src/server/proxy/` + `src/app/api/v1/`)
+
+Rota → `executor.ts` (`atender`) → chave (`chave.ts`) → plano (`@/engine/planejar`) → uma chamada a `handleChatCore`
+por tentativa → resposta com keep-alive → `registro.ts` em lote. A foto da instância (`foto.ts`) fica em memória
+(10 s, ou `invalidarFoto()` de quem grava config); o estado vivo das contas (`estado.ts`: espera, circuito, rodízio,
+afinidade, latência) fica por cima e vai ao banco de forma assíncrona. Credencial NÃO entra na foto: `credenciais.ts`
+lê, decifra só na tentativa e renova antes de expirar.
+
+| Arquivo | O que faz |
+|---|---|
+| `executor.ts` | autentica, planeja, percorre candidatas, decide o avanço, entrega, registra |
+| `chave.ts` | chave em `Authorization`/`x-api-key`/`x-goog-api-key`, cache de 15 s, janela de troca, gasto do dia/mês |
+| `credenciais.ts` | cofre → credencial do motor; renovação antecipada COM TRAVA por conta; grava o que o motor renovar |
+| `keepalive.ts` | `event: ping` (Anthropic) ou `: keep-alive` (OpenAI) a cada `keepAliveS` de silêncio, só entre eventos |
+| `limitador.ts` | rpm, tpm (estimado na entrada) e simultâneas, em memória |
+| `registro.ts` | RequestLog + RequestAttempt + UsageDaily (upsert com incremento) a cada 1 s ou 100 itens |
+| `respostas.ts` | erro no formato do cliente (Anthropic em `/v1/messages`, OpenAI no resto) |
+| `pedido-http.ts` | IP do cliente, imagem no corpo, nome do cliente, cabeçalhos X-MR-*, custo |
+| `modelos.ts` | `/v1/models`: o planejador decide o que listar (nunca promete o que a rota recusaria) |
+
+## Decidido (não mudar sem motivo novo)
+
+- **`stream` sempre explícito** antes do motor: ausente = `false` (o motor do 9router trata ausente como stream).
+- **Troca de conta só antes do primeiro byte:** a decisão sai do resultado de `handleChatCore`, que volta antes do
+  corpo. Falha no meio do stream vai ao cliente como está.
+- **Prazo do estágio** (`timeoutS`): até a resposta começar, com stream. Sem stream o motor só devolve no fim da
+  geração, então o prazo mínimo é 300 s (senão corta resposta longa e paga duas vezes).
+- **401/403 do PROVEDOR volta como 503**, nunca 401: o Claude Code acharia que a chave do Marreira Router morreu.
+- **Erro do pedido e contexto estourado voltam com a mensagem do provedor como veio**: o "prompt is too long" é o
+  que dispara a compactação do Claude Code.
+- **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `cookie`, `x-mr-*`.
+- **IP do cliente:** o Next só preenche `X-Forwarded-For` quando o pedido chega sem ele; se o cliente manda, passa
+  intacto (medido por HTTP em 26/11/2026). Exposto direto (`MR_PROXIES_CONFIAVEIS=0`) o IP é desconhecido e a chave
+  com lista de IPs falha FECHADA, com a mensagem dizendo por quê. Atrás de N proxies, vale o item escrito pelo mais
+  externo (`lista[len - N]`).
+- **Keep-alive** acompanha os dois últimos bytes ATRAVÉS dos pedaços: o tradutor do motor manda o `\n\n` do fim do
+  evento num pedaço separado de 1 byte (foi o que deixou o `/v1/chat/completions` sem ping na primeira versão).
+- **Renovação de token com trava por conta:** Codex e outros giram o refresh token; duas renovações simultâneas com
+  o mesmo token fazem o provedor revogar a sessão.
+- **Uso no registro** é o real; `null` quando o provedor não relatou (nunca zero). Custo: só conta `apikey` cobra
+  (`costUsd`); assinatura, grátis e local registram 0 e o equivalente (`equivUsd`) pelo preço do catálogo.
+- **O `usage` devolvido AO CLIENTE segue com +2000 tokens** (`BUFFER_TOKENS` do motor): mantido de propósito, é a
+  margem para o cliente compactar antes de estourar num provedor de contexto menor. O registro interno é o real.
+
+## Pendente
+
+- `response_format` com `json_schema` para Claude: o motor só põe uma instrução no system (o modelo pode desobedecer).
+  Falta virar ferramenta obrigatória (ou o modo nativo) ou um 400 honesto. Critério de aceite 5 da fase 1.
+- Renovação de token em segundo plano (hoje só na hora da requisição e no 401) e sondagem de circuito: E5/E6.
