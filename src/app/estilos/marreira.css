@@ -49,3 +49,12 @@ button.link {
 /* Formulário em linha (campo + botão): alinha pela base do campo e quebra quando a linha não cabe. */
 .row-end { align-items: flex-end; }
 .campo-largo { flex: 1 1 240px; }
+
+/* Formulário que ocupa o diálogo inteiro (cabeçalho, corpo e rodapé dentro do <form>): o corpo continua rolando. */
+.dlg__form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+/* Cartão de provedor na grade: o corpo estica, e o rodapé (estratégia e uso) fica alinhado entre cartões vizinhos. */
+.prov-card .card__body { flex: 1; }
+
+/* Último erro da conta: o texto do provedor pode ser um JSON inteiro. Três linhas na tabela; o resto no title. */
+.acc-err { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

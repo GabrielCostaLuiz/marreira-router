@@ -76,7 +76,8 @@ export const esquemaAjustesDoProvedor = z.object({
   autoRoute: z.boolean(),
   timeoutS: z.number().int().min(5, 'tempo limite entre 5 e 600 s').max(600, 'tempo limite entre 5 e 600 s'),
   retries: z.number().int().min(0, 'novas tentativas entre 0 e 5').max(5, 'novas tentativas entre 0 e 5'),
-  modelos: z.array(z.string().trim().min(1)).min(1, 'deixe ao menos um modelo ligado'),
+  /** Vazio vale: o provedor deixa o automático e atende só pedido com o prefixo explícito (`openrouter/<modelo>`). */
+  modelos: z.array(z.string().trim().min(1).max(160)).max(500),
 });
 export type AjustesDoProvedor = z.infer<typeof esquemaAjustesDoProvedor>;
 
