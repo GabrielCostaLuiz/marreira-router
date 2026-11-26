@@ -15,8 +15,8 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // Tudo, menos a API (a /v1 tem a própria chave), os arquivos do Next e as telas de entrada.
-      source: '/((?!api|v1|_next|entrar|primeiro-acesso|favicon\\.ico).*)',
+      // Tudo, menos a API (a /v1 tem a própria chave), os arquivos do Next e as telas de entrada (convite incluso).
+      source: '/((?!api|v1|_next|entrar|primeiro-acesso|convite|favicon\\.ico).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },
