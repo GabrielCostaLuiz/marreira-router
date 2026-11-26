@@ -14,3 +14,8 @@ export const DATA_DIR = getDataDir();
 
 // O `utils/writableDataDir.js` do motor lê `process.env.DATA_DIR` direto e cai em `~/.9router` quando ela falta.
 process.env.DATA_DIR = DATA_DIR;
+
+// Worker da prova de trabalho do DeepSeek Web: o motor procura em `<cwd>/open-sse/lib/`, mas aqui o open-sse mora em
+// `vendor/9router/` (vendor/patches/003 torna o caminho configurável). Na imagem de produção o Dockerfile copia o
+// arquivo para o mesmo caminho relativo.
+process.env.DEEPSEEK_POW_WORKER_PATH ||= join(process.cwd(), 'vendor', '9router', 'open-sse', 'lib', 'deepseek-pow-worker.mjs');

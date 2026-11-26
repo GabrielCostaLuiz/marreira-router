@@ -1,0 +1,16 @@
+diff --git a/open-sse/lib/deepseek-pow.js b/open-sse/lib/deepseek-pow.js
+index 4fea24d..36f91f4 100644
+--- a/open-sse/lib/deepseek-pow.js
++++ b/open-sse/lib/deepseek-pow.js
+@@ -61,7 +61,10 @@ function solveSynchronously(validated) {
+ // import.meta.url-relative fallback silently dead in production. A single
+ // non-branching cwd-relative path avoids both problems.
+ function resolveWorkerPath() {
+-  const workerPath = path.join(process.cwd(), "open-sse/lib/deepseek-pow-worker.mjs");
++  // marreira-router (vendor/patches/003): the host app may keep open-sse elsewhere (vendor/9router/open-sse), so the
++  // worker path can come from DEEPSEEK_POW_WORKER_PATH; the cwd-relative default stays. Read at call time, it also
++  // keeps the bundler from resolving a build-time path that does not exist in that layout.
++  const workerPath = process.env.DEEPSEEK_POW_WORKER_PATH || path.join(process.cwd(), "open-sse/lib/deepseek-pow-worker.mjs");
+   if (!existsSync(workerPath)) {
+     throw new Error(`DeepSeek PoW worker script not found at ${workerPath}`);
+   }
