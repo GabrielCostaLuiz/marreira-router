@@ -56,6 +56,7 @@ pnpm dev              # http://localhost:20140
 | `SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria a conta de teste do proprietário (a senha vem do ambiente, nunca literal) |
 | `NOVA_SENHA=… pnpm senha:redefinir --email <e-mail>` | no servidor: troca a senha de uma conta do painel, destrava e derruba as sessões dela |
 | `pnpm demo:semear` | popula o banco **de teste** com uma demonstração (provedores, contas, combos, chaves e ~40 requisições que passam pelo proxy real contra um provedor falso local). Para conferir telas; recusa banco que não seja local e de teste |
+| `ARQUIVO_9ROUTER=<data.sqlite> pnpm importar:9router` | prévia da importação de um 9router no banco do `.env` (local); com `APLICAR=1`, importa contas e combos. Em produção, importe pelo painel (Configurações → Importar) |
 
 **Primeiro acesso:** não existe senha padrão. Com a instância vazia, o servidor imprime no log um token de uso único
 e o endereço `/primeiro-acesso`; é lá que nasce a conta de proprietário, já com os códigos de recuperação e o app
@@ -115,7 +116,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | E4 | Proxy `/v1` (chat, messages, responses, models) | pronto; falta `response_format` com JSON schema para Claude |
 | E5 | Login seguro + casca do painel | pronto (as telas com dados chegam na E6) |
 | E6 | Telas da fase 1 com dados reais | pronto: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota, Integrações, Endpoint, Pools, Modelos, Regras e Configurações (geral, padrões, equipe por convite). Conexão por chave, servidor local e compatível; falta o login OAuth das assinaturas (precisa de alguém entrar em cada conta) |
-| E7 | Importar do 9router | — |
+| E7 | Importar do 9router | pronto: Configurações → Importar (prévia, escolha das contas, combos e chave nova) e `pnpm importar:9router`. Credencial vai cifrada como veio; nenhum provedor é chamado |
 | E8 | Produção: Docker, compose, `scripts/deploy.sh` | — |
 
 ## Licença e créditos
