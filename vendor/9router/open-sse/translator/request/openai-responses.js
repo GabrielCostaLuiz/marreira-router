@@ -249,6 +249,25 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
   delete result.reasoning;
   delete result.client_metadata;
 
+  // marreira-router (vendor/patches/004): the Responses `text.format` is the chat `response_format`. Without this the
+  // JSON schema a Codex-style client asked for never reaches a non-Responses upstream.
+  const textFormat = result.text?.format;
+  if (textFormat && typeof textFormat === "object" && result.response_format === undefined) {
+    if (textFormat.type === "json_schema" && textFormat.schema) {
+      result.response_format = {
+        type: "json_schema",
+        json_schema: {
+          name: textFormat.name || "response",
+          schema: textFormat.schema,
+          ...(textFormat.strict !== undefined ? { strict: textFormat.strict } : {}),
+          ...(textFormat.description ? { description: textFormat.description } : {}),
+        },
+      };
+    } else if (textFormat.type === "json_object") {
+      result.response_format = { type: "json_object" };
+    }
+  }
+
   return result;
 }
 
@@ -458,6 +477,25 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
   if (body.reasoning_effort !== undefined) result.reasoning = { effort: body.reasoning_effort, summary: "auto" };
   if (body.service_tier !== undefined) result.service_tier = body.service_tier;
   if (body.prompt_cache_key !== undefined) result.prompt_cache_key = body.prompt_cache_key;
+
+  // marreira-router (vendor/patches/004): the chat `response_format` is the Responses `text.format` (native structured
+  // output in Codex). It used to be dropped here without a word.
+  const rf = body.response_format;
+  if (rf && typeof rf === "object") {
+    let format = null;
+    if (rf.type === "json_schema" && rf.json_schema?.schema) {
+      format = {
+        type: "json_schema",
+        name: rf.json_schema.name || "response",
+        schema: rf.json_schema.schema,
+        ...(rf.json_schema.strict !== undefined ? { strict: rf.json_schema.strict } : {}),
+        ...(rf.json_schema.description ? { description: rf.json_schema.description } : {}),
+      };
+    } else if (rf.type === "json_object") {
+      format = { type: "json_object" };
+    }
+    if (format) result.text = { ...(body.text && typeof body.text === "object" ? body.text : {}), format };
+  }
 
   return result;
 }
