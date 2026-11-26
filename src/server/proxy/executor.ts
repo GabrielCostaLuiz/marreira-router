@@ -17,7 +17,7 @@ import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
 import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais } from './credenciais';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
-import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, saltosDeProxy, temImagem } from './pedido-http';
+import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, saltosDeProxy, sessaoDoPedido, temImagem } from './pedido-http';
 import { novoIdDeRequisicao, registrar, type Registro, type Tentativa } from './registro';
 import { respostaDeErro } from './respostas';
 
@@ -93,7 +93,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy): Prom
     if (!CABECALHOS_QUE_NAO_SEGUEM.test(nome)) cabecalhos[nome] = valor;
   });
   const userAgent = request.headers.get('user-agent') ?? '';
-  const sessao = sessaoDoCliente(cabecalhos, corpo);
+  const sessao = sessaoDoPedido(request.headers.get('x-mr-session'), () => sessaoDoCliente(cabecalhos, corpo));
   const tokensDeEntrada = estimateInputTokens(corpo);
   const gasto = await gastoDaChave(chave.id, foto.padroes.fuso, agora);
 

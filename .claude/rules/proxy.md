@@ -36,6 +36,8 @@ lê, decifra só na tentativa e renova antes de expirar.
 - **401/403 do PROVEDOR volta como 503**, nunca 401: o Claude Code acharia que a chave do Marreira Router morreu.
 - **Erro do pedido e contexto estourado voltam com a mensagem do provedor como veio**: o "prompt is too long" é o
   que dispara a compactação do Claude Code.
+- **Sessão da afinidade:** `X-MR-Session` manda; sem ele, a que o motor do 9router deduz (`x-session-id`, metadados
+  do Claude Code). É só a chave da afinidade nossa: o motor continua deduzindo a dele para o cache do provedor.
 - **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `cookie`, `x-mr-*`.
 - **IP do cliente:** o Next só preenche `X-Forwarded-For` quando o pedido chega sem ele; se o cliente manda, passa
   intacto (medido por HTTP em 26/11/2026). Exposto direto (`MR_PROXIES_CONFIAVEIS=0`) o IP é desconhecido e a chave
