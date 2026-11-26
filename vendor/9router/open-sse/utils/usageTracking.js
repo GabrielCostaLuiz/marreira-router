@@ -206,6 +206,9 @@ export function canonicalizeUsage(usage) {
     cache_creation_input_tokens: cacheCreation,
   };
   if (reasoning > 0) result.reasoning_tokens = reasoning;
+  // marreira-router (vendor/patches/002): keep the estimate flag, so usage storage can tell an estimate
+  // (chars/4 + BUFFER_TOKENS, when the upstream reports nothing) from a measured value.
+  if (usage.estimated) result.estimated = true;
   return result;
 }
 
@@ -329,6 +332,10 @@ export function extractUsage(chunk) {
 export function mergeUsage(prev, next) {
   if (!prev) return next || null;
   if (!next) return prev;
+  // marreira-router (vendor/patches/001): usage REPORTED by the upstream replaces an earlier ESTIMATE. Without
+  // this, Math.max below lets the estimate (chars/4 + BUFFER_TOKENS) beat the real numbers whenever the real usage
+  // arrives after the finish_reason chunk, which is how OpenAI streams usage (stream_options.include_usage).
+  if (prev.estimated && !next.estimated) return { ...next };
   const merged = { ...prev };
   const nextHasCache = next.cache_read_input_tokens != null || next.cache_creation_input_tokens != null;
   const prevHasCache = prev.cache_read_input_tokens != null || prev.cache_creation_input_tokens != null;
