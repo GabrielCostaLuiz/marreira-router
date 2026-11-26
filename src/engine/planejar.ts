@@ -185,7 +185,12 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   // 1. Chave
   if (chave.status === 'revoked') return bloquear({ http: 401, codigo: 'chave_revogada', mensagem: `A chave "${chave.nome}" foi revogada.` });
   if (chave.expiraEm !== null && chave.expiraEm <= req.agora) return bloquear({ http: 401, codigo: 'chave_expirada', mensagem: `A chave "${chave.nome}" expirou.` });
-  if (!ipPermitido(req.ip, chave.seguranca.ips)) return bloquear({ http: 403, codigo: 'ip_recusado', mensagem: `O IP ${req.ip ?? 'desconhecido'} está fora da lista da chave "${chave.nome}".` });
+  if (!ipPermitido(req.ip, chave.seguranca.ips)) {
+    const mensagem = req.ip
+      ? `O IP ${req.ip} está fora da lista da chave "${chave.nome}".`
+      : `A chave "${chave.nome}" só aceita os IPs da lista dela, e o IP do cliente é desconhecido: a lista só vale com o Marreira Router atrás de um proxy confiável (MR_PROXIES_CONFIAVEIS).`;
+    return bloquear({ http: 403, codigo: 'ip_recusado', mensagem });
+  }
   const escopo = contasNoEscopo(chave, foto);
   passos.push({ tipo: 'chave', estado: 'ok', titulo: `Chave “${chave.nome}”`, detalhe: `Válida · ${plural(escopo.size, 'conta no escopo', 'contas no escopo')}` });
 
