@@ -23,9 +23,11 @@
     "verificar": "pnpm typecheck && pnpm lint && pnpm test"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.27",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "ajv": "8.20.0",
+    "better-auth": "1.7.27",
     "jose": "6.2.18",
     "next": "16.4.6",
     "node-machine-id": "1.1.12",
