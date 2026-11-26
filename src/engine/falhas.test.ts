@@ -67,8 +67,14 @@ describe('efeitoNaConta', () => {
     expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: null })?.cooldownAte).toBe(AGORA + 30 * 60_000);
   });
 
-  it('credencial recusada: conta com erro e circuito aberto, pedindo login', () => {
+  it('401: conta com erro e circuito aberto, pedindo login', () => {
     expect(efeitoNaConta({ ...base, classe: 'auth', status: 401, renovaEm: null })).toMatchObject({ status: 'error', circuito: 'open' });
+  });
+
+  it('403 (modelo fora do plano, escopo): só espera, não desliga a conta', () => {
+    const efeito = efeitoNaConta({ ...base, classe: 'auth', status: 403, renovaEm: null });
+    expect(efeito).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 30 * 60_000 });
+    expect(efeito?.circuito).toBeUndefined();
   });
 
   it('5xx: só anota até a 3ª falha seguida, aí abre o circuito', () => {
