@@ -86,6 +86,10 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 | `POST /v1/responses` e `/v1/responses/compact` | Responses API (Codex) |
 | `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version` |
 
+Para apontar Claude Code, Codex ou OpenCode, a tela **Integrações** gera um perfil isolado (pasta própria em
+`~/.marreira/<ferramenta>`, aberta por `CLAUDE_CONFIG_DIR`, `CODEX_HOME` ou `OPENCODE_CONFIG`): a configuração global
+da ferramenta nunca é tocada.
+
 Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_…` ou `x-api-key`) e é reescrito para
 `/api/v1/*`. Pedido sem `stream` responde JSON.
 
@@ -110,7 +114,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | pronto |
 | E4 | Proxy `/v1` (chat, messages, responses, models) | pronto; falta `response_format` com JSON schema para Claude |
 | E5 | Login seguro + casca do painel | pronto (as telas com dados chegam na E6) |
-| E6 | Telas da fase 1 com dados reais | em andamento: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde e Simulador de rota prontas (conexão por chave, servidor local e compatível; login OAuth ainda não) |
+| E6 | Telas da fase 1 com dados reais | em andamento: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota e Integrações prontas (conexão por chave, servidor local e compatível; login OAuth ainda não) |
 | E7 | Importar do 9router | — |
 | E8 | Produção: Docker, compose, `scripts/deploy.sh` | — |
 
