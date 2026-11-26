@@ -1,0 +1,94 @@
+// O que fazer quando uma tentativa falha: classificar a falha, decidir o próximo passo (outra conta do mesmo estágio,
+// próximo estágio ou devolver o erro ao cliente) e o efeito na conta (espera, circuito). Puro: o executor aplica.
+import type { PortaoDeAvanco } from './esquemas';
+import type { EstagioPlanejado, Instante } from './tipos';
+
+/** `client` = erro do próprio pedido (400, 404, 422…): trocar de conta não resolve, devolve ao cliente. */
+export type ClasseDeFalha = PortaoDeAvanco | 'client';
+
+const CONTEXTO_ESTOURADO = /context|too long|too many tokens|maximum.*tokens|token limit|prompt is too long|context_length/i;
+
+export function classificarFalha(falha: { status: number; mensagem: string; estourouTempo?: boolean }): ClasseDeFalha {
+  const { status, mensagem } = falha;
+  if (falha.estourouTempo || status === 408 || status === 504) return 'timeout';
+  if (status === 429) return 'quota';
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 413 || (status === 400 && CONTEXTO_ESTOURADO.test(mensagem))) return 'context';
+  if (status >= 500 || status === 0) return '5xx';
+  return 'client';
+}
+
+export type ProximoPasso = 'outra-conta' | 'proximo-estagio' | 'devolver';
+
+/**
+ * - Erro do pedido: devolve na hora.
+ * - Contexto estourado: outra conta com o mesmo modelo não resolve; só um estágio seguinte (outro modelo), se o
+ *   portão do estágio deixar.
+ * - Demais (cota, 5xx, tempo, credencial): problema da CONTA → tenta a próxima do mesmo estágio enquanto houver
+ *   tentativa e candidata; esgotado o estágio, avança só se o portão incluir a classe.
+ */
+export function decidir(a: { estagio: Pick<EstagioPlanejado, 'avancaEm' | 'tentativas'>; tentativasNoEstagio: number; restamCandidatas: boolean; haProximoEstagio: boolean; classe: ClasseDeFalha }): ProximoPasso {
+  const { estagio, classe } = a;
+  if (classe === 'client') return 'devolver';
+  const avanca = a.haProximoEstagio && estagio.avancaEm.includes(classe);
+  if (classe === 'context') return avanca ? 'proximo-estagio' : 'devolver';
+  if (a.restamCandidatas && a.tentativasNoEstagio < estagio.tentativas) return 'outra-conta';
+  return avanca ? 'proximo-estagio' : 'devolver';
+}
+
+/** Falhas seguidas de 5xx/tempo que abrem o circuito da conta. */
+export const FALHAS_PARA_ABRIR_O_CIRCUITO = 3;
+
+export type EfeitoNaConta = {
+  status?: 'cooldown' | 'error';
+  cooldownAte?: Instante;
+  circuito?: 'open';
+  ultimoErro: string;
+  /** Quando o provedor anunciou que a cota volta (pode ser dias): a sondagem confirma antes de esperar tanto. */
+  renovacaoAnunciada?: Instante;
+};
+
+function hora(instante: Instante, fuso: string): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(instante));
+}
+
+export function efeitoNaConta(a: {
+  classe: ClasseDeFalha;
+  status: number;
+  mensagem: string;
+  agora: Instante;
+  /** Teto da espera (min), das configurações. */
+  esperaMaximaMin: number;
+  /** Quando o provedor diz que a cota renova (`resetsAtMs` do motor do 9router). */
+  renovaEm: Instante | null;
+  /** Falhas seguidas de 5xx/tempo nesta conta, contando esta. */
+  falhasSeguidas: number;
+  fuso: string;
+}): EfeitoNaConta | null {
+  const resumo = `${a.status || 'sem resposta'} · ${a.mensagem.slice(0, 160)}`;
+  switch (a.classe) {
+    case 'quota': {
+      // Um 429 nunca trava a conta por dias: espera no máximo o teto e a sondagem confirma a renovação anunciada
+      // (o "Resets in 158h" do Antigravity voltou em 30 minutos, ver memória 9routers-inventario).
+      const teto = a.agora + a.esperaMaximaMin * 60_000;
+      const ate = a.renovaEm && a.renovaEm > a.agora ? Math.min(a.renovaEm, teto) : teto;
+      const anunciada = a.renovaEm && a.renovaEm > teto ? a.renovaEm : undefined;
+      return {
+        status: 'cooldown',
+        cooldownAte: ate,
+        ultimoErro: anunciada ? `${resumo} (o provedor diz que volta em ${hora(anunciada, a.fuso)}; confirmando por sondagem)` : resumo,
+        ...(anunciada ? { renovacaoAnunciada: anunciada } : {}),
+      };
+    }
+    case 'auth':
+      // O motor do 9router já tentou renovar o token antes de devolver 401/403: precisa de login de novo.
+      return { status: 'error', circuito: 'open', ultimoErro: `${resumo} (credencial recusada; refaça o login da conta)` };
+    case '5xx':
+    case 'timeout':
+      return a.falhasSeguidas >= FALHAS_PARA_ABRIR_O_CIRCUITO
+        ? { circuito: 'open', cooldownAte: a.agora + Math.min(a.esperaMaximaMin, 5) * 60_000, ultimoErro: `${resumo} (${a.falhasSeguidas} falhas seguidas: circuito aberto)` }
+        : { ultimoErro: resumo };
+    default:
+      return null;
+  }
+}
