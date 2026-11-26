@@ -18,6 +18,8 @@ export type ItemDoCatalogo = {
   upstreamId: string;
   /** Prefixo que o cliente usa (`cc/claude-opus-5-5`); vira o id do provedor no Marreira Router. */
   prefixo: string;
+  /** Como o 9router chama o provedor (id, `alias`, `uiAlias`): os combos e modelos próprios dele citam o `alias`. */
+  apelidos: string[];
   nome: string;
   tipo: TipoDoProvedor;
   cor: string | null;
@@ -76,6 +78,7 @@ export function catalogoDeProvedores(): ItemDoCatalogo[] {
       return {
         upstreamId: e.id,
         prefixo: e.uiAlias || e.alias,
+        apelidos: [...new Set([e.id, e.alias, e.uiAlias].filter((a): a is string => Boolean(a)))],
         nome: e.display?.name ?? e.id,
         tipo: tipoDe(e),
         cor: e.display?.color && /^#[0-9a-f]{6}$/i.test(e.display.color) ? e.display.color : null,
@@ -88,6 +91,11 @@ export function catalogoDeProvedores(): ItemDoCatalogo[] {
     })
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return cache;
+}
+
+/** O item pelo nome que o 9router usa em combos e modelos próprios (`ag`, `deepseek`, `antigravity`). */
+export function itemPeloApelido(apelido: string): ItemDoCatalogo | null {
+  return catalogoDeProvedores().find((i) => i.apelidos.includes(apelido)) ?? null;
 }
 
 export function itemDoCatalogo(upstreamId: string): ItemDoCatalogo | null {

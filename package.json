@@ -22,7 +22,8 @@
     "db:seed": "node --env-file-if-exists=.env --import tsx prisma/seed.ts",
     "verificar": "pnpm typecheck && pnpm lint && pnpm test",
     "senha:redefinir": "node --env-file-if-exists=.env --import tsx scripts/redefinir-senha.ts",
-    "demo:semear": "vitest run --project demo"
+    "demo:semear": "vitest run --project demo",
+    "importar:9router": "vitest run --project importar --silent=false"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.27",

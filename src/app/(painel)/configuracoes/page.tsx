@@ -9,11 +9,12 @@ import { dadosDaEquipe, PAPEIS_DA_EQUIPE } from '@/server/painel/equipe';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import pacote from '../../../../package.json';
 import { BotaoConvidar, TabelaDaEquipe } from './equipe';
+import { ImportarDo9router } from './importar';
 import { FormularioGeral, FormularioPadroes } from './formularios';
 
 export const metadata: Metadata = { title: 'Configurações' };
 
-const ABAS = { geral: 'Geral', padroes: 'Padrões de roteamento', equipe: 'Equipe', sobre: 'Sobre' } as const;
+const ABAS = { geral: 'Geral', padroes: 'Padrões de roteamento', equipe: 'Equipe', importar: 'Importar', sobre: 'Sobre' } as const;
 type Aba = keyof typeof ABAS;
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -21,7 +22,8 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 export default async function Configuracoes({ searchParams }: Props) {
   const usuario = await exigirPermissao('configuracoes.editar');
   const veEquipe = pode(usuario.papel, 'equipe.gerenciar');
-  const abas = (Object.keys(ABAS) as Aba[]).filter((a) => a !== 'equipe' || veEquipe);
+  const veImportar = pode(usuario.papel, 'roteamento.editar');
+  const abas = (Object.keys(ABAS) as Aba[]).filter((a) => (a !== 'equipe' || veEquipe) && (a !== 'importar' || veImportar));
   const pedida = (await searchParams).aba;
   const aba: Aba = typeof pedida === 'string' && (abas as string[]).includes(pedida) ? (pedida as Aba) : 'geral';
   const [dados, equipe] = await Promise.all([dadosDasConfiguracoes(), aba === 'equipe' ? dadosDaEquipe(usuario.id, agoraDaRequisicao()) : null]);
@@ -30,7 +32,7 @@ export default async function Configuracoes({ searchParams }: Props) {
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina sobretitulo="Sistema" titulo="Configurações" descricao="Padrões da instância, retenção, trava do login, equipe e versão." />
+      <CabecalhoDaPagina sobretitulo="Sistema" titulo="Configurações" descricao="Padrões da instância, retenção, trava do login, equipe, importação e versão." />
       <nav className="tabs" aria-label="Seções das configurações">
         {abas.map((a) => (
           <Link key={a} className="tab" href={a === 'geral' ? '/configuracoes' : `/configuracoes?aba=${a}`} aria-current={aba === a ? 'page' : undefined}>
@@ -55,6 +57,7 @@ export default async function Configuracoes({ searchParams }: Props) {
           ))}
         </div>
       ) : null}
+      {aba === 'importar' ? <ImportarDo9router podeCriarChave={pode(usuario.papel, 'chaves.gerenciar')} /> : null}
       {aba === 'sobre' ? (
         <Cartao titulo="Sobre esta instância">
           <dl className="kv">

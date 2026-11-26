@@ -8,6 +8,7 @@ const raiz = fileURLToPath(new URL('.', import.meta.url));
 const FORA = [...configDefaults.exclude, 'vendor/**', 'docs/**', '.claude/**'];
 const SERVIDOR = ['src/**/*.server.test.ts'];
 const QUER_DEMO = process.argv.some((a) => a === 'demo' || a === '--project=demo');
+const QUER_IMPORTAR = process.argv.some((a) => a === 'importar' || a === '--project=importar');
 
 // O projeto `server` usa o Postgres real, mas SEMPRE o banco de teste derivado do `.env` (mrouter → mrouter_teste).
 const urlDeDesenvolvimento = process.env.DATABASE_URL ?? lerArquivosDeEnv(raiz).DATABASE_URL ?? 'postgresql://mrouter@127.0.0.1:55440/mrouter';
@@ -51,6 +52,20 @@ export default defineConfig({
                 env: { NODE_ENV: 'test' as const, LOG_LEVEL: 'silent', DATABASE_URL: urlDoBancoDeTeste(urlDeDesenvolvimento), MR_MASTER_KEY: lerArquivosDeEnv(raiz).MR_MASTER_KEY ?? '' },
                 globalSetup: ['./tools/vitest/preparar-banco-de-teste.ts'],
                 setupFiles: ['./tools/vitest/exigir-banco-de-teste.ts'],
+              },
+            },
+          ]
+        : []),
+      // `pnpm importar:9router`: importa um 9router no banco do .env (o de desenvolvimento, não o de teste). Só existe
+      // quando pedido pelo nome; o próprio arquivo recusa banco que não seja local.
+      ...(QUER_IMPORTAR
+        ? [
+            {
+              extends: true,
+              test: {
+                name: 'importar',
+                include: ['tools/importar/*.importar.ts'],
+                env: { NODE_ENV: 'test' as const, LOG_LEVEL: 'warn', DATABASE_URL: urlDeDesenvolvimento, MR_MASTER_KEY: lerArquivosDeEnv(raiz).MR_MASTER_KEY ?? '' },
               },
             },
           ]
