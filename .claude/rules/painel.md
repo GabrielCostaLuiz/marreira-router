@@ -31,6 +31,11 @@ classes do protótipo.
 
 ## Decidido
 
+- **Ação do painel = server action que chama `executar(permissao, fn)`** (`src/server/painel/acao.ts`): confere sessão
+  e permissão no servidor, valida com o mesmo Zod da operação e devolve um `Desfecho` para o modal. `Recusa` volta
+  com o motivo; erro inesperado vai ao log e volta genérico. A operação de verdade mora em `src/server/painel/<área>.ts`
+  (testável sem HTTP), audita com antes/depois e invalida o cache do proxy (`invalidarFoto`, `esquecerChaves`).
+  Escolhido no lugar do tRPC do plano: sem dependência nova, e as telas leem direto no servidor.
 - **Tela nova** = entrada em `navegacao.ts` (com a permissão) + a página chamando `exigirPermissao(...)`. Esconder do
   menu não protege nada; a tela que o papel não alcança responde 404.
 - **Tema e menu recolhido em cookie** (`mr-tema`, `mr-menu-recolhido`), lidos no servidor: a casca já nasce certa,

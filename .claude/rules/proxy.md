@@ -43,6 +43,9 @@ lê, decifra só na tentativa e renova antes de expirar.
   externo (`lista[len - N]`).
 - **Keep-alive** acompanha os dois últimos bytes ATRAVÉS dos pedaços: o tradutor do motor manda o `\n\n` do fim do
   evento num pedaço separado de 1 byte (foi o que deixou o `/v1/chat/completions` sem ping na primeira versão).
+- **Rotação de chave mantém o id:** a chave ganha o valor novo na própria linha (histórico, orçamento e escopo seguem
+  nela); o valor anterior vira uma linha revogada com `rotatedFromId` = a chave e `graceUntil`, e `autenticar` a
+  troca pela chave principal enquanto a janela vale. Revogar a principal derruba o valor anterior junto.
 - **Renovação de token com trava por conta:** Codex e outros giram o refresh token; duas renovações simultâneas com
   o mesmo token fazem o provedor revogar a sessão.
 - **Uso no registro** é o real; `null` quando o provedor não relatou (nunca zero). Custo: só conta `apikey` cobra
