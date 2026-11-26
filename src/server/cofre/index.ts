@@ -29,6 +29,11 @@ export class Cofre {
     this.chaves = derivarChaves(chaveMestra);
   }
 
+  /** Segredo do login do painel (hex), derivado da chave-mestra: nenhum segredo a mais para guardar. */
+  segredoDoLogin(): string {
+    return this.chaves.login.toString('hex');
+  }
+
   /** Hash da chave de API do roteador (o que vai para `ApiKey.hash`). */
   hashDaChaveDeApi(valor: string): string {
     return hmacHex(this.chaves.pepper, valor);

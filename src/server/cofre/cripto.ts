@@ -17,6 +17,8 @@ export type ChavesDerivadas = {
   kek: Buffer;
   /** Pepper do HMAC das chaves de API. */
   pepper: Buffer;
+  /** Segredo do login do painel (better-auth: assina cookies, cifra o segredo TOTP e os códigos de recuperação). */
+  login: Buffer;
 };
 
 /** Lê a chave mestra (base64 ou hex de 32 bytes). Falha alto, com a forma de gerar: nunca há valor de reserva. */
@@ -34,7 +36,7 @@ export function lerChaveMestra(valor: string | undefined): Buffer {
 
 export function derivarChaves(chaveMestra: Buffer): ChavesDerivadas {
   const derivar = (rotulo: string) => Buffer.from(hkdfSync('sha256', chaveMestra, Buffer.alloc(0), `marreira-router:${rotulo}`, TAMANHO_CHAVE));
-  return { kek: derivar('kek'), pepper: derivar('pepper-chaves-de-api') };
+  return { kek: derivar('kek'), pepper: derivar('pepper-chaves-de-api'), login: derivar('segredo-do-login') };
 }
 
 export function novaChaveDeDados(): Buffer {

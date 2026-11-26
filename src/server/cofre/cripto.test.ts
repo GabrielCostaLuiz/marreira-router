@@ -27,6 +27,8 @@ describe('derivarChaves', () => {
     expect(a.kek.equals(b.kek)).toBe(true);
     expect(a.kek.equals(a.pepper)).toBe(false);
     expect(a.kek.equals(MESTRA)).toBe(false);
+    expect(a.login.equals(b.login)).toBe(true);
+    expect([a.kek, a.pepper].some((k) => k.equals(a.login))).toBe(false);
   });
 
   it('chave mestra diferente gera chaves diferentes', () => {
