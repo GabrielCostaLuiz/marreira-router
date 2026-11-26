@@ -121,6 +121,21 @@ describe('chave', () => {
     expect(r.status).toBe(401);
     expect(await r.json()).toMatchObject({ error: { type: 'authentication_error' } });
   });
+
+  it('grava o último uso e o IP do cliente na chave (atrás de proxy confiável)', async () => {
+    process.env.MR_PROXIES_CONFIAVEIS = '1';
+    try {
+      const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fb/modelo-a', messages: mensagens }, { 'x-forwarded-for': '203.0.113.7' }));
+      expect(r.status).toBe(200);
+      await r.text();
+      await descarregarRegistros();
+      const linha = await db().apiKey.findFirstOrThrow({ where: { name: 'teste' } });
+      expect(linha.lastIp).toBe('203.0.113.7');
+      expect(linha.lastUsedAt).not.toBeNull();
+    } finally {
+      delete process.env.MR_PROXIES_CONFIAVEIS;
+    }
+  });
 });
 
 describe('chat/completions', () => {
