@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { classificarFalha, decidir, efeitoNaConta } from './falhas';
+
+describe('classificarFalha', () => {
+  it.each([
+    [{ status: 429, mensagem: 'Rate limit' }, 'quota'],
+    [{ status: 401, mensagem: 'invalid token' }, 'auth'],
+    [{ status: 403, mensagem: 'forbidden' }, 'auth'],
+    [{ status: 500, mensagem: 'boom' }, '5xx'],
+    [{ status: 529, mensagem: 'overloaded' }, '5xx'],
+    [{ status: 0, mensagem: 'ECONNRESET' }, '5xx'],
+    [{ status: 504, mensagem: 'gateway timeout' }, 'timeout'],
+    [{ status: 200, mensagem: '', estourouTempo: true }, 'timeout'],
+    [{ status: 400, mensagem: 'prompt is too long: 312000 tokens > 200000 maximum' }, 'context'],
+    [{ status: 413, mensagem: 'payload too large' }, 'context'],
+    [{ status: 400, mensagem: 'messages: field required' }, 'client'],
+    [{ status: 404, mensagem: 'model not found' }, 'client'],
+  ])('%j → %s', (falha, classe) => {
+    expect(classificarFalha(falha)).toBe(classe);
+  });
+});
+
+describe('decidir', () => {
+  const estagio = { avancaEm: ['quota', '5xx'] as const, tentativas: 2 };
+  const base = { estagio: { ...estagio, avancaEm: [...estagio.avancaEm] }, tentativasNoEstagio: 1, restamCandidatas: true, haProximoEstagio: true };
+
+  it('erro do pedido devolve na hora, mesmo havendo contas', () => {
+    expect(decidir({ ...base, classe: 'client' })).toBe('devolver');
+  });
+
+  it('cota: tenta outra conta do estágio enquanto houver tentativa', () => {
+    expect(decidir({ ...base, classe: 'quota' })).toBe('outra-conta');
+  });
+
+  it('estágio esgotado: avança se o portão inclui a classe, senão devolve', () => {
+    expect(decidir({ ...base, tentativasNoEstagio: 2, classe: 'quota' })).toBe('proximo-estagio');
+    expect(decidir({ ...base, tentativasNoEstagio: 2, classe: 'timeout' })).toBe('devolver');
+    expect(decidir({ ...base, restamCandidatas: false, classe: '5xx' })).toBe('proximo-estagio');
+  });
+
+  it('último estágio esgotado devolve', () => {
+    expect(decidir({ ...base, tentativasNoEstagio: 2, haProximoEstagio: false, classe: 'quota' })).toBe('devolver');
+  });
+
+  it('contexto estourado não tenta outra conta com o mesmo modelo', () => {
+    expect(decidir({ ...base, classe: 'context' })).toBe('devolver');
+    expect(decidir({ ...base, estagio: { avancaEm: ['context'], tentativas: 2 }, classe: 'context' })).toBe('proximo-estagio');
+  });
+});
+
+describe('efeitoNaConta', () => {
+  const AGORA = Date.UTC(2026, 10, 26, 14, 30);
+  const base = { status: 429, mensagem: 'Individual quota reached', agora: AGORA, esperaMaximaMin: 30, falhasSeguidas: 1, fuso: 'America/Manaus' };
+
+  it('429 com renovação próxima: espera até ela', () => {
+    expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: AGORA + 10 * 60_000 })).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 10 * 60_000 });
+  });
+
+  it('429 dizendo "volta em 158 h": espera só o teto e anota a renovação anunciada para a sondagem', () => {
+    const efeito = efeitoNaConta({ ...base, classe: 'quota', renovaEm: AGORA + 158 * 3_600_000 });
+    expect(efeito?.cooldownAte).toBe(AGORA + 30 * 60_000);
+    expect(efeito?.renovacaoAnunciada).toBe(AGORA + 158 * 3_600_000);
+    expect(efeito?.ultimoErro).toContain('confirmando por sondagem');
+  });
+
+  it('429 sem hora de renovação: espera o teto', () => {
+    expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: null })?.cooldownAte).toBe(AGORA + 30 * 60_000);
+  });
+
+  it('credencial recusada: conta com erro e circuito aberto, pedindo login', () => {
+    expect(efeitoNaConta({ ...base, classe: 'auth', status: 401, renovaEm: null })).toMatchObject({ status: 'error', circuito: 'open' });
+  });
+
+  it('5xx: só anota até a 3ª falha seguida, aí abre o circuito', () => {
+    expect(efeitoNaConta({ ...base, classe: '5xx', status: 500, renovaEm: null, falhasSeguidas: 2 })).toEqual({ ultimoErro: '500 · Individual quota reached' });
+    expect(efeitoNaConta({ ...base, classe: '5xx', status: 500, renovaEm: null, falhasSeguidas: 3 })).toMatchObject({ circuito: 'open' });
+  });
+
+  it('erro do pedido não mexe na conta', () => {
+    expect(efeitoNaConta({ ...base, classe: 'client', status: 400, renovaEm: null })).toBeNull();
+  });
+});
