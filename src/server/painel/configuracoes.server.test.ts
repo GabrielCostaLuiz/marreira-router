@@ -1,0 +1,47 @@
+// Configurações contra o Postgres de teste: gravar mescla só a parte editada, o proxy enxerga na hora, a auditoria leva
+// antes e depois, e os limites da tela valem.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { db } from '@/server/db';
+import { obterFoto } from '@/server/foto';
+import type { Ator } from './acao';
+import { dadosDasConfiguracoes, esquemaGeral, esquemaPadroes, salvarGeral, salvarPadroes } from './configuracoes';
+
+const ator: Ator = { id: 'u1', nome: 'Paulo', email: 'p@x', papel: 'owner', ip: '127.0.0.1' } as Ator;
+
+beforeAll(async () => {
+  await db().$executeRawUnsafe('TRUNCATE "AuditLog", "Settings" RESTART IDENTITY CASCADE');
+  // Uma chave que a tela não edita precisa sobreviver às gravações.
+  await db().settings.create({ data: { id: 1, data: { security: { cors: ['https://app.exemplo'] } } } });
+});
+
+afterAll(async () => {
+  await db().$disconnect();
+});
+
+describe('configurações', () => {
+  it('lê os padrões quando nada foi gravado', async () => {
+    const d = await dadosDasConfiguracoes();
+    expect(d.geral).toEqual({ fuso: 'America/Manaus', retencaoDias: 14, travaApos: 5 });
+    expect(d.padroes).toEqual({ estrategia: 'quota', timeoutS: 90, esperaMaximaMin: 30, keepAliveS: 15 });
+    expect(d.fusos.brasil[0]).toBe('America/Manaus');
+    expect(d.postgres).toMatch(/^\d+/);
+  });
+
+  it('gravar a parte geral e os padrões não apaga o resto; o proxy enxerga na hora', async () => {
+    await salvarGeral(esquemaGeral.parse({ fuso: 'America/Sao_Paulo', retencaoDias: 30, travaApos: 8 }), ator);
+    await salvarPadroes(esquemaPadroes.parse({ estrategia: 'round-robin', timeoutS: 120, esperaMaximaMin: 60, keepAliveS: 10 }), ator);
+    const linha = await db().settings.findUnique({ where: { id: 1 } });
+    expect(linha?.data).toMatchObject({ security: { cors: ['https://app.exemplo'], retentionDays: 30, lockoutAfter: 8 }, prefs: { tz: 'America/Sao_Paulo' }, defaults: { strategy: 'round-robin', timeoutS: 120, cooldownMaxMin: 60, keepAliveS: 10 } });
+    const { foto } = await obterFoto();
+    expect(foto.padroes).toMatchObject({ estrategia: 'round-robin', timeoutS: 120, fuso: 'America/Sao_Paulo' });
+    const audit = await db().auditLog.findFirst({ where: { action: 'configuracoes.padroes' } });
+    expect(audit?.before).toMatchObject({ estrategia: 'quota' });
+    expect(audit?.after).toMatchObject({ estrategia: 'round-robin' });
+  });
+
+  it('recusa fuso desconhecido e limites fora da régua', () => {
+    expect(() => esquemaGeral.parse({ fuso: 'Marte/Olympus', retencaoDias: 14, travaApos: 5 })).toThrow(/fuso/);
+    expect(() => esquemaGeral.parse({ fuso: 'UTC', retencaoDias: 3, travaApos: 5 })).toThrow(/7 e 365/);
+    expect(() => esquemaPadroes.parse({ estrategia: 'quota', timeoutS: 2, esperaMaximaMin: 30, keepAliveS: 15 })).toThrow(/5 e 1800/);
+  });
+});
