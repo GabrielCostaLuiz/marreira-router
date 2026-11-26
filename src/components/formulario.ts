@@ -33,6 +33,11 @@ export function camposFaltando(formulario: HTMLFormElement): CampoFaltando[] {
 export function irParaOCampo(el: HTMLElement): void {
   const detalhes = el.closest('details');
   if (detalhes) detalhes.open = true;
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  setTimeout(() => el.focus({ preventScroll: true }), 250);
+  // Controle próprio entrega o valor num campo escondido, que não rola nem recebe foco: vai ao bloco que o contém e
+  // foca o primeiro controle de verdade dele.
+  const escondido = el instanceof HTMLInputElement && el.type === 'hidden';
+  const alvo = escondido ? ((el.closest('fieldset, .card, section') as HTMLElement | null) ?? el.parentElement ?? el) : el;
+  alvo.scrollIntoView({ block: escondido ? 'start' : 'center', behavior: 'smooth' });
+  const focavel = escondido ? alvo.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button') : el;
+  setTimeout(() => focavel?.focus({ preventScroll: true }), 250);
 }
