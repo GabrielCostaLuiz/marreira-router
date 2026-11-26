@@ -14,3 +14,12 @@ export function urlPublica(): string {
 export function linkPublico(caminho: string): string {
   return `${urlPublica()}${caminho.startsWith('/') ? caminho : `/${caminho}`}`;
 }
+
+/**
+ * Para onde voltar depois de entrar: só caminho interno do painel. `//host`, `/\host`, esquema e a API ficam de fora
+ * (redirecionamento aberto é o jeito clássico de mandar a pessoa logada para um site falso).
+ */
+export function destinoSeguro(volta: string | null | undefined): string {
+  if (!volta || !volta.startsWith('/') || volta.startsWith('//') || volta.startsWith('/\\') || /^\/(api|v1)(\/|$)/.test(volta)) return '/';
+  return volta;
+}
