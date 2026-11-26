@@ -55,6 +55,8 @@ classes do protótipo.
   `Dialogo`.
 - **`.card` não tem respiro próprio**: o conteúdo vai em `card__head` + `card__body`. Linha com botões leva
   `row-wrap` (sem ele, "Desligar" estourou 70 px a 360 px de largura).
+- **`views.css` carrega DEPOIS do `marreira.css`** (o layout do painel o importa): regra nossa que corrige uma classe do
+  protótipo precisa de especificidade maior (`.dlg .cond-row`), senão perde o empate em silêncio.
 - **Passkey em dev exige `http://localhost`** (não `127.0.0.1`): o `rpID` vem do host de `MR_URL_PUBLICA`.
 
 ## Conferir antes de dar como pronto
