@@ -38,3 +38,21 @@ export function urlDasRequisicoes(f: FiltrosNaUrl = {}, base: '/requisicoes' | '
   const qs = p.toString();
   return qs ? `${base}?${qs}` : base;
 }
+
+/** Requisição de teste do Simulador, na URL (`?chave=&modelo=&cliente=&tokens=&contas=&sessao=&ip=&imagem=1`). */
+export type SimulacaoNaUrl = { chave?: string; modelo?: string; cliente?: string; tokens?: number; contas?: string; sessao?: string; ip?: string; imagem?: boolean };
+
+/** Caminho do Simulador com a requisição de teste: a fonte única desses links (formulário, exemplos, outras telas). */
+export function urlDoSimulador(s: SimulacaoNaUrl = {}): string {
+  const p = new URLSearchParams();
+  if (s.chave) p.set('chave', s.chave);
+  if (s.modelo) p.set('modelo', s.modelo);
+  if (s.cliente) p.set('cliente', s.cliente);
+  if (s.tokens !== undefined) p.set('tokens', String(s.tokens));
+  if (s.contas) p.set('contas', s.contas);
+  if (s.sessao) p.set('sessao', s.sessao);
+  if (s.ip) p.set('ip', s.ip);
+  if (s.imagem) p.set('imagem', '1');
+  const q = p.toString();
+  return q ? `/simulador?${q}` : '/simulador';
+}

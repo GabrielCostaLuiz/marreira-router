@@ -107,3 +107,7 @@ button.link {
 /* Chip que é link de filtro (provedor do gráfico da Saúde): o escolhido leva aria-current. */
 a.chip { text-decoration: none; }
 a.chip[aria-current="page"] { border-color: var(--lamp); background: var(--lamp-soft, var(--surface)); color: var(--ink); font-weight: 600; }
+
+/* Pedaço de texto que só quebra inteiro (conta · modelo no Simulador): "glm-5" não vira "glm-" + "5". Mais longo
+   que a linha, ainda quebra por dentro. */
+.parte-inteira { display: inline-block; max-width: 100%; }

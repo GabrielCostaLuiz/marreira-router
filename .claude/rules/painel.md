@@ -30,6 +30,7 @@ classes do protótipo.
 | `src/components/rastro.tsx` | rastro da decisão (detalhe da requisição e Simulador) |
 | `src/components/graficos.tsx` | gráficos do protótipo em SVG de servidor: faísca, barras, faixa de disponibilidade, linhas (hover pelo `<title>`, cor do token, texto na cor de texto) |
 | `urlDasRequisicoes` (`src/lib/url.ts`) | fonte única dos links da tela de Requisições (filtros na URL, `?id=` abre o detalhe) |
+| `urlDoSimulador` (`src/lib/url.ts`) | fonte única dos links do Simulador (a requisição de teste viaja na URL; o servidor simula com o `planejar` do proxy) |
 | `src/proxy.ts` | só ADIANTA o redirecionamento de quem não tem cookie de sessão; quem protege é o layout |
 
 ## Decidido
