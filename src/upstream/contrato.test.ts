@@ -1,0 +1,173 @@
+// Suíte de CONTRATO do motor do 9router: o que o executor do Marreira Router assume que o motor faz. Roda contra um
+// provedor de mentira local (sem conta real). Depois de um `scripts/sync-9router.mjs`, se algo aqui quebrar, o motor
+// novo mudou de comportamento: decidir se adapta a fachada ou se segura o sync.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { definirBackendKv, backendEmMemoria } from './shims/kvStore';
+import { comTentativa, detectFormatByEndpoint, FORMATS, handleChatCore, type DetalheDaTentativa, type UsoDeTokens } from './index';
+import { iniciarProvedorFalso, MODELO_SERVIDO, type ProvedorFalso } from './teste/provedor-falso';
+
+const OPENAI_COMPAT = 'openai-compatible-chat-teste';
+const ANTHROPIC_COMPAT = 'anthropic-compatible-teste';
+
+let provedor: ProvedorFalso;
+
+beforeAll(async () => {
+  definirBackendKv(backendEmMemoria());
+  provedor = await iniciarProvedorFalso();
+});
+
+afterAll(async () => {
+  await provedor.fechar();
+});
+
+type Chamada = {
+  endpoint: '/v1/chat/completions' | '/v1/messages' | '/v1/responses';
+  provider: string;
+  body: Record<string, unknown>;
+  headers?: Record<string, string>;
+};
+
+/** Chama o motor como o executor fará: uma tentativa, uma conta, dentro do contexto da tentativa. */
+async function chamar({ endpoint, provider, body, headers = {} }: Chamada) {
+  const usos: UsoDeTokens[] = [];
+  const detalhes: DetalheDaTentativa[] = [];
+  const model = String(body.model);
+  const resultado = await comTentativa({ id: 't1', aoUsar: (u) => usos.push(u), aoDetalhar: (d) => detalhes.push(d) }, () =>
+    handleChatCore({
+      body: { ...body, model: `${provider}/${model}` },
+      modelInfo: { provider, model },
+      credentials: { apiKey: 'chave-falsa', providerSpecificData: { baseUrl: `${provedor.url}/v1` } },
+      clientRawRequest: { endpoint, body, headers },
+      connectionId: 'conta-teste',
+      userAgent: headers['user-agent'] ?? 'teste',
+      sourceFormatOverride: detectFormatByEndpoint(endpoint, body) ?? FORMATS.OPENAI,
+    }),
+  );
+  return { resultado, usos, detalhes, ultimoPedido: () => provedor.pedidos.at(-1) };
+}
+
+async function corpoJson(resultado: Awaited<ReturnType<typeof handleChatCore>>) {
+  expect(resultado.success).toBe(true);
+  if (!resultado.success) throw new Error('falhou');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- o corpo muda de forma conforme o formato (chat.completion, Message, response) e cada expect inspeciona um campo
+  return (await resultado.response.json()) as Record<string, any>;
+}
+
+async function corpoTexto(resultado: Awaited<ReturnType<typeof handleChatCore>>) {
+  expect(resultado.success).toBe(true);
+  if (!resultado.success) throw new Error('falhou');
+  return resultado.response.text();
+}
+
+const mensagens = [{ role: 'user', content: 'Diga olá' }];
+
+describe('cliente OpenAI (/v1/chat/completions) → upstream compatível com OpenAI', () => {
+  it('sem stream: devolve chat.completion em JSON e relata o uso à tentativa', async () => {
+    const { resultado, usos } = await chamar({ endpoint: '/v1/chat/completions', provider: OPENAI_COMPAT, body: { model: 'gpt-teste', messages: mensagens, stream: false } });
+    const corpo = await corpoJson(resultado);
+    expect(corpo.object).toBe('chat.completion');
+    expect(corpo.choices[0].message.content).toBe('Olá mundo');
+    expect(usos.at(-1)).toMatchObject({ entrada: 12, saida: 3, cache: 4 });
+  });
+
+  it('com stream: devolve SSE com os pedaços e [DONE], e relata o uso ao fim do stream (fora do run do contexto)', async () => {
+    const { resultado, usos } = await chamar({ endpoint: '/v1/chat/completions', provider: OPENAI_COMPAT, body: { model: 'gpt-teste', messages: mensagens, stream: true } });
+    const texto = await corpoTexto(resultado);
+    expect(texto).toContain('data: ');
+    expect(texto).toContain('Olá');
+    expect(texto).toContain(' mundo');
+    expect(texto).toContain('[DONE]');
+    expect(usos).toHaveLength(1);
+  });
+
+  it('upstream sem uso nenhum, sem stream: o motor NÃO relata uso (o executor registra "não relatado", nunca zero)', async () => {
+    const { resultado, usos } = await chamar({ endpoint: '/v1/chat/completions', provider: OPENAI_COMPAT, body: { model: 'gpt-sem-uso', messages: mensagens, stream: false } });
+    await corpoJson(resultado);
+    expect(usos).toHaveLength(0);
+  });
+
+  it('o `model` da resposta é o que o upstream diz ter servido (base para o X-MR-Served honesto)', async () => {
+    const { resultado } = await chamar({ endpoint: '/v1/chat/completions', provider: OPENAI_COMPAT, body: { model: 'gpt-teste', messages: mensagens, stream: false } });
+    const corpo = await corpoJson(resultado);
+    expect(corpo.model).toBe(MODELO_SERVIDO);
+  });
+});
+
+describe('cliente Anthropic (/v1/messages)', () => {
+  it('sem stream, upstream OpenAI: devolve um Message da Anthropic, não chat.completion (defeito 1 do 9router)', async () => {
+    const { resultado } = await chamar({ endpoint: '/v1/messages', provider: OPENAI_COMPAT, body: { model: 'gpt-teste', max_tokens: 100, messages: mensagens, stream: false } });
+    const corpo = await corpoJson(resultado);
+    expect(corpo.object).toBeUndefined();
+    expect(corpo.type).toBe('message');
+    expect(corpo.role).toBe('assistant');
+    expect(corpo.content?.[0]).toMatchObject({ type: 'text', text: 'Olá mundo' });
+    expect(corpo.stop_reason).toBe('end_turn');
+  });
+
+  it('com stream, upstream OpenAI: devolve os eventos da Anthropic', async () => {
+    const { resultado } = await chamar({ endpoint: '/v1/messages', provider: OPENAI_COMPAT, body: { model: 'gpt-teste', max_tokens: 100, messages: mensagens, stream: true } });
+    const texto = await corpoTexto(resultado);
+    expect(texto).toContain('event: message_start');
+    expect(texto).toContain('text_delta');
+    expect(texto).toContain('event: message_stop');
+  });
+
+  it('sem stream, upstream Anthropic: Message de volta', async () => {
+    const { resultado } = await chamar({ endpoint: '/v1/messages', provider: ANTHROPIC_COMPAT, body: { model: 'claude-teste', max_tokens: 100, messages: mensagens, stream: false } });
+    const corpo = await corpoJson(resultado);
+    expect(corpo.type).toBe('message');
+    expect(corpo.content?.[0]?.text).toBe('Olá mundo');
+  });
+
+  it('a instrução de sistema chega ao upstream OpenAI como mensagem de sistema', async () => {
+    const { resultado, ultimoPedido } = await chamar({
+      endpoint: '/v1/messages',
+      provider: OPENAI_COMPAT,
+      body: { model: 'gpt-teste', max_tokens: 100, system: 'Responda só em JSON.', messages: mensagens, stream: false },
+    });
+    await corpoJson(resultado);
+    const enviadas = ultimoPedido()?.corpo.messages as Array<{ role: string; content: unknown }>;
+    expect(enviadas[0]?.role).toBe('system');
+    expect(JSON.stringify(enviadas[0]?.content)).toContain('Responda só em JSON.');
+  });
+
+  it('pedido SEM o campo stream: o motor responde em stream (o executor normaliza antes de chamar, defeito 3)', async () => {
+    const { resultado } = await chamar({ endpoint: '/v1/messages', provider: OPENAI_COMPAT, body: { model: 'gpt-teste', max_tokens: 100, messages: mensagens } });
+    expect(resultado.success).toBe(true);
+    if (!resultado.success) return;
+    expect(resultado.response.headers.get('content-type') ?? '').toContain('text/event-stream');
+    await resultado.response.text();
+  });
+});
+
+describe('cliente OpenAI → upstream compatível com Anthropic', () => {
+  it('sem stream: chat.completion de volta', async () => {
+    const { resultado, ultimoPedido } = await chamar({ endpoint: '/v1/chat/completions', provider: ANTHROPIC_COMPAT, body: { model: 'claude-teste', messages: mensagens, stream: false } });
+    const corpo = await corpoJson(resultado);
+    expect(ultimoPedido()?.caminho).toBe('/v1/messages');
+    expect(corpo.object).toBe('chat.completion');
+    expect(corpo.choices[0].message.content).toBe('Olá mundo');
+  });
+});
+
+describe('cliente Responses (/v1/responses, Codex) → upstream compatível com OpenAI', () => {
+  it('sem stream: devolve um objeto response com o texto', async () => {
+    const { resultado } = await chamar({ endpoint: '/v1/responses', provider: OPENAI_COMPAT, body: { model: 'gpt-teste', input: 'Diga olá', stream: false } });
+    const corpo = await corpoJson(resultado);
+    expect(corpo.object).toBe('response');
+    expect(JSON.stringify(corpo.output)).toContain('Olá mundo');
+  });
+});
+
+describe('erros do upstream viram resultado sem sucesso, com o status (base dos portões de avanço)', () => {
+  it.each([
+    ['erro-429', 429],
+    ['erro-500', 500],
+    ['erro-401', 401],
+  ])('%s → status %i', async (modelo, status) => {
+    const { resultado } = await chamar({ endpoint: '/v1/chat/completions', provider: OPENAI_COMPAT, body: { model: modelo, messages: mensagens, stream: false } });
+    expect(resultado.success).toBe(false);
+    if (resultado.success) return;
+    expect(resultado.status).toBe(status);
+  });
+});

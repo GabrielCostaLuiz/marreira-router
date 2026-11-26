@@ -20,6 +20,19 @@
     "incremental": true,
     "plugins": [{ "name": "next" }],
     "paths": {
+      "open-sse": ["./vendor/9router/open-sse/index.js"],
+      "open-sse/*": ["./vendor/9router/open-sse/*"],
+      "@/lib/usageDb.js": ["./src/upstream/shims/usageDb.ts"],
+      "@/lib/dataDir.js": ["./src/upstream/shims/dataDir.ts"],
+      "@/shared/constants/providers": ["./vendor/9router/src/shared/constants/providers.js"],
+      "@/shared/constants/providersDisplay.js": ["./vendor/9router/src/shared/constants/providersDisplay.js"],
+      "@/lib/oauth/*": ["./vendor/9router/src/lib/oauth/*"],
+      "@/lib/localDb": ["./src/upstream/shims/banco-do-9router.ts"],
+      "@/models": ["./src/upstream/shims/banco-do-9router.ts"],
+      "open": ["./src/upstream/shims/cli.ts"],
+      "ora": ["./src/upstream/shims/ora.ts"],
+      "chalk": ["./src/upstream/shims/chalk.ts"],
+      "@aws-sdk/credential-providers": ["./src/upstream/shims/aws-credenciais.ts"],
       "@/*": ["./src/*"]
     }
   },
