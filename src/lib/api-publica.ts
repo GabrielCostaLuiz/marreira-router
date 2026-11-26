@@ -34,4 +34,5 @@ export const CABECALHOS_DA_API: CabecalhoDaApi[] = [
   { nome: 'X-MR-Served', sentido: 'resposta', exemplo: 'cc@principal claude-opus-5-5', efeito: 'Conta e modelo que serviram. Troca de modelo nunca é calada.' },
   { nome: 'X-MR-Route', sentido: 'resposta', exemplo: 'dev-pesado#2', efeito: 'Combo e estágio que serviram.' },
   { nome: 'X-MR-Attempts', sentido: 'resposta', exemplo: '2', efeito: 'Quantas tentativas o pedido levou.' },
+  { nome: 'X-MR-Schema', sentido: 'resposta', exemplo: 'nativo', efeito: 'Só quando o pedido traz um JSON schema: nativo (o provedor garante ou recusa), instrucao (foi só no prompt) ou ausente (o provedor não tem como receber). Fora de nativo, confira a resposta.' },
 ];

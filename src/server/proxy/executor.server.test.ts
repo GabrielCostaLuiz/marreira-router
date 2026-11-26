@@ -215,6 +215,34 @@ describe('chat/completions', () => {
   });
 });
 
+describe('JSON schema de saída (critério 5): nunca some calado', () => {
+  const formato = { type: 'json_schema', json_schema: { name: 'pessoa', schema: { type: 'object', properties: { nome: { type: 'string', minLength: 1 } }, required: ['nome'] } } };
+
+  it('provedor da família Claude: vai como output_config.format e a resposta diz X-MR-Schema: nativo', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fb/modelo-a', messages: mensagens, response_format: formato }));
+    expect(r.status).toBe(200);
+    await r.json();
+    expect(r.headers.get('x-mr-schema')).toBe('nativo');
+    const enviado = provedor.pedidos.at(-1)?.corpo as { output_config?: { format?: { schema?: Record<string, unknown> } } };
+    expect(enviado.output_config?.format?.schema).toMatchObject({ additionalProperties: false, required: ['nome'] });
+  });
+
+  it('compatível com OpenAI cadastrado à mão: X-MR-Schema: instrucao e o aviso no rastro', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens, response_format: formato }, { 'x-mr-explain': '1' }));
+    expect(r.status).toBe(200);
+    await r.json();
+    expect(r.headers.get('x-mr-schema')).toBe('instrucao');
+    const rastro = JSON.parse(decodeURIComponent(r.headers.get('x-mr-trace') ?? '[]')) as string[][];
+    expect(rastro.at(-1)?.[1]).toBe('JSON schema não garantido');
+  });
+
+  it('pedido sem schema não ganha o cabeçalho', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fb/modelo-a', messages: mensagens }));
+    await r.json();
+    expect(r.headers.get('x-mr-schema')).toBeNull();
+  });
+});
+
 describe('messages (Claude Code)', () => {
   it('sem stream devolve um Message da Anthropic, servido pela "assinatura" (custo zero)', async () => {
     const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 100, messages: mensagens }, { 'anthropic-version': '2023-06-01' }));

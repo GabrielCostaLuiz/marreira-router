@@ -134,3 +134,15 @@ declare module 'open-sse/providers/capabilities.js' {
   /** Sempre devolve algo: o que não é conhecido cai no piso (`DEFAULT_CAPABILITIES`, 200 mil de contexto). */
   export function getCapabilitiesForModel(provider: string | null, model: string): CapacidadesDoMotor;
 }
+
+declare module 'open-sse/config/providers.js' {
+  /** Configuração de transporte de cada provedor (só o que a fachada lê). */
+  export const PROVIDERS: Record<string, { format?: string; quirks?: Record<string, unknown> } | undefined>;
+}
+
+declare module 'open-sse/services/provider.js' {
+  /** Formato que o provedor fala (`claude`, `openai`, `openai-responses`, `antigravity`…). */
+  export function getTargetFormat(provider: string, credentials?: unknown): string;
+  /** Transporte do provedor que fala o formato do cliente, quando ele tem vários (DeepSeek: OpenAI e Claude). */
+  export function resolveTransport(provider: string, sourceFormat: string): { format: string } | null;
+}

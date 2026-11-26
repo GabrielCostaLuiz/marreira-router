@@ -54,9 +54,13 @@ lê, decifra só na tentativa e renova antes de expirar.
   (`costUsd`); assinatura, grátis e local registram 0 e o equivalente (`equivUsd`) pelo preço do catálogo.
 - **O `usage` devolvido AO CLIENTE segue com +2000 tokens** (`BUFFER_TOKENS` do motor): mantido de propósito, é a
   margem para o cliente compactar antes de estourar num provedor de contexto menor. O registro interno é o real.
+- **JSON schema de saída nunca some calado** (critério 5): o patch 004 do motor leva o schema no campo nativo de cada
+  família (`output_config.format` no Claude, `text.format` no Codex, `response_format` na OpenAI); onde não chega
+  nativo, a resposta traz `X-MR-Schema: instrucao|ausente` e um passo no rastro (`src/upstream/saida-estruturada.ts`).
+  Ferramenta obrigatória foi descartada: Opus 5.5 e Sonnet 5.5 respondem 400 a `tool_choice` forçado.
 
 ## Pendente
 
-- `response_format` com `json_schema` para Claude: o motor só põe uma instrução no system (o modelo pode desobedecer).
-  Falta virar ferramenta obrigatória (ou o modo nativo) ou um 400 honesto. Critério de aceite 5 da fase 1.
+- Pedido com JSON schema numa conta que não o garante: hoje AVISA (`X-MR-Schema` + rastro). Recusar com 400 ou pular a
+  candidata é decisão do Paulo: o Antigravity (combo dev) é `ausente`.
 - Renovação de token em segundo plano (hoje só na hora da requisição e no 401) e sondagem de circuito: E5/E6.

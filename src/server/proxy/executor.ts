@@ -12,7 +12,7 @@ import type { Candidata, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } 
 import { logDaArea } from '@/lib/log';
 import { estadoVivo, type EstadoVivo } from '@/server/estado';
 import { obterFoto, type FotoDoServidor } from '@/server/foto';
-import { comTentativa, detectFormatByEndpoint, estimateInputTokens, FORMATS, handleChatCore, logParaOMotor, sessaoDoCliente, type CredenciaisDoMotor, type UsoDeTokens } from '@/upstream';
+import { comoChegaOSchema, comTentativa, detectFormatByEndpoint, estimateInputTokens, FORMATS, handleChatCore, logParaOMotor, pedeJsonSchema, sessaoDoCliente, type CredenciaisDoMotor, type UsoDeTokens } from '@/upstream';
 import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
 import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais } from './credenciais';
 import { comKeepAlive } from './keepalive';
@@ -51,6 +51,8 @@ type Contexto = {
   estado: EstadoVivo;
   plano: Plano;
   explicar: boolean;
+  /** O cliente pediu saída num JSON schema (`response_format`, `text.format` ou `output_config.format`). */
+  pedeSchema: boolean;
   registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'rastro' | 'tentativas'>;
 };
 
@@ -166,6 +168,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy): Prom
     estado,
     plano,
     explicar: cabecalhoLigado(request.headers.get('x-mr-explain')),
+    pedeSchema: pedeJsonSchema(corpo, detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI),
     registroBase,
   };
   let entregueAoStream = false;
@@ -365,6 +368,12 @@ function rastroNoCabecalho(passos: PassoDoRastro[]): string {
   return cortar(encodeURIComponent(JSON.stringify(compacto)), 7_500);
 }
 
+/** Por que o schema pedido não está garantido na conta que serviu (vai no rastro; o cliente vê `X-MR-Schema`). */
+const AVISO_DO_SCHEMA = {
+  instrucao: 'O provedor é compatível com OpenAI cadastrado à mão: o schema foi só como instrução no prompt, com json_object. Confira a resposta.',
+  ausente: 'O formato deste provedor não tem campo de saída estruturada: o modelo respondeu sem o schema. Confira a resposta.',
+} as const;
+
 function entregar(
   ctx: Contexto,
   chaveId: string,
@@ -393,6 +402,12 @@ function entregar(
   cabecalhos.set('X-MR-Served', `${candidata.ref} ${estagio.modelo}`);
   cabecalhos.set('X-MR-Route', ctx.plano.comboId ? `${ctx.plano.comboId}#${a.indice + 1}` : (ctx.plano.pedido?.tipo ?? 'auto'));
   cabecalhos.set('X-MR-Attempts', String(tentativas.length));
+  if (ctx.pedeSchema) {
+    const upstreamId = foto.provedores.find((p) => p.id === candidata.provedorId)?.upstreamId ?? candidata.provedorId;
+    const chegada = comoChegaOSchema(upstreamId, ctx.formato);
+    cabecalhos.set('X-MR-Schema', chegada);
+    if (chegada !== 'nativo') passos.push({ tipo: 'fim', estado: 'info', titulo: 'JSON schema não garantido', detalhe: AVISO_DO_SCHEMA[chegada] });
+  }
   if (ctx.explicar) cabecalhos.set('X-MR-Trace', rastroNoCabecalho(passos));
 
   const modelo = foto.modelos.find((m) => m.id === estagio.modelo);
