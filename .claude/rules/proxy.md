@@ -56,11 +56,11 @@ lê, decifra só na tentativa e renova antes de expirar.
   margem para o cliente compactar antes de estourar num provedor de contexto menor. O registro interno é o real.
 - **JSON schema de saída nunca some calado** (critério 5): o patch 004 do motor leva o schema no campo nativo de cada
   família (`output_config.format` no Claude, `text.format` no Codex, `response_format` na OpenAI); onde não chega
-  nativo, a resposta traz `X-MR-Schema: instrucao|ausente` e um passo no rastro (`src/upstream/saida-estruturada.ts`).
-  Ferramenta obrigatória foi descartada: Opus 5.5 e Sonnet 5.5 respondem 400 a `tool_choice` forçado.
+  nativo, a conta fica FORA da rota (`garanteSchema` do `Pedido`, decisão do Paulo em 26/11/2026); sem nenhuma, 400
+  `schema_sem_garantia`. Quem serve devolve `X-MR-Schema: nativo`. Quem garante: `src/upstream/saida-estruturada.ts`
+  (compatível com OpenAI cadastrado à mão NÃO garante: o motor rebaixa para `json_object`). Ferramenta obrigatória foi
+  descartada: Opus 5.5 e Sonnet 5.5 respondem 400 a `tool_choice` forçado.
 
 ## Pendente
 
-- Pedido com JSON schema numa conta que não o garante: hoje AVISA (`X-MR-Schema` + rastro). Recusar com 400 ou pular a
-  candidata é decisão do Paulo: o Antigravity (combo dev) é `ausente`.
 - Renovação de token em segundo plano (hoje só na hora da requisição e no 401) e sondagem de circuito: E5/E6.

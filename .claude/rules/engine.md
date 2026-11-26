@@ -32,6 +32,9 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
   `X-MR-Strategy` exigem `clientSelect` na chave.
 - **Imagem sem visão e contexto pequeno** excluem a candidata SEMPRE (não só por regra): é a correção do 9router que
   trocava de modelo calado. Modelo fora do catálogo passa (capacidade desconhecida).
+- **JSON schema no pedido** (`garanteSchema`, injetado: o formato de cada provedor mora no motor do 9router): conta
+  que não garante sai com o motivo. Sem candidata e sem NENHUMA conta da rota que garanta = 400 `schema_sem_garantia`
+  (esperar não resolve); se quem garante só está em espera, é o 503 de sempre.
 - **Orçamento:** `null` = sem teto; `0` = só rotas sem custo por uso; teto estourado + `downgrade` = idem; + `block` = 402.
 - **Circuito meio-aberto** serve, mas vai para o fim (sondagem). **Afinidade** de sessão só em estágio `sticky`.
 - **Falha:** erro do pedido (4xx) devolve na hora; contexto estourado não tenta outra conta com o mesmo modelo; o resto

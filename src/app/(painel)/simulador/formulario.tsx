@@ -39,6 +39,7 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
       sessao: s('sessao'),
       ip: s('ip'),
       imagem: d.get('imagem') === 'on',
+      schema: d.get('schema') === 'on',
     });
     iniciar(() => roteador.push(url, { scroll: false }));
   };
@@ -114,6 +115,10 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
             <label className="check">
               <input type="checkbox" name="imagem" defaultChecked={valores?.imagem ?? false} />
               Tem imagem
+            </label>
+            <label className="check">
+              <input type="checkbox" name="schema" defaultChecked={valores?.schema ?? false} />
+              Pede JSON schema
             </label>
           </div>
           {exemplos.length ? (

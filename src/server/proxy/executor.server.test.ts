@@ -215,7 +215,7 @@ describe('chat/completions', () => {
   });
 });
 
-describe('JSON schema de saída (critério 5): nunca some calado', () => {
+describe('JSON schema de saída (critério 5): só serve quem garante', () => {
   const formato = { type: 'json_schema', json_schema: { name: 'pessoa', schema: { type: 'object', properties: { nome: { type: 'string', minLength: 1 } }, required: ['nome'] } } };
 
   it('provedor da família Claude: vai como output_config.format e a resposta diz X-MR-Schema: nativo', async () => {
@@ -227,13 +227,23 @@ describe('JSON schema de saída (critério 5): nunca some calado', () => {
     expect(enviado.output_config?.format?.schema).toMatchObject({ additionalProperties: false, required: ['nome'] });
   });
 
-  it('compatível com OpenAI cadastrado à mão: X-MR-Schema: instrucao e o aviso no rastro', async () => {
-    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens, response_format: formato }, { 'x-mr-explain': '1' }));
+  it('conta que não garante, pedida pelo nome: 400 que diz por quê, sem chamar o provedor', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens, response_format: formato }));
+    expect(r.status).toBe(400);
+    expect((await r.json()).error.message).toContain('nenhuma conta desta rota o garante');
+    expect(provedor.pedidos).toHaveLength(0);
+  });
+
+  it('roteamento automático: pula quem não garante (motivo no plano) e serve por quem garante', async () => {
+    const corpo = { model: 'modelo-a', messages: mensagens, response_format: formato };
+    const ensaio = await chatCompletions(pedir('/v1/chat/completions', corpo, { 'x-mr-dry-run': '1' }));
+    const { plan } = (await ensaio.json()) as { plan: { estagios: Array<{ excluidas: Array<{ ref: string; motivo: string }> }> } };
+    expect(plan.estagios[0]?.excluidas).toContainEqual({ ref: 'fa@boa', motivo: 'Falso A não garante o JSON schema pedido' });
+    const r = await chatCompletions(pedir('/v1/chat/completions', corpo));
     expect(r.status).toBe(200);
     await r.json();
-    expect(r.headers.get('x-mr-schema')).toBe('instrucao');
-    const rastro = JSON.parse(decodeURIComponent(r.headers.get('x-mr-trace') ?? '[]')) as string[][];
-    expect(rastro.at(-1)?.[1]).toBe('JSON schema não garantido');
+    expect(r.headers.get('x-mr-served')).toBe('fb@assinatura modelo-a');
+    expect(r.headers.get('x-mr-schema')).toBe('nativo');
   });
 
   it('pedido sem schema não ganha o cabeçalho', async () => {

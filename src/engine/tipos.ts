@@ -125,6 +125,11 @@ export type Pedido = {
   endpoint: string;
   tokensDeEntrada: number;
   temImagem: boolean;
+  /**
+   * Pedido com JSON schema de saída: diz se o provedor o GARANTE (campo nativo de saída estruturada). Quem não garante
+   * fica fora; null = o pedido não traz schema. Injetado: o formato de cada provedor mora no motor do 9router.
+   */
+  garanteSchema: ((provedor: Provedor) => boolean) | null;
   /** Identidade da sessão (cache de prompt): `X-MR-Session` ou a que o motor do 9router deduz. */
   sessao: string | null;
   ip: string | null;

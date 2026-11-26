@@ -163,6 +163,9 @@ function estagiosDoPedido(pedido: PedidoInterpretado, foto: Foto): EstagioBruto[
   ];
 }
 
+const MENSAGEM_SEM_SCHEMA =
+  'O pedido traz um JSON schema e nenhuma conta desta rota o garante (o formato do provedor não tem saída estruturada). Use um modelo da família Claude, Codex ou OpenAI, ou tire o schema do pedido.';
+
 type Filtros = { capacidades: string[]; contextoMinimo: number | null };
 
 export function planejar(foto: Foto, req: Pedido): Plano {
@@ -218,6 +221,9 @@ export function planejar(foto: Foto, req: Pedido): Plano {
     fuso,
   });
   const filtros: Filtros = { capacidades: [], contextoMinimo: null };
+  // Alguma conta da rota passou pelos filtros de rota e garante o JSON schema? Sem nenhuma, a resposta é 400 (o pedido não
+  // tem como ser atendido como veio), não 503 (esperar não resolve).
+  let algumGaranteOSchema = false;
   const preferir: string[][] = [];
   let rotaTrocada = false;
   for (const regra of casaram) {
@@ -300,6 +306,13 @@ export function planejar(foto: Foto, req: Pedido): Plano {
       if (modelo && req.temImagem && !modelo.capacidades.includes('vision')) {
         fora(`${modelo.nome} não tem visão e o pedido traz imagem`);
         continue;
+      }
+      if (req.garanteSchema) {
+        if (!req.garanteSchema(provedor)) {
+          fora(`${provedor.nome} não garante o JSON schema pedido`);
+          continue;
+        }
+        algumGaranteOSchema = true;
       }
       const faltando = modelo ? filtros.capacidades.filter((c) => !modelo.capacidades.includes(c)) : [];
       if (faltando.length) {
@@ -384,6 +397,9 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   }
 
   if (!estagios.some((e) => e.candidatas.length)) {
+    if (req.garanteSchema && !algumGaranteOSchema) {
+      return bloquear({ http: 400, codigo: 'schema_sem_garantia', mensagem: MENSAGEM_SEM_SCHEMA }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
+    }
     const voltas = foto.contas.filter((c) => c.status === 'cooldown' && c.cooldownAte !== null && c.cooldownAte > req.agora).map((c) => c.cooldownAte as number);
     const volta = voltas.length ? ` A primeira conta volta às ${hora(Math.min(...voltas), fuso)}.` : '';
     return bloquear({ http: 503, codigo: 'sem_rota', mensagem: `Nenhuma conta disponível em nenhum estágio.${volta}` }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });

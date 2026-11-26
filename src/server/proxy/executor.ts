@@ -99,6 +99,8 @@ export async function atender(request: Request, endpoint: EndpointDoProxy): Prom
   const tokensDeEntrada = estimateInputTokens(corpo);
   const gasto = await gastoDaChave(chave.id, foto.padroes.fuso, agora);
 
+  const formato = detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI;
+  const pedeSchema = pedeJsonSchema(corpo, formato);
   const pedido: Pedido = {
     chave,
     modelo: typeof corpo.model === 'string' ? corpo.model : '',
@@ -109,6 +111,8 @@ export async function atender(request: Request, endpoint: EndpointDoProxy): Prom
     endpoint,
     tokensDeEntrada,
     temImagem: temImagem(corpo),
+    // Paulo, 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
+    garanteSchema: pedeSchema ? (p) => comoChegaOSchema(p.upstreamId, formato) === 'nativo' : null,
     sessao,
     ip: ipDoCliente(request.headers, saltosDeProxy()),
     gasto,
@@ -161,14 +165,14 @@ export async function atender(request: Request, endpoint: EndpointDoProxy): Prom
     querStream,
     cabecalhos,
     userAgent,
-    formato: detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI,
+    formato,
     sessao,
     servidor,
     foto,
     estado,
     plano,
     explicar: cabecalhoLigado(request.headers.get('x-mr-explain')),
-    pedeSchema: pedeJsonSchema(corpo, detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI),
+    pedeSchema,
     registroBase,
   };
   let entregueAoStream = false;
@@ -368,12 +372,6 @@ function rastroNoCabecalho(passos: PassoDoRastro[]): string {
   return cortar(encodeURIComponent(JSON.stringify(compacto)), 7_500);
 }
 
-/** Por que o schema pedido não está garantido na conta que serviu (vai no rastro; o cliente vê `X-MR-Schema`). */
-const AVISO_DO_SCHEMA = {
-  instrucao: 'O provedor é compatível com OpenAI cadastrado à mão: o schema foi só como instrução no prompt, com json_object. Confira a resposta.',
-  ausente: 'O formato deste provedor não tem campo de saída estruturada: o modelo respondeu sem o schema. Confira a resposta.',
-} as const;
-
 function entregar(
   ctx: Contexto,
   chaveId: string,
@@ -402,12 +400,8 @@ function entregar(
   cabecalhos.set('X-MR-Served', `${candidata.ref} ${estagio.modelo}`);
   cabecalhos.set('X-MR-Route', ctx.plano.comboId ? `${ctx.plano.comboId}#${a.indice + 1}` : (ctx.plano.pedido?.tipo ?? 'auto'));
   cabecalhos.set('X-MR-Attempts', String(tentativas.length));
-  if (ctx.pedeSchema) {
-    const upstreamId = foto.provedores.find((p) => p.id === candidata.provedorId)?.upstreamId ?? candidata.provedorId;
-    const chegada = comoChegaOSchema(upstreamId, ctx.formato);
-    cabecalhos.set('X-MR-Schema', chegada);
-    if (chegada !== 'nativo') passos.push({ tipo: 'fim', estado: 'info', titulo: 'JSON schema não garantido', detalhe: AVISO_DO_SCHEMA[chegada] });
-  }
+  // Conta que não garante o schema nem chega aqui (o planejador a deixa fora): o cabeçalho confirma ao cliente.
+  if (ctx.pedeSchema) cabecalhos.set('X-MR-Schema', 'nativo');
   if (ctx.explicar) cabecalhos.set('X-MR-Trace', rastroNoCabecalho(passos));
 
   const modelo = foto.modelos.find((m) => m.id === estagio.modelo);
