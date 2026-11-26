@@ -75,6 +75,71 @@ autenticador. Sem servidor de e-mail, "esqueci a senha" é o `pnpm senha:redefin
 
 O `.env.example` é a lista completa. Nenhum segredo é versionado.
 
+## Produção (VPS com Docker)
+
+| Arquivo | O que é |
+|---|---|
+| [`Dockerfile`](Dockerfile) | imagem Next.js standalone em Node 24, usuário não-root; estágio `migrador` só com o Prisma CLI |
+| [`docker-compose.prod.yml`](docker-compose.prod.yml) | app (só em `127.0.0.1:MR_PORTA`) + Postgres 17 com volumes; `migrar` no perfil `ferramentas` |
+| [`.env.prod.example`](.env.prod.example) | variáveis do servidor: copiar para `.env.prod` (fora do git) |
+| [`scripts/deploy.sh`](scripts/deploy.sh) | git → imagens → backup validado → migrações → app nova → health check |
+| [`scripts/backup.sh`](scripts/backup.sh) | `pg_dump` validado por restauração num banco descartável; rotação por quantidade e por GB |
+
+**Primeira vez no servidor** (o repositório precisa de um remoto git que o servidor alcance):
+
+```bash
+git clone <remoto> /srv/marreira-router && cd /srv/marreira-router
+cp .env.prod.example .env.prod && chmod 600 .env.prod   # preencher: POSTGRES_PASSWORD, MR_MASTER_KEY, MR_URL_PUBLICA
+bash scripts/deploy.sh                                  # no fim, mostra como pegar o token do primeiro acesso
+```
+
+**Atualizar** (um comando, do seu PC):
+
+```bash
+ssh -p <porta> <usuario>@<host> "bash /srv/marreira-router/scripts/deploy.sh"
+```
+
+O deploy para antes de trocar a versão se o backup não validar ou se uma migração falhar: o `prisma migrate deploy`
+só aplica migrações pendentes e nunca reseta o banco. A versão anterior segue atendendo enquanto a nova é construída.
+
+**Migração que falhou** (erro `P3018`; os deploys seguintes param com `P3009` até resolver): corrija ou remova a
+migração no repositório, marque a tentativa como desfeita e rode o deploy de novo. O backup validado dessa execução
+está em `backups/`.
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod --profile ferramentas run --rm migrar \
+  ./node_modules/.bin/prisma migrate resolve --rolled-back <nome_da_migracao>
+```
+
+**Proxy reverso** (TLS e domínio): a app escuta só em `127.0.0.1`. No Caddy, `reverse_proxy 127.0.0.1:20140` já
+repassa o stream sem bufferizar; no nginx, `proxy_buffering off` e `proxy_read_timeout 600s` (raciocínio longo). Com um
+proxy na frente, `MR_PROXIES_CONFIAVEIS=1`.
+
+**Backup:** o deploy faz um antes de migrar. Para o diário, um cron no servidor (o horário é o do servidor, quase sempre
+UTC: 07:00 UTC = 03:00 em Manaus):
+
+```bash
+0 7 * * * cd /srv/marreira-router && bash scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+Cada backup é restaurado num banco descartável e conferido tabela a tabela antes de entrar na pasta `backups/`, com um
+manifesto `.json` ao lado; a rotação guarda até 14 arquivos e 5 GB (`MANTER`, `TETO_GB`). O dump leva as credenciais
+das contas cifradas: **sem a mesma `MR_MASTER_KEY` elas não abrem** — guarde a chave fora do servidor. A cópia fora da
+máquina (Google Drive) é da fase F4.
+
+**Restaurar um backup** (troca o banco inteiro pelo do arquivo):
+
+```bash
+cd /srv/marreira-router
+dc() { docker compose -f docker-compose.prod.yml --env-file .env.prod "$@"; }
+bash scripts/backup.sh                       # rede de segurança: o estado de agora, validado
+dc stop app
+dc exec -T postgres dropdb -U mrouter mrouter
+dc exec -T postgres createdb -U mrouter mrouter
+dc exec -T postgres pg_restore -U mrouter -d mrouter --no-owner --exit-on-error < backups/mrouter-backup-<data>.dump
+dc up -d app
+```
+
 ## Endpoints
 
 | Rota | O que é |
@@ -117,7 +182,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | E5 | Login seguro + casca do painel | pronto (as telas com dados chegam na E6) |
 | E6 | Telas da fase 1 com dados reais | pronto: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota, Integrações, Endpoint, Pools, Modelos, Regras e Configurações (geral, padrões, equipe por convite). Conexão por chave, servidor local e compatível; falta o login OAuth das assinaturas (precisa de alguém entrar em cada conta) |
 | E7 | Importar do 9router | pronto: Configurações → Importar (prévia, escolha das contas, combos e chave nova) e `pnpm importar:9router`. Credencial vai cifrada como veio; nenhum provedor é chamado |
-| E8 | Produção: Docker, compose, `scripts/deploy.sh` | — |
+| E8 | Produção: Docker, compose, `scripts/deploy.sh` | pronto e testado local (deploy do zero, deploy repetido, migração quebrada, restauração, rotação, health 503); ainda não está em servidor nenhum |
 
 ## Licença e créditos
 

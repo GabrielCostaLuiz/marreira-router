@@ -1,0 +1,61 @@
+# Produção (VPS): app + Postgres 17, com volumes. Sobe pelo scripts/deploy.sh, que lê o .env.prod (fora do git):
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod <comando>
+#
+# A app escuta só em 127.0.0.1 (porta MR_PORTA, padrão 20140): o proxy reverso do servidor (Caddy, nginx) faz o TLS e
+# entrega o domínio. O Postgres não publica porta nenhuma: só a app e as ferramentas da mesma rede o alcançam.
+name: ${COMPOSE_PROJECT_NAME:-mrouter}
+
+x-banco: &banco
+  DATABASE_URL: postgresql://mrouter:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env.prod}@postgres:5432/mrouter
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mrouter
+      POSTGRES_DB: mrouter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env.prod}
+    volumes:
+      - postgres-dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mrouter -d mrouter']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      target: app
+    image: ${COMPOSE_PROJECT_NAME:-mrouter}-app:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ${ENV_FILE:-.env.prod}
+    environment:
+      <<: *banco
+    ports:
+      - '127.0.0.1:${MR_PORTA:-20140}:20140'
+    volumes:
+      - dados-do-motor:/app/data
+    # Streams longos (raciocínio de minutos) terminam antes de o container ser derrubado numa atualização.
+    stop_grace_period: 60s
+
+  # Ferramenta: aplica as migrações pendentes (`prisma migrate deploy`). Só roda quando chamada (perfil).
+  migrar:
+    build:
+      context: .
+      target: migrador
+    image: ${COMPOSE_PROJECT_NAME:-mrouter}-migrador:latest
+    profiles: ['ferramentas']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *banco
+
+volumes:
+  postgres-dados:
+  dados-do-motor:

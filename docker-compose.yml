@@ -1,8 +1,9 @@
-# Postgres de DESENVOLVIMENTO e de teste (`pnpm db:up`). Produção é o docker-compose.prod.yml (etapa E8).
+# Postgres de DESENVOLVIMENTO e de teste (`pnpm db:up`). Produção é o docker-compose.prod.yml.
 #
 # `name` fixo: o nome do contêiner e do volume não depende da pasta do repositório.
 # Porta alta e só em 127.0.0.1 (não colide com os Postgres dos outros projetos da máquina e não fica exposta na rede).
-# Sem senha de propósito: só escuta em loopback e só guarda dado fictício. A senha de produção vem do cofre.
+# Sem senha de propósito: só escuta em loopback. Credencial de conta (inclusive as importadas de um 9router) fica
+# cifrada com a MR_MASTER_KEY do .env. Produção é outro compose, com senha (docker-compose.prod.yml).
 name: marreira-router
 
 services:

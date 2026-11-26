@@ -49,6 +49,7 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 - Proxy `/v1` (executor, keep-alive, IP do cliente, credenciais, registro, o que volta ao cliente): `.claude/rules/proxy.md`.
 - Login do painel (primeiro acesso, trava, 2FA, papéis, seed de dev): `.claude/rules/login.md`.
 - Importação do 9router (de/para, o que não vem, proteção da rota de envio): `.claude/rules/importar.md`.
+- Produção (imagem, compose, deploy, backup validado e restauração): `.claude/rules/producao.md` + README, "Produção".
 - Tarefas de fundo (faxina do registro pela retenção; como entra uma tarefa nova): `.claude/rules/tarefas.md`.
 - Painel (casca, navegação como fonte única, modais, CSS do protótipo, como conferir a tela): `.claude/rules/painel.md`.
 - Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.

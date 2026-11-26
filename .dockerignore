@@ -1,0 +1,22 @@
+# Fora do contexto da imagem: o que o build refaz, segredo e dado local.
+.git
+node_modules
+.next
+src/generated
+next-env.d.ts
+*.tsbuildinfo
+coverage
+test-results
+
+# segredo e dado local (o servidor lê o .env.prod pelo compose; a imagem nunca leva valor de ambiente)
+.env
+.env.*
+!.env.example
+!.env.prod.example
+data
+backups
+*.dump
+
+# documentação e instruções de agente
+docs
+.claude
