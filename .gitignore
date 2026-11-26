@@ -21,10 +21,12 @@ test-results/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # dados locais do roteador (pasta de dados do motor, backups, dumps)
 data/
 backups/
+.deploy.lock
 *.dump
 
 # sistema e editor
