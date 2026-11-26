@@ -12,7 +12,8 @@ Postgres 17 + Prisma 7 (adapter `pg`, client gerado em `src/generated/prisma`) �
 ## Comandos
 
 `pnpm db:up` (Postgres dev em 127.0.0.1:55440) · `pnpm dev` (porta 20140) · `pnpm verificar` (typecheck + lint +
-testes: o portão de todo commit) · `pnpm db:migrate`.
+testes: o portão de todo commit) · `pnpm db:migrate` (migra **e** gera o client; o `prisma migrate dev` sozinho não
+gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (criado sozinho; precisa do `db:up`).
 
 ## Arquitetura (fronteiras por pasta)
 
@@ -43,4 +44,5 @@ testes: o portão de todo commit) · `pnpm db:migrate`.
 
 - Plano da fase 1 (etapas E0-E8): seção "Etapas da fase 1" do `README.md`.
 - Motor do 9router (cópia, sync, patches, adaptadores, armadilhas do bundler e do uso de tokens): `.claude/rules/upstream.md`.
+- Cofre de credenciais e chaves de API (hierarquia de chaves, AAD por conta, rotação): `.claude/rules/cofre.md`.
 - Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.
