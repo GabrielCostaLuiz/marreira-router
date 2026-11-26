@@ -10,7 +10,7 @@
 // preciso decidir se o patch ainda é necessário. O que é nosso dentro de `vendor/9router/` está em NOSSOS e nunca é
 // sobrescrito. Depois do sync: revisar o diff e rodar `pnpm test` (a suíte de contrato em `src/upstream/`).
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +44,22 @@ function git(dir, ...args) {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
 }
 
+/**
+ * Fim de linha LF em todo arquivo de texto copiado. O upstream é LF, mas um clone feito no Windows com
+ * `core.autocrlf=true` (o padrão do Git for Windows) entrega CRLF; aí os patches, gerados sobre LF, não encaixam e
+ * o diff do sync acusa o arquivo inteiro. Binário (com byte nulo) fica como está.
+ */
+function normalizarFimDeLinha(caminho) {
+  if (statSync(caminho).isDirectory()) {
+    for (const nome of readdirSync(caminho)) normalizarFimDeLinha(join(caminho, nome));
+    return;
+  }
+  const bytes = readFileSync(caminho);
+  if (bytes.includes(0)) return;
+  const texto = bytes.toString('utf8');
+  if (texto.includes('\r\n')) writeFileSync(caminho, texto.replace(/\r\n/g, '\n'));
+}
+
 /** Aplica `vendor/patches/*.patch` em ordem de nome. Os caminhos do patch são relativos a `vendor/9router/`. */
 function aplicarPatches() {
   if (!existsSync(PATCHES)) return [];
@@ -75,7 +91,7 @@ function principal() {
   if (!origem) {
     temporaria = mkdtempSync(join(tmpdir(), 'mr-sync-9router-'));
     console.log(`Clonando ${REPO} (${ref}) em ${temporaria}…`);
-    execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', ref, REPO, temporaria], { stdio: 'inherit' });
+    execFileSync('git', ['-c', 'core.autocrlf=false', 'clone', '--quiet', '--depth', '1', '--branch', ref, REPO, temporaria], { stdio: 'inherit' });
     origem = temporaria;
   }
 
@@ -97,6 +113,7 @@ function principal() {
     rmSync(para, { recursive: true, force: true });
     mkdirSync(dirname(para), { recursive: true });
     cpSync(de, para, { recursive: true });
+    normalizarFimDeLinha(para);
   }
 
   for (const [rel, conteudo] of guardados) {
