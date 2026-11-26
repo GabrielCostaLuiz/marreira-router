@@ -97,3 +97,27 @@ declare module 'open-sse/executors/index.js' {
 
   export function getExecutor(provider: string): ExecutorDoMotor;
 }
+
+declare module 'open-sse/providers/registry/index.js' {
+  /** Uma entrada do registro de provedores do 9router (só os campos que o catálogo do painel lê). */
+  export type EntradaDoRegistro = {
+    id: string;
+    alias: string;
+    uiAlias?: string;
+    category: 'oauth' | 'apikey' | 'free' | 'freeTier' | 'webCookie';
+    display?: { name?: string; color?: string; website?: string; deprecated?: boolean; deprecationNotice?: string };
+    models?: Array<string | { id: string; name?: string; kind?: string; type?: string }>;
+    serviceKinds?: string[];
+    hidden?: boolean;
+    noAuth?: boolean;
+    authType?: string;
+    authModes?: string[];
+    oauth?: unknown;
+    hasOAuth?: boolean;
+    credentialForm?: unknown;
+    passthroughModels?: boolean;
+    regions?: unknown;
+  };
+  const REGISTRY: EntradaDoRegistro[];
+  export default REGISTRY;
+}
