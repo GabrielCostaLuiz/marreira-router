@@ -54,6 +54,7 @@ pnpm dev              # http://localhost:20140
 | `pnpm db:deploy` | aplica migrações sem gerar novas (produção) |
 | `SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria a conta de teste do proprietário (a senha vem do ambiente, nunca literal) |
 | `NOVA_SENHA=… pnpm senha:redefinir --email <e-mail>` | no servidor: troca a senha de uma conta do painel, destrava e derruba as sessões dela |
+| `pnpm demo:semear` | popula o banco **de teste** com uma demonstração (provedores, contas, combos, chaves e ~40 requisições que passam pelo proxy real contra um provedor falso local). Para conferir telas; recusa banco que não seja local e de teste |
 
 **Primeiro acesso:** não existe senha padrão. Com a instância vazia, o servidor imprime no log um token de uso único
 e o endereço `/primeiro-acesso`; é lá que nasce a conta de proprietário, já com os códigos de recuperação e o app

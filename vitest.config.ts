@@ -7,6 +7,7 @@ import { urlDoBancoDeTeste } from './tools/vitest/banco-de-teste.ts';
 const raiz = fileURLToPath(new URL('.', import.meta.url));
 const FORA = [...configDefaults.exclude, 'vendor/**', 'docs/**', '.claude/**'];
 const SERVIDOR = ['src/**/*.server.test.ts'];
+const QUER_DEMO = process.argv.some((a) => a === 'demo' || a === '--project=demo');
 
 // O projeto `server` usa o Postgres real, mas SEMPRE o banco de teste derivado do `.env` (mrouter → mrouter_teste).
 const urlDeDesenvolvimento = process.env.DATABASE_URL ?? lerArquivosDeEnv(raiz).DATABASE_URL ?? 'postgresql://mrouter@127.0.0.1:55440/mrouter';
@@ -38,6 +39,22 @@ export default defineConfig({
           setupFiles: ['./tools/vitest/exigir-banco-de-teste.ts'],
         },
       },
+      // `pnpm demo:semear`: popula o banco de teste para conferir as telas. Só existe quando pedido pelo nome.
+      ...(QUER_DEMO
+        ? [
+            {
+              extends: true,
+              test: {
+                name: 'demo',
+                include: ['tools/demo/*.demo.ts'],
+                // A chave-mestra do .env: o servidor de pé (next start) precisa abrir as credenciais semeadas.
+                env: { NODE_ENV: 'test' as const, LOG_LEVEL: 'silent', DATABASE_URL: urlDoBancoDeTeste(urlDeDesenvolvimento), MR_MASTER_KEY: lerArquivosDeEnv(raiz).MR_MASTER_KEY ?? '' },
+                globalSetup: ['./tools/vitest/preparar-banco-de-teste.ts'],
+                setupFiles: ['./tools/vitest/exigir-banco-de-teste.ts'],
+              },
+            },
+          ]
+        : []),
     ],
   },
 });
