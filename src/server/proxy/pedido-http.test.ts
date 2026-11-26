@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, temImagem } from './pedido-http';
+import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
 
 describe('ipDoCliente', () => {
   const h = (xff: string) => new Headers({ 'x-forwarded-for': xff });
@@ -58,6 +58,11 @@ describe('cabeçalhos e cliente', () => {
   it('listas, estratégia e liga/desliga', () => {
     expect(listaDoCabecalho(' principal, time-b ,, ')).toEqual(['principal', 'time-b']);
     expect(listaDoCabecalho(null)).toEqual([]);
+    // X-MR-Session manda; vazio ou ausente cai na sessão deduzida pelo motor.
+    expect(sessaoDoPedido(' repo-api#feat-42 ', () => 'deduzida')).toBe('repo-api#feat-42');
+    expect(sessaoDoPedido('  ', () => 'deduzida')).toBe('deduzida');
+    expect(sessaoDoPedido(null, () => null)).toBeNull();
+    expect(sessaoDoPedido('x'.repeat(500), () => null)).toHaveLength(200);
     expect(estrategiaDoCabecalho('Round-Robin')).toBe('round-robin');
     expect(estrategiaDoCabecalho('melhor')).toBeNull();
     expect(cabecalhoLigado('1')).toBe(true);

@@ -75,6 +75,15 @@ export function estrategiaDoCabecalho(valor: string | null): Estrategia | null {
   return v && (ESTRATEGIAS as readonly string[]).includes(v) ? (v as Estrategia) : null;
 }
 
+/**
+ * Sessão para a afinidade de conta: `X-MR-Session` manda (o cliente diz qual conversa é qual, ex.: `repo-api#feat-42`);
+ * sem ele, vale a que o motor do 9router deduz (`x-session-id`, metadados do Claude Code, `conversation_id`).
+ */
+export function sessaoDoPedido(cabecalho: string | null, deduzida: () => string | null): string | null {
+  const explicita = cabecalho?.trim().slice(0, 200);
+  return explicita || deduzida();
+}
+
 export const cabecalhoLigado = (valor: string | null) => valor !== null && /^(1|true|yes|sim|on)$/i.test(valor.trim());
 
 /**
