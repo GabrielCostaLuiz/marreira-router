@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ipNaFaixa, ipPermitido } from './rede';
+import { cidrValido, ipNaFaixa, ipPermitido } from './rede';
 
 describe('ipNaFaixa', () => {
   it.each([
@@ -28,5 +28,14 @@ describe('ipPermitido', () => {
     expect(ipPermitido(null, ['127.0.0.1/32'])).toBe(false);
     expect(ipPermitido('177.12.40.9', ['127.0.0.1/32', '192.168.0.0/24'])).toBe(false);
     expect(ipPermitido('192.168.0.9', ['127.0.0.1/32', '192.168.0.0/24'])).toBe(true);
+  });
+});
+
+describe('cidrValido', () => {
+  it('aceita IP solto e rede em CIDR, v4 e v6', () => {
+    for (const ok of ['127.0.0.1', '10.0.0.0/8', '0.0.0.0/0', '192.168.0.1/32', '2001:db8::/32', '::1', '::ffff:10.0.0.1']) expect(cidrValido(ok), ok).toBe(true);
+  });
+  it('recusa prefixo fora da faixa, octeto inválido e lixo', () => {
+    for (const ruim of ['10.0.0.0/33', '256.1.1.1', '10.0.0/8', '10.0.0.0/', '10.0.0.0/8/1', 'localhost', '2001:db8::/129', '1.2.3.4/x']) expect(cidrValido(ruim), ruim).toBe(false);
   });
 });

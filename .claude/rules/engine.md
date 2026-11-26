@@ -16,7 +16,8 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
 | `pedido.ts` | interpreta `model` (`cc/x@{a,b}`, `@tag:`, `@!`, combo, virtual, `[1m]`) e o seletor |
 | `regras.ts` | condições e ações das regras (Zod + avaliação no fuso da instância) |
 | `estrategias.ts` | as 8 estratégias: ordenam e explicam ("folga de 36% na cota") |
-| `rede.ts` | IP em lista de CIDR (v4, v6, v4 mapeado) |
+| `rede.ts` | IP em lista de CIDR (v4, v6, v4 mapeado) e `cidrValido` (formulários) |
+| `escopo.ts` | `alcanceDoEscopo`: contas que uma chave alcança. Pequeno de propósito: o navegador importa (resumo da tela de chave) |
 | `planejar.ts` | o planejador |
 | `falhas.ts` | classe da falha, próximo passo, efeito na conta |
 | `teste/foto-de-exemplo.ts` | a foto do `seed.js` do protótipo, para testes |

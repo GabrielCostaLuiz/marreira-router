@@ -2,6 +2,7 @@
 // ordem (e as excluídas com o motivo) — e o rastro de cada decisão. Não chama provedor: é o mesmo plano que o
 // Simulador mostra, o `X-MR-Dry-Run` devolve e o executor percorre. Versão real do `simulate()` do protótipo.
 import type { Alvo, Estrategia, PortaoDeAvanco } from './esquemas';
+import { alcanceDoEscopo } from './escopo';
 import { ordenar, type Entrada } from './estrategias';
 import { casaCuringa, interpretarModelo, refDaConta, seletorAceita } from './pedido';
 import { ipPermitido } from './rede';
@@ -38,15 +39,7 @@ function formatarTokens(n: number): string {
 
 /** Contas que a chave alcança: por provedor (todas, escolhidas, por etiqueta) e pools inteiros. */
 export function contasNoEscopo(chave: Chave, foto: Pick<Foto, 'contas' | 'pools'>): Set<string> {
-  const saida = new Set<string>();
-  for (const [provedorId, escopo] of Object.entries(chave.escopo.providers)) {
-    const doProvedor = foto.contas.filter((c) => c.provedorId === provedorId);
-    if (escopo.mode === 'all') doProvedor.forEach((c) => saida.add(c.id));
-    else if (escopo.mode === 'selected') escopo.accounts.forEach((id) => saida.add(id));
-    else doProvedor.filter((c) => c.tags.includes(escopo.tag)).forEach((c) => saida.add(c.id));
-  }
-  for (const poolId of chave.escopo.pools) foto.pools.find((p) => p.id === poolId)?.membros.forEach((id) => saida.add(id));
-  return saida;
+  return alcanceDoEscopo(chave.escopo, foto.contas, foto.pools);
 }
 
 /** O pedido do cliente cabe no que a chave libera? */
