@@ -5,7 +5,7 @@ import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Cartao, Estado, Lampada, Leitura, Leituras, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
 import { daqui, dinheiro, ha, noFuso, num, plural, tokens } from '@/lib/formato';
-import { ESTADO_DA_CONTA } from '@/lib/rotulos';
+import { ESTADO_DA_CONTA, motivoLegivel } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
 import { linkPublico, urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
@@ -128,7 +128,7 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                           <Link href={urlDasRequisicoes({ chave: k.id, id: r.id })}>{datas.hora(r.at)}</Link>
                         </td>
                         <td className="t-mono t-sm">{r.requestedModel}</td>
-                        <td className="t-mono t-sm">{r.conta ?? <span className="t-stop">{r.blockReason ?? '—'}</span>}</td>
+                        <td className="t-mono t-sm">{r.conta ?? <span className="t-stop">{motivoLegivel(r.blockReason)}</span>}</td>
                         <td>
                           <SeloDeStatus status={r.status} />
                         </td>
