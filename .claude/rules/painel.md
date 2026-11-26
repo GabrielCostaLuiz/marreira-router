@@ -22,7 +22,11 @@ classes do protótipo.
 | `src/components/casca/casca.tsx` | trilho, menu da área, topo, menu da conta, paleta Ctrl+K, tema, sair |
 | `src/app/(painel)/[...tela]/page.tsx` + `o-que-vem.ts` | tela provisória de quem ainda não tem conteúdo (some tela a tela na E6) |
 | `src/app/(painel)/seguranca/` | 2FA (ligar com QR, desligar, códigos novos) e chaves de acesso |
-| `src/components/dialogo.tsx`, `resultado.tsx`, `formulario.ts` | modal nativo, contrato único de resultado, conferência dos obrigatórios |
+| `src/components/dialogo.tsx`, `resultado.tsx`, `formulario.ts` | modal nativo, contrato único de resultado (`mostrar`, `avisar`, `conferir`, `confirmar` com palavra digitada), conferência dos obrigatórios |
+| `src/components/pecas.tsx` | as `MR.h.*` do protótipo: cabeçalho, leituras, lâmpada, selo, estado, medidor, vazio, interruptor, cartão |
+| `src/components/copiar.tsx`, `menu-de-acoes.tsx` | copiar com aviso leve; menu "…" da linha (flutua dentro de `.table-wrap`) |
+| `src/lib/formato.ts` | o `MR.fmt`: números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
+| `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla e cor de cada provedor |
 | `src/proxy.ts` | só ADIANTA o redirecionamento de quem não tem cookie de sessão; quem protege é o layout |
 
 ## Decidido

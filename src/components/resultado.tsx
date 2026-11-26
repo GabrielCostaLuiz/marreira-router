@@ -14,7 +14,14 @@ export type Resultado = {
   mensagem?: ReactNode;
   itens?: Array<{ rotulo: string; elemento?: HTMLElement }>;
   botao?: string;
+  /** Conteúdo extra abaixo da mensagem (o segredo revelado uma vez, um bloco de código). */
+  conteudo?: ReactNode;
+  /** O botão só libera depois desta caixa marcada ("Guardei a chave num lugar seguro"). */
+  exigirMarcacao?: string;
 };
+
+/** Confirmação nossa (nunca `confirm()`): diz o que vai acontecer; ação sem volta exige digitar a palavra. */
+export type Confirmacao = { titulo: string; mensagem: ReactNode; rotulo?: string; perigo?: boolean; digitar?: string };
 
 type Aviso = { id: number; texto: string; tipo: 'go' | 'stop' | 'info'; saindo: boolean };
 
@@ -23,6 +30,7 @@ type Api = {
   avisar: (texto: string, tipo?: Aviso['tipo']) => void;
   /** Confere os obrigatórios do formulário; se faltar algo, mostra a lista e devolve false. */
   conferir: (formulario: HTMLFormElement) => boolean;
+  confirmar: (c: Confirmacao) => Promise<boolean>;
 };
 
 const Contexto = createContext<Api | null>(null);
@@ -62,8 +70,29 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
     [mostrar],
   );
 
-  const api = useMemo(() => ({ mostrar, avisar, conferir }), [mostrar, avisar, conferir]);
-  const fechar = () => setResultado(null);
+  const [pergunta, setPergunta] = useState<(Confirmacao & { responder: (sim: boolean) => void }) | null>(null);
+  const [vezDaPergunta, setVezDaPergunta] = useState(0);
+  const [digitado, setDigitado] = useState('');
+  const confirmar = useCallback(
+    (c: Confirmacao) =>
+      new Promise<boolean>((resolver) => {
+        setDigitado('');
+        setPergunta({ ...c, responder: resolver });
+        setVezDaPergunta((v) => v + 1);
+      }),
+    [],
+  );
+  const responder = (sim: boolean) => {
+    pergunta?.responder(sim);
+    setPergunta(null);
+  };
+
+  const [marcado, setMarcado] = useState(false);
+  const api = useMemo(() => ({ mostrar, avisar, conferir, confirmar }), [mostrar, avisar, conferir, confirmar]);
+  const fechar = () => {
+    setResultado(null);
+    setMarcado(false);
+  };
   const r = resultado;
   const icone = !r ? 'check' : r.ok ? 'check' : r.tipo === 'caution' ? 'alert' : 'x';
 
@@ -97,10 +126,47 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
                   ))}
                 </ul>
               ) : null}
+              {r.conteudo}
+              {r.exigirMarcacao && (
+                <label className="check">
+                  <input type="checkbox" checked={marcado} onChange={(e) => setMarcado(e.currentTarget.checked)} />
+                  {r.exigirMarcacao}
+                </label>
+              )}
             </div>
             <footer className="dlg__foot">
-              <button type="button" className={`btn${r.ok ? ' btn--primary' : ''}`} onClick={fechar} autoFocus>
+              <button type="button" className={`btn${r.ok ? ' btn--primary' : ''}`} onClick={fechar} autoFocus disabled={!!r.exigirMarcacao && !marcado}>
                 {r.botao ?? (r.ok ? 'Fechar' : 'Entendi')}
+              </button>
+            </footer>
+          </>
+        )}
+      </Dialogo>
+      <Dialogo key={`p${vezDaPergunta}`} aberto={!!pergunta} aoFechar={() => responder(false)} rotuloId="dlg-confirmar">
+        {pergunta && (
+          <>
+            <header className="dlg__head">
+              <div className="grow">
+                <h2 id="dlg-confirmar">{pergunta.titulo}</h2>
+                <p>{pergunta.mensagem}</p>
+              </div>
+            </header>
+            {pergunta.digitar && (
+              <div className="dlg__body">
+                <div className="field">
+                  <label htmlFor="cf-digitar">
+                    Para confirmar, digite <code>{pergunta.digitar}</code>
+                  </label>
+                  <input id="cf-digitar" className="input input--mono" autoComplete="off" spellCheck={false} value={digitado} onChange={(e) => setDigitado(e.currentTarget.value)} autoFocus />
+                </div>
+              </div>
+            )}
+            <footer className="dlg__foot">
+              <button type="button" className="btn" onClick={() => responder(false)} autoFocus={!pergunta.digitar}>
+                Cancelar
+              </button>
+              <button type="button" className={`btn ${pergunta.perigo ? 'btn--danger-solid' : 'btn--primary'}`} disabled={!!pergunta.digitar && digitado.trim() !== pergunta.digitar} onClick={() => responder(true)}>
+                {pergunta.rotulo ?? 'Confirmar'}
               </button>
             </footer>
           </>
