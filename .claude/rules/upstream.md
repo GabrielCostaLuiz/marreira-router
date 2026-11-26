@@ -22,6 +22,9 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   apagada (EPERM no meio da cópia). O script é idempotente: rodar de novo resolve.
 - Código do app importa o motor **só pela fachada** `@/upstream` (`src/upstream/index.ts`), que define a pasta de dados
   ANTES de o motor carregar. Sem isso o motor escreve em `~/.9router`, a pasta de um 9router instalado na máquina.
+- **Catálogo de provedores do painel** = `src/upstream/catalogo.ts`, lido do registro do motor (fonte única: provedor
+  novo chega pelo sync). O que o painel ainda não conecta (OAuth, cookie, formulário de nuvem) fica no catálogo com o
+  motivo em `pendente`. Provedor que só repassa (OpenRouter) não lista modelo de texto: serve pelo prefixo explícito.
 - Aliases que o motor usa (`open-sse/*`, `@/lib/usageDb.js`, `@/lib/dataDir.js`, `open`, `ora`, `chalk`…) moram nos
   `paths` do `tsconfig.json` (fonte única). O Vitest os deriva de lá (`tools/aliases-do-tsconfig.ts`), porque o
   `tsconfigPaths` do Vite não vale para arquivos fora do `include` (o `vendor/` é excluído do typecheck).

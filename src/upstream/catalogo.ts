@@ -1,0 +1,93 @@
+// Catálogo de provedores para o painel, lido do registro do 9router (`open-sse/providers/registry`). É a única
+// fonte: provedor novo numa versão nova do motor aparece aqui sozinho depois do sync.
+//
+// O que o painel ainda NÃO conecta fica no catálogo com o motivo em `pendente` (aparece desligado na tela, em vez de
+// sumir): login OAuth (exige o fluxo de cada provedor, com chamada real), sessão web por cookie e os provedores que
+// pedem um formulário próprio (Azure, Bedrock, Vertex).
+// A pasta de dados vem antes de qualquer arquivo do motor (mesma ordem da fachada `index.ts`).
+import './shims/dataDir';
+import REGISTRY, { type EntradaDoRegistro } from 'open-sse/providers/registry/index.js';
+
+export type TipoDoProvedor = 'oauth' | 'apikey' | 'free' | 'local' | 'webCookie';
+export type MetodoDeConexao = 'chave' | 'servidor-local' | 'sem-credencial';
+
+export type ItemDoCatalogo = {
+  /** Id do provedor no motor (vai em `Provider.upstreamId`). */
+  upstreamId: string;
+  /** Prefixo que o cliente usa (`cc/claude-opus-5-5`); vira o id do provedor no Marreira Router. */
+  prefixo: string;
+  nome: string;
+  tipo: TipoDoProvedor;
+  cor: string | null;
+  site: string | null;
+  /** Aviso de risco (assinatura usada fora do app oficial) ou de descontinuação, em pt-BR. */
+  aviso: string | null;
+  /** Como dá para conectar uma conta por este painel hoje. Vazio = só pela importação, por enquanto. */
+  metodos: MetodoDeConexao[];
+  /** Por que ainda não conecta pelo painel (null quando conecta). */
+  pendente: string | null;
+  modelos: { id: string; nome: string }[];
+  /** O provedor aceita qualquer id de modelo (a lista é só sugestão). */
+  repassaModelos: boolean;
+};
+
+const LOCAIS = new Set(['ollama-local', 'local-device']);
+const FORMULARIO_PROPRIO = new Set(['azure', 'bedrock', 'bedrock-xai', 'vertex', 'vertex-partner']);
+
+const AVISO_DE_RISCO =
+  'Usa a sessão de uma assinatura fora do app oficial. O provedor pode restringir ou banir a conta: use por sua conta e risco, e nunca para revenda.';
+
+function tipoDe(e: EntradaDoRegistro): TipoDoProvedor {
+  if (LOCAIS.has(e.id)) return 'local';
+  if (e.category === 'webCookie') return 'webCookie';
+  if (e.category === 'free') return 'free';
+  if (e.category === 'oauth') return 'oauth';
+  return 'apikey';
+}
+
+function metodosDe(e: EntradaDoRegistro): { metodos: MetodoDeConexao[]; pendente: string | null } {
+  if (e.noAuth) return { metodos: ['sem-credencial'], pendente: null };
+  if (e.id === 'ollama-local') return { metodos: ['servidor-local'], pendente: null };
+  if (LOCAIS.has(e.id)) return { metodos: [], pendente: 'Conexão com o dispositivo local ainda não está neste painel.' };
+  if (FORMULARIO_PROPRIO.has(e.id) || e.credentialForm) return { metodos: [], pendente: 'Pede campos próprios (região, projeto ou credencial de nuvem); chega numa próxima versão.' };
+  if (e.category === 'webCookie') return { metodos: [], pendente: 'Sessão por cookie ainda não está neste painel.' };
+  const aceitaChave = e.authModes ? e.authModes.includes('apikey') : !e.oauth && e.authType !== 'oauth';
+  if (aceitaChave) return { metodos: ['chave'], pendente: null };
+  return { metodos: [], pendente: 'Login pela conta (OAuth) ainda não está neste painel. Por enquanto, entra pela importação do 9router.' };
+}
+
+function modelosDe(e: EntradaDoRegistro): { id: string; nome: string }[] {
+  return (e.models ?? [])
+    .map((m) => (typeof m === 'string' ? { id: m } : m))
+    .filter((m) => !('kind' in m) || !m.kind || m.kind === 'llm')
+    .filter((m) => !('type' in m) || !m.type || m.type === 'llm')
+    .map((m) => ({ id: m.id, nome: ('name' in m && m.name) || m.id }));
+}
+
+let cache: ItemDoCatalogo[] | null = null;
+
+/** Provedores de modelo de linguagem do registro, em ordem alfabética. Ignora os só de mídia e os escondidos. */
+export function catalogoDeProvedores(): ItemDoCatalogo[] {
+  cache ??= REGISTRY.filter((e) => !e.hidden && (!e.serviceKinds || e.serviceKinds.includes('llm')))
+    .map((e): ItemDoCatalogo => {
+      const risco = e.display?.deprecationNotice === 'RISK_NOTICE';
+      return {
+        upstreamId: e.id,
+        prefixo: e.uiAlias || e.alias,
+        nome: e.display?.name ?? e.id,
+        tipo: tipoDe(e),
+        cor: e.display?.color && /^#[0-9a-f]{6}$/i.test(e.display.color) ? e.display.color : null,
+        site: e.display?.website ?? null,
+        aviso: risco ? AVISO_DE_RISCO : e.display?.deprecated ? 'Marcado como descontinuado pelo motor do 9router.' : null,
+        ...metodosDe(e),
+        modelos: modelosDe(e),
+        repassaModelos: Boolean(e.passthroughModels),
+      };
+    })
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return cache;
+}
+
+export function itemDoCatalogo(upstreamId: string): ItemDoCatalogo | null {
+  return catalogoDeProvedores().find((i) => i.upstreamId === upstreamId) ?? null;
+}
