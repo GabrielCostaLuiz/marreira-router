@@ -37,5 +37,5 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
   tenta a próxima conta do estágio até `tentativas` e só então avança, se o portão incluir a classe.
 - **429 nunca trava a conta por dias:** espera no máximo `cooldownMaxMin` e anota a renovação anunciada; a sondagem
   confirma (o "Resets in 158h" do Antigravity voltou em 30 min).
-- 3 falhas seguidas de 5xx/tempo abrem o circuito; 401/403 (depois de o motor do 9router tentar renovar) = conta com
-  erro e circuito aberto, pedindo login.
+- 3 falhas seguidas de 5xx/tempo abrem o circuito. 401 (depois de o motor do 9router tentar renovar) = conta com erro
+  e circuito aberto, pedindo login. 403 só põe em espera: Copilot devolve 403 para modelo fora do plano.

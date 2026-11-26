@@ -81,8 +81,11 @@ export function efeitoNaConta(a: {
       };
     }
     case 'auth':
-      // O motor do 9router já tentou renovar o token antes de devolver 401/403: precisa de login de novo.
-      return { status: 'error', circuito: 'open', ultimoErro: `${resumo} (credencial recusada; refaça o login da conta)` };
+      // 401: o motor do 9router já tentou renovar o token e não deu; precisa de login de novo.
+      // 403 nem sempre é credencial morta (Copilot devolve 403 para modelo fora do plano; escopo de OAuth): espera e
+      // tenta de novo depois, em vez de desligar a conta.
+      if (a.status === 401) return { status: 'error', circuito: 'open', ultimoErro: `${resumo} (credencial recusada; refaça o login da conta)` };
+      return { status: 'cooldown', cooldownAte: a.agora + a.esperaMaximaMin * 60_000, ultimoErro: `${resumo} (acesso negado pelo provedor)` };
     case '5xx':
     case 'timeout':
       return a.falhasSeguidas >= FALHAS_PARA_ABRIR_O_CIRCUITO
