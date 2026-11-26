@@ -53,9 +53,11 @@ pnpm dev              # http://localhost:20140
 | `pnpm test` | só os testes (os `*.server.test.ts` usam o banco `mrouter_teste`, criado sozinho: precisa do `pnpm db:up`) |
 | `pnpm db:deploy` | aplica migrações sem gerar novas (produção) |
 | `SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria a conta de teste do proprietário (a senha vem do ambiente, nunca literal) |
+| `NOVA_SENHA=… pnpm senha:redefinir --email <e-mail>` | no servidor: troca a senha de uma conta do painel, destrava e derruba as sessões dela |
 
 **Primeiro acesso:** não existe senha padrão. Com a instância vazia, o servidor imprime no log um token de uso único
-e o endereço `/primeiro-acesso`; é lá que nasce a conta de proprietário.
+e o endereço `/primeiro-acesso`; é lá que nasce a conta de proprietário, já com os códigos de recuperação e o app
+autenticador. Sem servidor de e-mail, "esqueci a senha" é o `pnpm senha:redefinir` (ou a chave de acesso).
 
 ## Variáveis de ambiente
 

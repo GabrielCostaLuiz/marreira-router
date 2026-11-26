@@ -1,0 +1,51 @@
+/* ==========================================================================
+   Acréscimos do Marreira Router ao CSS do protótipo. Os outros arquivos desta pasta são cópia do protótipo: o que é
+   nosso fica AQUI, com a mesma escala de tokens, para a cópia continuar comparável com a origem.
+   ========================================================================== */
+
+/* Botão com cara de link (o protótipo só estiliza `a.link`; ação sem navegação é <button>). */
+button.link {
+  color: var(--lamp-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--lamp-text) 35%, transparent);
+  text-underline-offset: 3px;
+  min-height: 44px;
+}
+
+/* Configuração do app autenticador: QR + chave para digitar. */
+.totp-setup {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-5);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.totp-setup__qr {
+  width: 148px;
+  aspect-ratio: 1;
+  padding: var(--sp-2);
+  border-radius: var(--radius-sm);
+  background: #fff; /* QR precisa de fundo claro nos dois temas para a câmera ler */
+}
+.totp-setup__qr svg { display: block; width: 100%; height: 100%; }
+.totp-setup__secret {
+  display: block;
+  font-size: var(--fs-md);
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+  color: var(--lamp-text);
+}
+@media (max-width: 420px) {
+  .totp-setup { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+}
+
+/* A escala do protótipo tem stack-2, 3 e 6; o 4 (16px) é o respiro entre campo e campo. */
+.stack-4 { display: flex; flex-direction: column; gap: var(--sp-4); }
+
+/* Formulário em linha (campo + botão): alinha pela base do campo e quebra quando a linha não cabe. */
+.row-end { align-items: flex-end; }
+.campo-largo { flex: 1 1 240px; }

@@ -43,3 +43,7 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
   `2fa.codigos-novos`, `passkey.cadastrada`, `passkey.removida`. O teste `auth.server.test.ts` cobra a trilha inteira.
 - **`/two-factor/verify-totp` tem dois usos**: sem cookie de sessão conclui uma entrada; com sessão liga o 2FA (e gira
   a sessão). A auditoria decide pelo cookie de sessão na requisição.
+- **A sessão da tela nova abre pelo cliente** (`authCliente.signIn.email`), não por server action: o cookie gravado
+  numa ação faz o Next renderizar a página de novo, e o primeiro acesso redirecionava antes dos códigos de recuperação.
+- **Depois de entrar, `router.replace` + `router.refresh`**, nunca `window.location`: o refresh faz o servidor montar o
+  painel com o cookie novo. A volta (`?volta=`) passa por `destinoSeguro()` (`src/lib/url.ts`): só caminho interno.
