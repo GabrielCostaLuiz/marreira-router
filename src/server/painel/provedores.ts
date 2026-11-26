@@ -1,0 +1,520 @@
+// Provedores e contas no painel: o que a tela lista e as operações (conectar conta, provedor compatível, editar,
+// pausar, religar, trocar a credencial, remover, ajustar o provedor). Credencial entra cifrada no cofre e nunca volta
+// para a tela. Toda operação audita sem segredo, esquece os caches do proxy e redefine o estado vivo da conta, para
+// valer na próxima requisição.
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaEscopoDaChave, esquemaEstrategia, type Estrategia } from '@/engine/esquemas';
+import { auditar } from '@/server/auditoria';
+import { cofre } from '@/server/cofre';
+import { db } from '@/server/db';
+import { estadoVivo } from '@/server/estado';
+import { estrategiaDoBanco, estrategiaParaOBanco, invalidarFoto, obterFoto } from '@/server/foto';
+import { esquecerChaves } from '@/server/proxy/chave';
+import { esquecerCredencial } from '@/server/proxy/credenciais';
+import { catalogoDeProvedores, itemDoCatalogo, type ItemDoCatalogo, type TipoDoProvedor } from '@/upstream/catalogo';
+import { Recusa, type Ator } from './acao';
+
+const DIA = 86_400_000;
+
+// ─── Formulários ────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const esquemaApelido = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9][a-z0-9-]{1,23}$/, 'apelido: 2 a 24 caracteres, letras minúsculas, números e hífen');
+
+const esquemaEtiquetas = z
+  .array(z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{0,23}$/, 'etiqueta: letras minúsculas, números e hífen'))
+  .max(12, 'no máximo 12 etiquetas')
+  .transform((t) => [...new Set(t)]);
+
+export const esquemaDadosDaConta = z.object({
+  rotulo: z.string().trim().max(60, 'nome de exibição: no máximo 60 caracteres'),
+  etiquetas: esquemaEtiquetas,
+  peso: z.number().int().min(0, 'peso entre 0 e 100').max(100, 'peso entre 0 e 100'),
+  tetoMensalUsd: z.number().min(0, 'teto não pode ser negativo').max(1_000_000).nullable(),
+});
+export type DadosDaConta = z.infer<typeof esquemaDadosDaConta>;
+
+const urlHttp = z.url({ protocol: /^https?$/, error: 'endereço http(s) inválido' });
+
+export const esquemaCredencial = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('chave'), valor: z.string().trim().min(8, 'cole a chave inteira do provedor').max(8192) }),
+  z.object({ tipo: z.literal('servidor-local'), url: urlHttp }),
+  z.object({ tipo: z.literal('sem-credencial') }),
+]);
+export type Credencial = z.infer<typeof esquemaCredencial>;
+
+export const esquemaNovaConta = esquemaDadosDaConta.extend({ alias: esquemaApelido, credencial: esquemaCredencial });
+export type NovaConta = z.infer<typeof esquemaNovaConta>;
+
+export const FORMATOS_COMPATIVEIS = {
+  'openai-chat': { rotulo: 'OpenAI (chat/completions)', upstream: (p: string) => `openai-compatible-chat-${p}` },
+  'openai-responses': { rotulo: 'OpenAI (responses)', upstream: (p: string) => `openai-compatible-responses-${p}` },
+  anthropic: { rotulo: 'Anthropic (messages)', upstream: (p: string) => `anthropic-compatible-${p}` },
+} as const;
+
+export const esquemaProvedorCompativel = z.object({
+  prefixo: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9-]{1,15}$/, 'prefixo: 2 a 16 caracteres, começando por letra (letras minúsculas, números e hífen)'),
+  nome: z.string().trim().min(1, 'dê um nome ao provedor').max(60),
+  formato: z.enum(['openai-chat', 'openai-responses', 'anthropic']),
+  baseUrl: urlHttp,
+  modelos: z.array(z.string().trim().min(1).max(120)).min(1, 'informe ao menos um modelo').max(200),
+  conta: esquemaNovaConta.extend({
+    credencial: z.discriminatedUnion('tipo', [esquemaCredencial.options[0], esquemaCredencial.options[2]]),
+  }),
+});
+export type ProvedorCompativel = z.infer<typeof esquemaProvedorCompativel>;
+
+export const esquemaAjustesDoProvedor = z.object({
+  estrategia: esquemaEstrategia,
+  sticky: z.boolean(),
+  autoRoute: z.boolean(),
+  timeoutS: z.number().int().min(5, 'tempo limite entre 5 e 600 s').max(600, 'tempo limite entre 5 e 600 s'),
+  retries: z.number().int().min(0, 'novas tentativas entre 0 e 5').max(5, 'novas tentativas entre 0 e 5'),
+  modelos: z.array(z.string().trim().min(1)).min(1, 'deixe ao menos um modelo ligado'),
+});
+export type AjustesDoProvedor = z.infer<typeof esquemaAjustesDoProvedor>;
+
+// ─── Ajudantes ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** O que fica visível da credencial: nunca o valor. Vai na coluna `email` (a identificação exibida da conta). */
+function identificacao(c: Credencial): string | null {
+  if (c.tipo === 'chave') return `chave …${c.valor.slice(-4)}`;
+  if (c.tipo === 'servidor-local') return c.url;
+  return null;
+}
+
+/** Credencial no formato do motor do 9router (o que o cofre guarda). */
+function paraOMotor(c: Credencial): Record<string, unknown> {
+  if (c.tipo === 'chave') return { apiKey: c.valor };
+  if (c.tipo === 'servidor-local') return { providerSpecificData: { baseUrl: c.url } };
+  return {};
+}
+
+function mudouOEstado(contaId: string): void {
+  estadoVivo().redefinir(contaId);
+  invalidarFoto();
+}
+
+const refDaConta = (provedorId: string, alias: string) => `${provedorId}@${alias}`;
+
+function resumoDaConta(c: { label: string; tags: string[]; weight: number; monthlyCapUsd: unknown; status: string }) {
+  return { rotulo: c.label, etiquetas: c.tags, peso: c.weight, tetoMensalUsd: c.monthlyCapUsd === null ? null : Number(c.monthlyCapUsd), status: c.status };
+}
+
+async function contaOuRecusa(id: string) {
+  const conta = await db().account.findUnique({ where: { id }, include: { provider: true } });
+  if (!conta) throw new Recusa('Esta conta não existe mais. Ela pode ter sido removida por outra pessoa.', 'Conta não encontrada');
+  return conta;
+}
+
+async function criarConta(provedorId: string, dados: NovaConta, ator: Ator, nomeDoProvedor: string) {
+  const existe = await db().account.findUnique({ where: { providerId_alias: { providerId: provedorId, alias: dados.alias } } });
+  if (existe) throw new Recusa(`Já existe a conta ${refDaConta(provedorId, dados.alias)}. Escolha outro apelido.`, 'Apelido em uso');
+  const id = randomUUID();
+  const { dados: credenciais, dataKeyId } = await cofre().cifrarCredencial(id, paraOMotor(dados.credencial));
+  const prioridade = (await db().account.count({ where: { providerId: provedorId } })) + 1;
+  const conta = await db().account.create({
+    data: {
+      id,
+      providerId: provedorId,
+      alias: dados.alias,
+      label: dados.rotulo || dados.alias,
+      email: identificacao(dados.credencial),
+      tags: dados.etiquetas,
+      weight: dados.peso,
+      priority: prioridade,
+      monthlyCapUsd: dados.tetoMensalUsd,
+      credentials: Uint8Array.from(credenciais),
+      dataKeyId,
+    },
+  });
+  invalidarFoto();
+  await auditar({
+    atorId: ator.id,
+    atorNome: ator.nome,
+    acao: 'conta.conectada',
+    alvo: refDaConta(provedorId, conta.alias),
+    detalhe: `Provedor ${nomeDoProvedor}`,
+    ip: ator.ip,
+    depois: resumoDaConta(conta),
+  });
+  return { contaId: conta.id, provedorId, ref: refDaConta(provedorId, conta.alias) };
+}
+
+// ─── Operações ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Conecta uma conta de um provedor do catálogo; cria o provedor na primeira conta. */
+export async function conectarConta(upstreamId: string, dados: NovaConta, ator: Ator) {
+  const item = itemDoCatalogo(upstreamId);
+  if (!item) throw new Recusa('Este provedor não está no catálogo do motor.', 'Provedor desconhecido');
+  if (!item.metodos.includes(dados.credencial.tipo)) {
+    throw new Recusa(item.pendente ?? `${item.nome} não conecta desse jeito.`, 'Ainda não dá para conectar assim');
+  }
+  let provedor = await db().provider.findFirst({ where: { upstreamId } });
+  if (!provedor) {
+    const ocupado = await db().provider.findUnique({ where: { id: item.prefixo } });
+    if (ocupado) throw new Recusa(`O prefixo ${item.prefixo}/ já é do provedor ${ocupado.name}.`, 'Prefixo em uso');
+    const { configuracao } = await obterFoto();
+    provedor = await db().provider.create({
+      data: {
+        id: item.prefixo,
+        upstreamId,
+        name: item.nome,
+        kind: item.tipo,
+        strategy: estrategiaParaOBanco(configuracao.defaults.strategy),
+        timeoutS: configuracao.defaults.timeoutS,
+        retries: configuracao.defaults.retries,
+        // Kiro nasce fora do automático (termos do serviço), como no protótipo.
+        autoRoute: upstreamId !== 'kiro',
+        models: item.modelos.map((m) => m.id),
+      },
+    });
+    await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.conectado', alvo: provedor.name, detalhe: `prefixo ${provedor.id}/`, ip: ator.ip });
+  }
+  return criarConta(provedor.id, dados, ator, provedor.name);
+}
+
+/** Provedor próprio compatível com OpenAI ou Anthropic (endpoint que a pessoa informa), já com a primeira conta. */
+export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: Ator) {
+  const usado = (await db().provider.findUnique({ where: { id: dados.prefixo } })) ?? catalogoDeProvedores().find((i) => i.prefixo === dados.prefixo);
+  if (usado) throw new Recusa(`O prefixo ${dados.prefixo}/ já é de ${'name' in usado ? usado.name : usado.nome}. Escolha outro.`, 'Prefixo em uso');
+  const provedor = await db().provider.create({
+    data: {
+      id: dados.prefixo,
+      upstreamId: FORMATOS_COMPATIVEIS[dados.formato].upstream(dados.prefixo),
+      name: dados.nome,
+      kind: 'apikey',
+      strategy: estrategiaParaOBanco((await obterFoto()).configuracao.defaults.strategy),
+      models: [...new Set(dados.modelos)],
+      config: { baseUrl: dados.baseUrl },
+    },
+  });
+  await auditar({
+    atorId: ator.id,
+    atorNome: ator.nome,
+    acao: 'provedor.criado',
+    alvo: provedor.name,
+    detalhe: `${FORMATOS_COMPATIVEIS[dados.formato].rotulo} em ${dados.baseUrl}`,
+    ip: ator.ip,
+    depois: { prefixo: provedor.id, formato: dados.formato, baseUrl: dados.baseUrl, modelos: provedor.models },
+  });
+  return criarConta(provedor.id, dados.conta, ator, provedor.name);
+}
+
+/** Nova conta num provedor já conectado (o caminho do botão "Adicionar conta" do detalhe). */
+export async function adicionarConta(provedorId: string, dados: NovaConta, ator: Ator) {
+  const provedor = await db().provider.findUnique({ where: { id: provedorId } });
+  if (!provedor) throw new Recusa('Este provedor não existe mais.', 'Provedor não encontrado');
+  const item = itemDoCatalogo(provedor.upstreamId);
+  if (item) return conectarConta(provedor.upstreamId, dados, ator);
+  // Provedor compatível (fora do catálogo): chave ou nenhuma credencial.
+  if (dados.credencial.tipo === 'servidor-local') throw new Recusa('Provedor compatível usa o endereço do próprio provedor; a conta leva só a chave.', 'Credencial errada');
+  return criarConta(provedor.id, dados, ator, provedor.name);
+}
+
+export async function editarConta(id: string, dados: DadosDaConta, ator: Ator) {
+  const antes = await contaOuRecusa(id);
+  const depois = await db().account.update({
+    where: { id },
+    data: { label: dados.rotulo || antes.alias, tags: dados.etiquetas, weight: dados.peso, monthlyCapUsd: dados.tetoMensalUsd },
+  });
+  invalidarFoto();
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.editada', alvo: refDaConta(antes.providerId, antes.alias), ip: ator.ip, antes: resumoDaConta(antes), depois: resumoDaConta(depois) });
+}
+
+/** Sobe ou desce uma posição na prioridade do provedor (vale para a estratégia Prioridade e como desempate). */
+export async function moverConta(id: string, direcao: 'subir' | 'descer', ator: Ator) {
+  const conta = await contaOuRecusa(id);
+  const lista = await db().account.findMany({ where: { providerId: conta.providerId }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] });
+  const i = lista.findIndex((c) => c.id === id);
+  const j = direcao === 'subir' ? i - 1 : i + 1;
+  if (j < 0 || j >= lista.length) return;
+  [lista[i], lista[j]] = [lista[j]!, lista[i]!];
+  await db().$transaction(lista.map((c, n) => db().account.update({ where: { id: c.id }, data: { priority: n + 1 } })));
+  invalidarFoto();
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.prioridade', alvo: refDaConta(conta.providerId, conta.alias), detalhe: `agora na posição ${j + 1} de ${lista.length}`, ip: ator.ip });
+}
+
+export async function pausarConta(id: string, ator: Ator) {
+  const conta = await contaOuRecusa(id);
+  if (conta.status === 'paused') return;
+  await db().account.update({ where: { id }, data: { status: 'paused' } });
+  mudouOEstado(id);
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.pausada', alvo: refDaConta(conta.providerId, conta.alias), ip: ator.ip, antes: { status: conta.status }, depois: { status: 'paused' } });
+}
+
+/** Volta a conta para a rota: retoma a pausada, tira da espera, fecha o circuito e limpa o último erro. */
+export async function religarConta(id: string, ator: Ator) {
+  const conta = await contaOuRecusa(id);
+  await db().account.update({ where: { id }, data: { status: 'ok', circuit: 'closed', cooldownUntil: null, lastError: null } });
+  mudouOEstado(id);
+  await auditar({
+    atorId: ator.id,
+    atorNome: ator.nome,
+    acao: conta.status === 'paused' ? 'conta.retomada' : 'conta.liberada',
+    alvo: refDaConta(conta.providerId, conta.alias),
+    ip: ator.ip,
+    antes: { status: conta.status, circuito: conta.circuit, erro: conta.lastError },
+    depois: { status: 'ok', circuito: 'closed' },
+  });
+}
+
+/** Troca a chave de API (ou o endereço do servidor local) da conta. Tira a conta do erro: a credencial é nova. */
+export async function trocarCredencial(id: string, credencial: Credencial, ator: Ator) {
+  const conta = await contaOuRecusa(id);
+  const item = itemDoCatalogo(conta.provider.upstreamId);
+  const aceita = item ? item.metodos : (['chave', 'sem-credencial'] as const);
+  if (!(aceita as readonly string[]).includes(credencial.tipo)) {
+    throw new Recusa(item?.pendente ?? 'Esta conta não usa esse tipo de credencial.', 'Credencial errada');
+  }
+  const { dados, dataKeyId } = await cofre().cifrarCredencial(id, paraOMotor(credencial));
+  await db().account.update({
+    where: { id },
+    data: { credentials: Uint8Array.from(dados), dataKeyId, email: identificacao(credencial), tokenExpiresAt: null, status: conta.status === 'paused' ? 'paused' : 'ok', circuit: 'closed', cooldownUntil: null, lastError: null },
+  });
+  esquecerCredencial(id);
+  mudouOEstado(id);
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.credencial-trocada', alvo: refDaConta(conta.providerId, conta.alias), detalhe: identificacao(credencial) ?? 'sem credencial', ip: ator.ip });
+}
+
+/**
+ * Remove a conta do cofre e de tudo que a cita: chaves com contas escolhidas (se era a única do provedor, a chave
+ * perde o acesso a ele, nunca ganha "todas"), pools (o banco apaga a participação) e combos/modelos virtuais. Um
+ * estágio ou alvo que ficaria SEM conta recusa a remoção: virar "o provedor inteiro" ampliaria o acesso calado.
+ */
+export async function removerConta(id: string, ator: Ator) {
+  const conta = await contaOuRecusa(id);
+  const ref = refDaConta(conta.providerId, conta.alias);
+  const [estagios, virtuais, chaves, pools] = await Promise.all([
+    db().comboStage.findMany(),
+    db().virtualModel.findMany(),
+    db().apiKey.findMany({ where: { status: 'active' } }),
+    db().poolMember.count({ where: { accountId: id } }),
+  ]);
+
+  const bloqueios: string[] = [];
+  const estagiosNovos: Array<{ id: string; target: object }> = [];
+  for (const e of estagios) {
+    const alvo = esquemaAlvo.safeParse(e.target);
+    if (!alvo.success || alvo.data.type !== 'accounts' || !alvo.data.ids.includes(id)) continue;
+    const ids = alvo.data.ids.filter((x) => x !== id);
+    if (!ids.length) bloqueios.push(`combo ${e.comboId}, estágio ${e.position + 1}`);
+    else estagiosNovos.push({ id: e.id, target: { type: 'accounts', ids } });
+  }
+  const virtuaisNovos: Array<{ id: string; targets: object[] }> = [];
+  for (const v of virtuais) {
+    const alvos = esquemaAlvosDoModeloVirtual.safeParse(v.targets);
+    if (!alvos.success || !alvos.data.some((a) => a.type === 'accounts' && a.ids.includes(id))) continue;
+    const novos = alvos.data.flatMap((a) => {
+      if (a.type !== 'accounts' || !a.ids.includes(id)) return [a];
+      const ids = a.ids.filter((x) => x !== id);
+      return ids.length ? [{ type: 'accounts' as const, ids }] : [];
+    });
+    if (!novos.length) bloqueios.push(`modelo virtual ${v.model}`);
+    else virtuaisNovos.push({ id: v.id, targets: novos });
+  }
+  if (bloqueios.length) {
+    throw new Recusa(`${ref} é a única conta de: ${bloqueios.join('; ')}. Troque o alvo deles antes de remover a conta.`, 'A conta ainda é usada');
+  }
+
+  const chavesNovas: Array<{ id: string; scope: object }> = [];
+  for (const k of chaves) {
+    const escopo = esquemaEscopoDaChave.safeParse(k.scope);
+    const noProvedor = escopo.success ? escopo.data.providers[conta.providerId] : undefined;
+    if (!escopo.success || noProvedor?.mode !== 'selected' || !noProvedor.accounts.includes(id)) continue;
+    const accounts = noProvedor.accounts.filter((x) => x !== id);
+    const providers = { ...escopo.data.providers };
+    if (accounts.length) providers[conta.providerId] = { mode: 'selected', accounts };
+    else delete providers[conta.providerId];
+    chavesNovas.push({ id: k.id, scope: { ...escopo.data, providers } });
+  }
+
+  await db().$transaction([
+    ...estagiosNovos.map((e) => db().comboStage.update({ where: { id: e.id }, data: { target: e.target } })),
+    ...virtuaisNovos.map((v) => db().virtualModel.update({ where: { id: v.id }, data: { targets: v.targets } })),
+    ...chavesNovas.map((k) => db().apiKey.update({ where: { id: k.id }, data: { scope: k.scope } })),
+    db().account.delete({ where: { id } }),
+  ]);
+  esquecerCredencial(id);
+  esquecerChaves();
+  estadoVivo().esquecer(id);
+  invalidarFoto();
+  const partes = [
+    `${chavesNovas.length} chave(s)`,
+    `${pools} pool(s)`,
+    `${estagiosNovos.length + virtuaisNovos.length} combo(s) ou modelo(s) virtual(is)`,
+  ];
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.removida', alvo: ref, detalhe: `saiu de ${partes.join(', ')}`, ip: ator.ip, antes: resumoDaConta(conta) });
+  return { ref, chaves: chavesNovas.length, pools, combos: estagiosNovos.length + virtuaisNovos.length };
+}
+
+export async function ajustarProvedor(id: string, dados: AjustesDoProvedor, ator: Ator) {
+  const antes = await db().provider.findUnique({ where: { id } });
+  if (!antes) throw new Recusa('Este provedor não existe mais.', 'Provedor não encontrado');
+  const depois = await db().provider.update({
+    where: { id },
+    data: { strategy: estrategiaParaOBanco(dados.estrategia), sticky: dados.sticky, autoRoute: dados.autoRoute, timeoutS: dados.timeoutS, retries: dados.retries, models: [...new Set(dados.modelos)] },
+  });
+  invalidarFoto();
+  const resumo = (p: typeof antes) => ({ estrategia: estrategiaDoBanco(p.strategy), sticky: p.sticky, autoRoute: p.autoRoute, timeoutS: p.timeoutS, retries: p.retries, modelos: p.models });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.ajustado', alvo: antes.name, ip: ator.ip, antes: resumo(antes), depois: resumo(depois) });
+}
+
+// ─── Leitura para as telas ──────────────────────────────────────────────────────────────────────────────────────
+
+type Uso24h = Map<string, { requisicoes: number; tokens: number }>;
+
+async function uso24h(contas: string[], agora: number): Promise<Uso24h> {
+  if (!contas.length) return new Map();
+  const linhas = await db().requestLog.groupBy({
+    by: ['servedAccountId'],
+    where: { servedAccountId: { in: contas }, at: { gte: new Date(agora - DIA) } },
+    _count: { _all: true },
+    _sum: { inputTokens: true, outputTokens: true },
+  });
+  return new Map(
+    linhas.map((l) => [l.servedAccountId!, { requisicoes: l._count._all, tokens: (l._sum.inputTokens ?? 0) + (l._sum.outputTokens ?? 0) }]),
+  );
+}
+
+/** Estado das contas com o estado vivo do proxy por cima (o banco recebe as mudanças com atraso de até 0,5 s). */
+async function estadoAtual(agora: number) {
+  const vivo = estadoVivo().sobrepor((await obterFoto()).foto, agora);
+  return { contas: new Map(vivo.contas.map((c) => [c.id, c])), estatisticas: vivo.estatisticas };
+}
+
+export type ResumoDoProvedor = Awaited<ReturnType<typeof listarProvedores>>[number];
+
+export async function listarProvedores(agora = Date.now()) {
+  const provedores = await db().provider.findMany({
+    orderBy: { name: 'asc' },
+    include: { accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }], include: { quotas: { orderBy: { label: 'asc' } } } } },
+  });
+  const ids = provedores.flatMap((p) => p.accounts.map((a) => a.id));
+  const [uso, vivo] = await Promise.all([uso24h(ids, agora), estadoAtual(agora)]);
+  return provedores.map((p) => {
+    const item = itemDoCatalogo(p.upstreamId);
+    return {
+      id: p.id,
+      nome: p.name,
+      tipo: p.kind as TipoDoProvedor,
+      cor: item?.cor ?? null,
+      estrategia: estrategiaDoBanco(p.strategy),
+      sticky: p.sticky,
+      autoRoute: p.autoRoute,
+      contas: p.accounts.map((a) => {
+        const v = vivo.contas.get(a.id);
+        return {
+          id: a.id,
+          alias: a.alias,
+          status: v?.status ?? a.status,
+          circuito: v?.circuito ?? a.circuit,
+          cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
+          cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
+          ...(uso.get(a.id) ?? { requisicoes: 0, tokens: 0 }),
+        };
+      }),
+    };
+  });
+}
+
+export async function detalheDoProvedor(id: string, agora = Date.now()) {
+  const p = await db().provider.findUnique({
+    where: { id },
+    include: { accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }], include: { quotas: { orderBy: { label: 'asc' } } } } },
+  });
+  if (!p) return null;
+  const item = itemDoCatalogo(p.upstreamId);
+  const ids = p.accounts.map((a) => a.id);
+  const [uso, vivo, latencias, modelosDoCatalogo] = await Promise.all([
+    uso24h(ids, agora),
+    estadoAtual(agora),
+    ids.length
+      ? db().$queryRaw<Array<{ id: string; p50: number | null; p95: number | null }>>`
+          SELECT a."accountId" AS id,
+                 percentile_cont(0.5) WITHIN GROUP (ORDER BY a."latencyMs") AS p50,
+                 percentile_cont(0.95) WITHIN GROUP (ORDER BY a."latencyMs") AS p95
+          FROM "RequestAttempt" a JOIN "RequestLog" r ON r.id = a."requestId"
+          WHERE r.at >= ${new Date(agora - DIA)} AND a."accountId" = ANY(${ids}) AND a.outcome = 'ok' AND a."latencyMs" IS NOT NULL
+          GROUP BY a."accountId"`
+      : Promise.resolve([]),
+    db().model.findMany({ select: { id: true, name: true, contextTokens: true, capabilities: true } }),
+  ]);
+  const lat = new Map(latencias.map((l) => [l.id, l]));
+  const catalogoDeModelos = new Map(modelosDoCatalogo.map((m) => [m.id, m]));
+  const disponiveis = [...new Set([...(item?.modelos.map((m) => m.id) ?? []), ...p.models])];
+  const config = (p.config ?? {}) as { baseUrl?: unknown };
+  return {
+    id: p.id,
+    nome: p.name,
+    upstreamId: p.upstreamId,
+    tipo: p.kind as TipoDoProvedor,
+    cor: item?.cor ?? null,
+    aviso: item?.aviso ?? null,
+    compativel: !item,
+    baseUrl: typeof config.baseUrl === 'string' ? config.baseUrl : null,
+    metodos: item ? item.metodos : (['chave', 'sem-credencial'] as ItemDoCatalogo['metodos']),
+    pendente: item?.pendente ?? null,
+    estrategia: estrategiaDoBanco(p.strategy) as Estrategia,
+    sticky: p.sticky,
+    autoRoute: p.autoRoute,
+    timeoutS: p.timeoutS,
+    retries: p.retries,
+    modelos: disponiveis.map((m) => {
+      const conhecido = catalogoDeModelos.get(m);
+      return {
+        id: m,
+        nome: conhecido?.name ?? item?.modelos.find((x) => x.id === m)?.nome ?? m,
+        contexto: conhecido?.contextTokens ?? null,
+        visao: conhecido?.capabilities.includes('vision') ?? false,
+        ligado: p.models.includes(m),
+      };
+    }),
+    contas: p.accounts.map((a) => {
+      const v = vivo.contas.get(a.id);
+      const l = lat.get(a.id);
+      return {
+        id: a.id,
+        alias: a.alias,
+        rotulo: a.label,
+        identificacao: a.email,
+        plano: a.plan,
+        etiquetas: a.tags,
+        prioridade: a.priority,
+        peso: a.weight,
+        tetoMensalUsd: a.monthlyCapUsd === null ? null : Number(a.monthlyCapUsd),
+        status: v?.status ?? a.status,
+        circuito: v?.circuito ?? a.circuit,
+        cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
+        ultimoErro: v ? v.ultimoErro : a.lastError,
+        tokenExpiraEm: a.tokenExpiresAt?.getTime() ?? null,
+        ultimoUso: a.lastUsedAt?.getTime() ?? null,
+        cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
+        p50: l?.p50 === null || l?.p50 === undefined ? null : Number(l.p50),
+        p95: l?.p95 === null || l?.p95 === undefined ? null : Number(l.p95),
+        ...(uso.get(a.id) ?? { requisicoes: 0, tokens: 0 }),
+      };
+    }),
+  };
+}
+
+export type DetalheDoProvedor = NonNullable<Awaited<ReturnType<typeof detalheDoProvedor>>>;
+
+/** O catálogo para o diálogo "Conectar provedor", com quantas contas de cada um já estão conectadas. */
+export async function catalogoParaConectar() {
+  const conectados = await db().provider.findMany({ select: { id: true, upstreamId: true, _count: { select: { accounts: true } } } });
+  const porUpstream = new Map(conectados.map((p) => [p.upstreamId, p]));
+  return catalogoDeProvedores().map((i) => ({
+    ...i,
+    modelos: i.modelos.length,
+    conectado: porUpstream.get(i.upstreamId) ? { provedorId: porUpstream.get(i.upstreamId)!.id, contas: porUpstream.get(i.upstreamId)!._count.accounts } : null,
+  }));
+}
+
+export type ItemParaConectar = Awaited<ReturnType<typeof catalogoParaConectar>>[number];
