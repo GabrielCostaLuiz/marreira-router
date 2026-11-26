@@ -68,6 +68,17 @@ export function ipNaFaixa(ip: string, cidr: string): boolean {
   return endereco.valor >> deslocamento === rede.valor >> deslocamento;
 }
 
+/** IP solto ou rede em CIDR (IPv4 ou IPv6) bem formada? (`10.0.0.0/8`, `127.0.0.1`, `2001:db8::/32`) */
+export function cidrValido(texto: string): boolean {
+  const [base, tamanhoTexto, ...resto] = texto.trim().split('/');
+  if (resto.length) return false;
+  const rede = lerIp(base ?? '');
+  if (!rede) return false;
+  if (tamanhoTexto === undefined) return true;
+  if (!/^\d{1,3}$/.test(tamanhoTexto)) return false;
+  return Number(tamanhoTexto) <= (rede.familia === 4 ? 32 : 128);
+}
+
 /** Lista vazia = qualquer IP. IP desconhecido com lista definida = recusado. */
 export function ipPermitido(ip: string | null, cidrs: string[]): boolean {
   if (!cidrs.length) return true;
