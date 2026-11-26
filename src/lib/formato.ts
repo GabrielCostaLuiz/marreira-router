@@ -30,7 +30,9 @@ export const dinheiro = (n: number | null | undefined) => {
   return v !== 0 && Math.abs(v) < 0.01 ? usd4.format(v) : usd.format(v);
 };
 export const pct = (n: number, casas: 0 | 1 = 0) => `${casas === 0 ? nf.format(Math.round(n)) : nf1.format(n)}%`;
-export const ms = (n: number | null | undefined) => (!n ? '—' : n < 1000 ? `${nf.format(n)} ms` : `${nf1.format(n / 1000)} s`);
+// Milissegundo inteiro: percentil vem fracionado do banco ("26,75 ms" não diz nada a mais que "27 ms"). Zero e
+// ausente viram "—" (sem medida); o eixo de gráfico, que precisa do zero, formata o próprio.
+export const ms = (n: number | null | undefined) => (!n ? '—' : n < 999.5 ? `${nf.format(Math.round(n))} ms` : `${nf1.format(n / 1000)} s`);
 
 /** Duração legível: "menos de 1 min", "12 min", "3 h 5 min", "2 dias 4 h". */
 export function duracao(intervalo: number): string {
