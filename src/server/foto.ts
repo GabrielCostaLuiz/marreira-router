@@ -1,0 +1,163 @@
+// A foto da instância para o motor de roteamento: lida do banco, convertida para os tipos do motor e guardada em
+// memória. O caminho quente do proxy não consulta o banco a cada requisição: quem grava configuração chama
+// `invalidarFoto()`, e um prazo curto de validade cobre o que for gravado por fora (ex.: outro processo).
+// O estado VIVO das contas (espera, circuito) vem por cima, do `estado.ts`. As credenciais ficam fora da foto (nem são
+// lidas aqui): o motor nunca as vê; `proxy/credenciais.ts` as decifra só na hora da tentativa.
+import type { Estrategia as EstrategiaDoBanco } from '@/generated/prisma/client';
+import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfiguracao, esquemaEscopoDaChave, esquemaLimitesDaChave, esquemaModelosDaChave, esquemaSegurancaDaChave, type Configuracao, type Estrategia, type PortaoDeAvanco } from '@/engine/esquemas';
+import { esquemaAcao, esquemaCondicoes, type Regra } from '@/engine/regras';
+import type { Chave, Foto } from '@/engine/tipos';
+import { logDaArea } from '@/lib/log';
+import { db } from '@/server/db';
+
+const log = logDaArea('foto');
+const VALIDADE_MS = 10_000;
+
+/** O banco guarda `round_robin`/`least_used` (identificador do enum); o motor e o cliente usam `round-robin`. */
+export const estrategiaDoBanco = (e: EstrategiaDoBanco): Estrategia => e.replace('_', '-') as Estrategia;
+export const estrategiaParaOBanco = (e: Estrategia): EstrategiaDoBanco => e.replace('-', '_') as EstrategiaDoBanco;
+
+export type FotoDoServidor = {
+  foto: Foto;
+  configuracao: Configuracao;
+  /** Provedor → baseUrl e cabeçalhos da config (vão junto da credencial para o motor). */
+  configDosProvedores: Map<string, { baseUrl?: string; headers: Record<string, string>; thinking: string }>;
+  tiradaEm: number;
+};
+
+let atual: FotoDoServidor | null = null;
+let carregando: Promise<FotoDoServidor> | null = null;
+
+function lerJson<T>(esquema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, valor: unknown, onde: string): T | null {
+  const r = esquema.safeParse(valor);
+  if (!r.success) {
+    log.warn({ onde }, 'valor Json fora da forma esperada: ignorado');
+    return null;
+  }
+  return r.data;
+}
+
+async function tirarFoto(): Promise<FotoDoServidor> {
+  const [provedores, contas, pools, modelos, virtuais, combos, regras, configuracao] = await Promise.all([
+    db().provider.findMany({ orderBy: { id: 'asc' } }),
+    db().account.findMany({ omit: { credentials: true }, include: { quotas: true }, orderBy: [{ providerId: 'asc' }, { priority: 'asc' }, { alias: 'asc' }] }),
+    db().pool.findMany({ include: { members: { orderBy: { position: 'asc' } } } }),
+    db().model.findMany(),
+    db().virtualModel.findMany(),
+    db().combo.findMany({ include: { stages: { orderBy: { position: 'asc' } } } }),
+    db().rule.findMany({ orderBy: { position: 'asc' } }),
+    db().settings.findUnique({ where: { id: 1 } }),
+  ]);
+  const config = esquemaConfiguracao.parse(configuracao?.data ?? {});
+
+  const configDosProvedores = new Map<string, { baseUrl?: string; headers: Record<string, string>; thinking: string }>();
+  for (const p of provedores) {
+    const c = (p.config ?? {}) as Record<string, unknown>;
+    configDosProvedores.set(p.id, {
+      ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
+      headers: (c.headers as Record<string, string>) ?? {},
+      thinking: typeof c.thinking === 'string' ? c.thinking : 'auto',
+    });
+  }
+
+  const foto: Foto = {
+    provedores: provedores.map((p) => ({
+      id: p.id,
+      upstreamId: p.upstreamId,
+      nome: p.name,
+      tipo: p.kind,
+      estrategia: estrategiaDoBanco(p.strategy),
+      sticky: p.sticky,
+      autoRoute: p.autoRoute,
+      modelos: p.models,
+      timeoutS: p.timeoutS,
+      retries: p.retries,
+    })),
+    contas: contas.map((c) => ({
+      id: c.id,
+      provedorId: c.providerId,
+      alias: c.alias,
+      rotulo: c.label,
+      tags: c.tags,
+      prioridade: c.priority,
+      peso: c.weight,
+      status: c.status,
+      cooldownAte: c.cooldownUntil?.getTime() ?? null,
+      ultimoErro: c.lastError,
+      circuito: c.circuit,
+      cotas: c.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
+    })),
+    pools: pools.map((p) => ({ id: p.id, nome: p.name, estrategia: estrategiaDoBanco(p.strategy), sticky: p.sticky, membros: p.members.map((m) => m.accountId) })),
+    modelos: modelos.map((m) => ({ id: m.id, nome: m.name, contexto: m.contextTokens, capacidades: m.capabilities, precoEntrada: Number(m.priceInPerM), precoSaida: Number(m.priceOutPerM) })),
+    modelosVirtuais: virtuais.flatMap((v) => {
+      const alvos = lerJson(esquemaAlvosDoModeloVirtual, v.targets, `VirtualModel ${v.id}`);
+      return alvos ? [{ id: v.id, modelo: v.model, alvos }] : [];
+    }),
+    combos: combos.map((c) => ({
+      id: c.id,
+      ativo: c.active,
+      estagios: c.stages.flatMap((e) => {
+        const alvo = lerJson(esquemaAlvo, e.target, `ComboStage ${c.id}#${e.position}`);
+        return alvo
+          ? [{ modelo: e.model, alvo, estrategia: estrategiaDoBanco(e.strategy), avancaEm: e.advanceOn as PortaoDeAvanco[], timeoutS: e.timeoutS, tentativas: e.tries, sticky: e.sticky }]
+          : [];
+      }),
+    })),
+    regras: regras.flatMap((r): Regra[] => {
+      const condicoes = lerJson(esquemaCondicoes, r.conditions, `Rule ${r.id}`);
+      const acao = lerJson(esquemaAcao, r.action, `Rule ${r.id}`);
+      return condicoes && acao ? [{ id: r.id, nome: r.name, ativa: r.active, condicoes, acao }] : [];
+    }),
+    padroes: { estrategia: config.defaults.strategy, timeoutS: config.defaults.timeoutS, retries: config.defaults.retries, fuso: config.prefs.tz },
+    estatisticas: {},
+  };
+
+  return {
+    foto,
+    configuracao: config,
+    configDosProvedores,
+    tiradaEm: Date.now(),
+  };
+}
+
+/** A foto atual (do cache, se ainda válida). Carregamentos concorrentes compartilham a mesma leitura do banco. */
+export async function obterFoto(): Promise<FotoDoServidor> {
+  if (atual && Date.now() - atual.tiradaEm < VALIDADE_MS) return atual;
+  carregando ??= tirarFoto()
+    .then((nova) => {
+      atual = nova;
+      return nova;
+    })
+    .finally(() => {
+      carregando = null;
+    });
+  return carregando;
+}
+
+/** Quem grava configuração chama isto: a próxima requisição lê do banco de novo. */
+export function invalidarFoto(): void {
+  atual = null;
+}
+
+/** Converte uma linha de ApiKey para o tipo do motor. Json fora da forma vira o padrão mais restrito. */
+export function chaveDoBanco(linha: {
+  id: string;
+  name: string;
+  status: 'active' | 'revoked';
+  expiresAt: Date | null;
+  scope: unknown;
+  models: unknown;
+  limits: unknown;
+  security: unknown;
+}): Chave {
+  return {
+    id: linha.id,
+    nome: linha.name,
+    status: linha.status,
+    expiraEm: linha.expiresAt?.getTime() ?? null,
+    escopo: lerJson(esquemaEscopoDaChave, linha.scope, `ApiKey ${linha.id}.scope`) ?? esquemaEscopoDaChave.parse({}),
+    modelos: lerJson(esquemaModelosDaChave, linha.models, `ApiKey ${linha.id}.models`) ?? esquemaModelosDaChave.parse({ mode: 'list' }),
+    limites: lerJson(esquemaLimitesDaChave, linha.limits, `ApiKey ${linha.id}.limits`) ?? esquemaLimitesDaChave.parse({}),
+    seguranca: lerJson(esquemaSegurancaDaChave, linha.security, `ApiKey ${linha.id}.security`) ?? esquemaSegurancaDaChave.parse({}),
+  };
+}
