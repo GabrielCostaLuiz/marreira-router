@@ -27,6 +27,8 @@ classes do protótipo.
 | `src/components/copiar.tsx`, `menu-de-acoes.tsx` | copiar com aviso leve; menu "…" da linha (flutua dentro de `.table-wrap`) |
 | `src/lib/formato.ts` | o `MR.fmt`: números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
 | `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla e cor de cada provedor |
+| `src/components/rastro.tsx` | rastro da decisão (detalhe da requisição e Simulador) |
+| `urlDasRequisicoes` (`src/lib/url.ts`) | fonte única dos links da tela de Requisições (filtros na URL, `?id=` abre o detalhe) |
 | `src/proxy.ts` | só ADIANTA o redirecionamento de quem não tem cookie de sessão; quem protege é o layout |
 
 ## Decidido

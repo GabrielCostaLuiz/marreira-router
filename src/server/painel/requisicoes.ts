@@ -86,6 +86,7 @@ export async function listarRequisicoes(f: Filtros) {
   return {
     total,
     retencaoDias: configuracao.security.retentionDays,
+    fuso: configuracao.prefs.tz,
     chaves,
     provedores: provedores.map((p) => ({ id: p.id, nome: p.name })),
     requisicoes: linhas.map((r) => ({
