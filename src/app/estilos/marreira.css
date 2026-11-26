@@ -79,3 +79,13 @@ button.link {
 .linha-link:focus-visible { outline: none; }
 .table tr.is-clickable:has(.linha-link:focus-visible) { outline: 2px solid var(--focus, var(--lamp)); outline-offset: -2px; }
 .table tr.is-selected td { background: var(--surface-2); }
+
+/* Controle segmentado feito de links (período da Visão geral: cada opção é uma URL). Mesmo visual do de botões. */
+.seg a {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px;
+  padding: 0 var(--sp-4); border-radius: var(--radius-pill); font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2);
+  white-space: nowrap; text-decoration: none; transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.seg a:hover { color: var(--ink); }
+.seg a[aria-current="page"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(14, 19, 22, .1); }
+.seg a:focus-visible { outline: 2px solid var(--lamp); outline-offset: 1px; }
