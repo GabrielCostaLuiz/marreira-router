@@ -121,3 +121,16 @@ declare module 'open-sse/providers/registry/index.js' {
   const REGISTRY: EntradaDoRegistro[];
   export default REGISTRY;
 }
+
+declare module 'open-sse/providers/pricing.js' {
+  /** US$ por milhão de tokens. */
+  export type PrecoDoMotor = { input: number; output: number; cached?: number; reasoning?: number; cache_creation?: number };
+  /** `provider` é o alias do 9router (`cc`, `gh`); `null` quando o motor não conhece o preço. */
+  export function getPricingForModel(provider: string | null, model: string): PrecoDoMotor | null;
+}
+
+declare module 'open-sse/providers/capabilities.js' {
+  export type CapacidadesDoMotor = { vision: boolean; tools: boolean; reasoning: boolean; contextWindow: number; maxOutput: number; [outra: string]: unknown };
+  /** Sempre devolve algo: o que não é conhecido cai no piso (`DEFAULT_CAPABILITIES`, 200 mil de contexto). */
+  export function getCapabilitiesForModel(provider: string | null, model: string): CapacidadesDoMotor;
+}

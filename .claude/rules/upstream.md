@@ -25,6 +25,9 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
 - **Catálogo de provedores do painel** = `src/upstream/catalogo.ts`, lido do registro do motor (fonte única: provedor
   novo chega pelo sync). O que o painel ainda não conecta (OAuth, cookie, formulário de nuvem) fica no catálogo com o
   motivo em `pendente`. Provedor que só repassa (OpenRouter) não lista modelo de texto: serve pelo prefixo explícito.
+- **Catálogo de MODELOS** (tabela `Model`) se completa pelo motor: `referenciaDoModelo` lê `getPricingForModel` e
+  `getCapabilitiesForModel`; `src/server/catalogo.ts` cria só o que falta e só com preço conhecido (sem preço, o custo
+  fica "sem preço", nunca zero inventado) e nunca sobrescreve. Roda ao conectar, criar compatível e ajustar provedor.
 - Aliases que o motor usa (`open-sse/*`, `@/lib/usageDb.js`, `@/lib/dataDir.js`, `open`, `ora`, `chalk`…) moram nos
   `paths` do `tsconfig.json` (fonte única). O Vitest os deriva de lá (`tools/aliases-do-tsconfig.ts`), porque o
   `tsconfigPaths` do Vite não vale para arquivos fora do `include` (o `vendor/` é excluído do typecheck).

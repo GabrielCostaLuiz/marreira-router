@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaEscopoDaChave, esquemaEstrategia, type Estrategia } from '@/engine/esquemas';
 import { auditar } from '@/server/auditoria';
+import { completarCatalogoSemFalhar } from '@/server/catalogo';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
@@ -177,6 +178,8 @@ export async function conectarConta(upstreamId: string, dados: NovaConta, ator: 
       },
     });
     await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.conectado', alvo: provedor.name, detalhe: `prefixo ${provedor.id}/`, ip: ator.ip });
+    // Os modelos dele entram no catálogo com o preço e o contexto do motor (custo, equivalente, contexto estourado).
+    await completarCatalogoSemFalhar();
   }
   return criarConta(provedor.id, dados, ator, provedor.name);
 }
@@ -205,6 +208,7 @@ export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: A
     ip: ator.ip,
     depois: { prefixo: provedor.id, formato: dados.formato, baseUrl: dados.baseUrl, modelos: provedor.models },
   });
+  await completarCatalogoSemFalhar();
   return criarConta(provedor.id, dados.conta, ator, provedor.name);
 }
 
@@ -363,6 +367,7 @@ export async function ajustarProvedor(id: string, dados: AjustesDoProvedor, ator
     data: { strategy: estrategiaParaOBanco(dados.estrategia), sticky: dados.sticky, autoRoute: dados.autoRoute, timeoutS: dados.timeoutS, retries: dados.retries, models: [...new Set(dados.modelos)] },
   });
   invalidarFoto();
+  await completarCatalogoSemFalhar();
   const resumo = (p: typeof antes) => ({ estrategia: estrategiaDoBanco(p.strategy), sticky: p.sticky, autoRoute: p.autoRoute, timeoutS: p.timeoutS, retries: p.retries, modelos: p.models });
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.ajustado', alvo: antes.name, ip: ator.ip, antes: resumo(antes), depois: resumo(depois) });
 }
