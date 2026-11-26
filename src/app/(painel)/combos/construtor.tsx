@@ -1,0 +1,520 @@
+'use client';
+// Construtor de combo: a linha de estágios de cima para baixo. O pedido entra no estágio 1; cada portão diz por que
+// motivo desce para o próximo. A prévia conta, por estágio, as contas que servem o modelo e as que atendem agora (o
+// mesmo critério do servidor, que recusa estágio sem conta válida).
+import { useRouter } from 'next/navigation';
+import { useId, useState, type FormEvent } from 'react';
+import { BlocoDeCodigo } from '@/components/copiar';
+import { Icone } from '@/components/icone';
+import { CabecalhoDaPagina, Interruptor, Lampada, Selo, Vazio } from '@/components/pecas';
+import { useResultado } from '@/components/resultado';
+import { plural } from '@/lib/formato';
+import { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } from '@/lib/rotulos';
+import { seloDoProvedor } from '@/lib/selos';
+import type { DadosDoConstrutor, EstagioDoCombo, FormularioDoCombo } from '@/server/painel/combos';
+import { acaoCriarCombo, acaoEditarCombo, acaoExcluirCombo } from './acoes';
+
+type Alvo = EstagioDoCombo['alvo'];
+type Estagio = EstagioDoCombo & { chave: number };
+
+const ALVOS: Array<[Alvo['type'], string]> = [
+  ['pool', 'Pool'],
+  ['accounts', 'Contas escolhidas'],
+  ['provider', 'Provedor inteiro'],
+];
+const ATENDENDO = new Set(['ok', 'warn']);
+const PORTOES = Object.keys(PORTAO) as Array<keyof typeof PORTAO>;
+
+let proximaChave = 1;
+const comChave = (e: EstagioDoCombo): Estagio => ({ ...e, chave: proximaChave++ });
+
+export function ConstrutorDeCombo({
+  dados,
+  inicial,
+  chavesQueUsam,
+  podeEditar,
+}: {
+  dados: DadosDoConstrutor;
+  inicial: FormularioDoCombo | null;
+  chavesQueUsam: string[];
+  podeEditar: boolean;
+}) {
+  const roteador = useRouter();
+  const { mostrar, conferir, confirmar, avisar } = useResultado();
+  const listaId = useId();
+  const [nome, setNome] = useState(inicial?.nome ?? '');
+  const [descricao, setDescricao] = useState(inicial?.descricao ?? '');
+  const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
+  const [enviando, setEnviando] = useState(false);
+
+  const contas = new Map(dados.provedores.flatMap((p) => p.contas.map((c) => [c.id, { ...c, provedorId: p.id, provedorNome: p.nome }] as const)));
+  const provedor = (id: string) => dados.provedores.find((p) => p.id === id);
+  const serve = (provedorId: string, modelo: string) => {
+    const p = provedor(provedorId);
+    return Boolean(modelo) && Boolean(p) && (p!.modelos.includes(modelo) || p!.modelos.includes('*'));
+  };
+  const servem = (modelo: string) => dados.provedores.filter((p) => serve(p.id, modelo));
+  const contasDoAlvo = (a: Alvo): string[] =>
+    a.type === 'pool' ? (dados.pools.find((p) => p.id === a.id)?.membros ?? []) : a.type === 'provider' ? (provedor(a.id)?.contas.map((c) => c.id) ?? []) : a.ids;
+  const validas = (e: EstagioDoCombo) => contasDoAlvo(e.alvo).filter((id) => contas.has(id) && serve(contas.get(id)!.provedorId, e.modelo));
+
+  const primeiro = (): EstagioDoCombo => ({
+    modelo: '',
+    alvo: dados.pools[0] ? { type: 'pool', id: dados.pools[0].id } : { type: 'provider', id: dados.provedores[0]?.id ?? '' },
+    estrategia: 'quota',
+    avancaEm: ['quota', '5xx', 'timeout'],
+    timeoutS: 90,
+    tentativas: 2,
+    sticky: true,
+  });
+  const [estagios, setEstagios] = useState<Estagio[]>(() => (inicial?.estagios.length ? inicial.estagios : [primeiro()]).map(comChave));
+
+  const mudar = (chave: number, mudanca: (e: Estagio) => Estagio) => setEstagios((atual) => atual.map((e) => (e.chave === chave ? mudanca(e) : e)));
+
+  function trocarModelo(e: Estagio, modelo: string): Estagio {
+    // Provedor que não serve o modelo novo: passa para o primeiro que serve (como o protótipo).
+    if (e.alvo.type === 'provider' && modelo && !serve(e.alvo.id, modelo)) {
+      const outro = servem(modelo)[0];
+      if (outro) return { ...e, modelo, alvo: { type: 'provider', id: outro.id } };
+    }
+    return { ...e, modelo };
+  }
+
+  function trocarTipoDoAlvo(e: Estagio, tipo: Alvo['type']): Estagio {
+    if (tipo === e.alvo.type) return e;
+    if (tipo === 'pool') return { ...e, alvo: { type: 'pool', id: dados.pools[0]?.id ?? '' } };
+    if (tipo === 'provider') return { ...e, alvo: { type: 'provider', id: (servem(e.modelo)[0] ?? dados.provedores[0])?.id ?? '' } };
+    // Contas escolhidas começa com as que o alvo atual já alcançava e servem o modelo.
+    return { ...e, alvo: { type: 'accounts', ids: validas(e) } };
+  }
+
+  function adicionar() {
+    setEstagios((atual) => {
+      const ultimo = atual[atual.length - 1];
+      const ajustados = ultimo && !ultimo.avancaEm.length ? atual.map((e) => (e === ultimo ? { ...e, avancaEm: ['quota', '5xx'] as EstagioDoCombo['avancaEm'] } : e)) : atual;
+      return [
+        ...ajustados,
+        comChave({ modelo: '', alvo: { type: 'provider', id: dados.provedores[0]?.id ?? '' }, estrategia: 'priority', avancaEm: ['quota', '5xx', 'timeout'], timeoutS: 60, tentativas: 1, sticky: false }),
+      ];
+    });
+  }
+
+  function mover(i: number, d: -1 | 1) {
+    setEstagios((atual) => {
+      const novo = [...atual];
+      [novo[i], novo[i + d]] = [novo[i + d]!, novo[i]!];
+      return novo;
+    });
+  }
+
+  async function salvar(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    if (!conferir(ev.currentTarget)) return;
+    const sem = estagios.map((e, i) => ({ e, i })).filter(({ e }) => !validas(e).length);
+    if (sem.length) {
+      return mostrar({
+        ok: false,
+        titulo: 'Há estágio sem conta válida',
+        mensagem: `${sem.length === 1 ? 'O estágio' : 'Os estágios'} ${sem.map((x) => x.i + 1).join(', ')} não ${sem.length === 1 ? 'tem' : 'têm'} nenhuma conta que sirva o modelo escolhido. Troque o modelo ou o alvo.`,
+        itens: sem.map((x) => ({ rotulo: `Estágio ${x.i + 1} · ${x.e.modelo}`, elemento: document.getElementById(`modelo-${x.e.chave}`) ?? undefined })),
+      });
+    }
+    const corpo: FormularioDoCombo = { nome: nome.trim(), descricao: descricao.trim(), ativo, estagios: estagios.map((e) => ({ modelo: e.modelo, alvo: e.alvo, estrategia: e.estrategia, avancaEm: e.avancaEm, timeoutS: e.timeoutS, tentativas: e.tentativas, sticky: e.sticky })) };
+    setEnviando(true);
+    const r = inicial ? await acaoEditarCombo(inicial.nome, corpo) : await acaoCriarCombo(corpo);
+    setEnviando(false);
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
+    mostrar({
+      ok: true,
+      titulo: inicial ? 'Combo salvo' : 'Combo criado',
+      mensagem: (
+        <>
+          <code>{r.dados.id}</code> tem {plural(estagios.length, 'estágio', 'estágios')}.{' '}
+          {inicial ? 'As próximas requisições já seguem a linha nova.' : 'Libere-o nas chaves que devem usá-lo (Modelos e combos, na tela da chave).'}
+        </>
+      ),
+    });
+    if (!inicial || r.dados.id !== inicial.nome) roteador.replace(`/combos/${encodeURIComponent(r.dados.id)}`);
+    roteador.refresh();
+  }
+
+  async function excluir() {
+    if (!inicial) return;
+    const sim = await confirmar({
+      titulo: `Excluir o combo ${inicial.nome}?`,
+      mensagem: chavesQueUsam.length
+        ? `Ele está liberado em ${plural(chavesQueUsam.length, 'chave', 'chaves')} (${chavesQueUsam.join(', ')}). Elas deixam de enxergá-lo, e chamadas a ele passam a receber 404.`
+        : 'Chamadas a ele passam a receber 404. Não dá para desfazer.',
+      rotulo: 'Excluir combo',
+      perigo: true,
+      digitar: inicial.nome,
+    });
+    if (!sim) return;
+    const r = await acaoExcluirCombo(inicial.nome);
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
+    avisar(`Combo ${inicial.nome} excluído`);
+    roteador.push('/combos');
+  }
+
+  if (!dados.provedores.length) {
+    return <Vazio icone="plug" titulo="Nenhum provedor conectado" texto="Um estágio precisa de contas que sirvam o modelo. Conecte um provedor antes de montar o combo." />;
+  }
+
+  const nomeMostrado = nome.trim() || 'nome-do-combo';
+
+  return (
+    <div className="stack-6">
+      <CabecalhoDaPagina
+        sobretitulo="Roteamento · Combos"
+        titulo={inicial ? `Combo ${inicial.nome}` : 'Novo combo'}
+        descricao="Monte a linha de cima para baixo. O pedido entra no estágio 1; cada portão diz por que motivo ele desce para o próximo."
+        acoes={
+          podeEditar ? (
+            <button className="btn btn--primary" form="combo-form" type="submit" disabled={enviando}>
+              <Icone nome="check" />
+              {enviando ? 'Salvando…' : 'Salvar combo'}
+            </button>
+          ) : undefined
+        }
+      />
+      <datalist id={listaId}>
+        {dados.modelos.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.nome ?? undefined}
+          </option>
+        ))}
+      </datalist>
+      <form className="grid-main-side" id="combo-form" noValidate onSubmit={salvar}>
+        <fieldset disabled={!podeEditar} className="contents">
+          <section className="card">
+            <div className="card__head">
+              <div className="card__title">
+                <h2>Linha de estágios</h2>
+                <p>O roteador percorre na ordem e para no primeiro que responder.</p>
+              </div>
+            </div>
+            <div className="card__body">
+              <div className="line-entry">
+                <span className="line-entry__dot" aria-hidden="true" />
+                <span className="t-label">Pedido chega</span>
+                <code>{`"model": "${nomeMostrado}"`}</code>
+              </div>
+              <ol className="stages">
+                {estagios.map((e, i) => {
+                  const vivas = validas(e);
+                  const quemServe = servem(e.modelo);
+                  return (
+                    <li key={e.chave} className="stage">
+                      <span className="stage__station" aria-hidden="true">
+                        {i + 1}
+                      </span>
+                      <div className="stage__card">
+                        <div className="stage__head">
+                          <span className="t-label">Estágio {i + 1}</span>
+                          <div className="stage__tools">
+                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Subir o estágio ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)}>
+                              <Icone nome="chevron-up" />
+                            </button>
+                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Descer o estágio ${i + 1}`} disabled={i === estagios.length - 1} onClick={() => mover(i, 1)}>
+                              <Icone nome="chevron-down" />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--icon btn--sm"
+                              aria-label={`Duplicar o estágio ${i + 1}`}
+                              disabled={estagios.length >= 8}
+                              onClick={() => setEstagios((atual) => [...atual.slice(0, i + 1), comChave(e), ...atual.slice(i + 1)])}
+                            >
+                              <Icone nome="copy" />
+                            </button>
+                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Remover o estágio ${i + 1}`} disabled={estagios.length === 1} onClick={() => setEstagios((atual) => atual.filter((x) => x.chave !== e.chave))}>
+                              <Icone nome="trash" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="form-grid">
+                          <div className="field">
+                            <label htmlFor={`modelo-${e.chave}`}>
+                              Modelo <span className="field__req">*</span>
+                            </label>
+                            <input
+                              className="input input--mono"
+                              id={`modelo-${e.chave}`}
+                              list={listaId}
+                              required
+                              value={e.modelo}
+                              onChange={(ev) => {
+                                const modelo = ev.currentTarget.value.trim();
+                                mudar(e.chave, (x) => trocarModelo(x, modelo));
+                              }}
+                              placeholder="claude-sonnet-5-5"
+                              autoComplete="off"
+                              spellCheck={false}
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`estrategia-${e.chave}`}>Estratégia entre as contas</label>
+                            <select className="select" id={`estrategia-${e.chave}`} value={e.estrategia} onChange={(ev) => mudar(e.chave, (x) => ({ ...x, estrategia: ev.currentTarget.value as EstagioDoCombo['estrategia'] }))}>
+                              {(Object.keys(ESTRATEGIA) as Array<keyof typeof ESTRATEGIA>).map((k) => (
+                                <option key={k} value={k}>
+                                  {ESTRATEGIA[k].rotulo}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <fieldset className="field span-2">
+                            <legend className="field__label">Contas que atendem</legend>
+                            <div className="seg" role="radiogroup" aria-label={`Alvo do estágio ${i + 1}`}>
+                              {ALVOS.map(([tipo, rotulo]) => (
+                                <label key={tipo}>
+                                  <input type="radio" name={`alvo-${e.chave}`} checked={e.alvo.type === tipo} disabled={tipo === 'pool' && !dados.pools.length} onChange={() => mudar(e.chave, (x) => trocarTipoDoAlvo(x, tipo))} />
+                                  {rotulo}
+                                </label>
+                              ))}
+                            </div>
+                            {e.alvo.type === 'pool' ? (
+                              <select className="select" aria-label="Pool" value={e.alvo.id} onChange={(ev) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'pool', id: ev.currentTarget.value } }))}>
+                                {dados.pools.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.nome} ({p.membros.length})
+                                  </option>
+                                ))}
+                              </select>
+                            ) : e.alvo.type === 'provider' ? (
+                              <select className="select" aria-label="Provedor" value={e.alvo.id} onChange={(ev) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'provider', id: ev.currentTarget.value } }))}>
+                                {dados.provedores.map((p) => {
+                                  const ok = !e.modelo || serve(p.id, e.modelo);
+                                  return (
+                                    <option key={p.id} value={p.id} disabled={!ok}>
+                                      {p.nome}
+                                      {ok ? '' : ' (não serve este modelo)'}
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            ) : (
+                              <div className="acc-picker acc-picker--compact">
+                                {quemServe.length ? (
+                                  quemServe.map((p) => (
+                                    <div key={p.id} className="acc-picker__group">
+                                      <div className="row-2">
+                                        <Selo selo={seloDoProvedor({ id: p.id, nome: p.nome })} tamanho="sm" />
+                                        <strong>{p.nome}</strong>
+                                      </div>
+                                      {p.contas.map((c) => {
+                                        const ids = e.alvo.type === 'accounts' ? e.alvo.ids : [];
+                                        return (
+                                          <label key={c.id} className="check">
+                                            <input
+                                              type="checkbox"
+                                              checked={ids.includes(c.id)}
+                                              onChange={(ev) => {
+                                                const marcado = ev.currentTarget.checked;
+                                                mudar(e.chave, (x) => {
+                                                  const atuais = x.alvo.type === 'accounts' ? x.alvo.ids : [];
+                                                  return { ...x, alvo: { type: 'accounts', ids: marcado ? [...atuais, c.id] : atuais.filter((y) => y !== c.id) } };
+                                                });
+                                              }}
+                                            />
+                                            <Lampada tipo={ESTADO_DA_CONTA[c.status as keyof typeof ESTADO_DA_CONTA]?.lamp ?? 'off'} />
+                                            <span className="t-mono">{c.alias}</span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  ))
+                                ) : (
+                                  <p className="t-sm t-faint">{e.modelo ? 'Nenhum provedor conectado serve este modelo.' : 'Escolha o modelo para ver as contas que o servem.'}</p>
+                                )}
+                              </div>
+                            )}
+                          </fieldset>
+                          <div className="field">
+                            <label htmlFor={`timeout-${e.chave}`}>
+                              Tempo limite (s) <span className="field__req">*</span>
+                            </label>
+                            <input
+                              className="input"
+                              id={`timeout-${e.chave}`}
+                              type="number"
+                              min={5}
+                              max={600}
+                              step={1}
+                              required
+                              value={e.timeoutS}
+                              onChange={(ev) => {
+                                const v = ev.currentTarget.valueAsNumber;
+                                mudar(e.chave, (x) => ({ ...x, timeoutS: Number.isNaN(v) ? 0 : v }));
+                              }}
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`tentativas-${e.chave}`}>
+                              Tentativas no estágio <span className="field__req">*</span>
+                            </label>
+                            <input
+                              className="input"
+                              id={`tentativas-${e.chave}`}
+                              type="number"
+                              min={1}
+                              max={6}
+                              step={1}
+                              required
+                              value={e.tentativas}
+                              onChange={(ev) => {
+                                const v = ev.currentTarget.valueAsNumber;
+                                mudar(e.chave, (x) => ({ ...x, tentativas: Number.isNaN(v) ? 0 : v }));
+                              }}
+                            />
+                          </div>
+                          <div className="span-2">
+                            <Interruptor nome={`sticky-${e.chave}`} ligado={e.sticky} rotulo="Afinidade de sessão neste estágio" dica="Mantém a conversa na mesma conta enquanto ela responder." aoMudar={(v) => mudar(e.chave, (x) => ({ ...x, sticky: v }))} />
+                          </div>
+                        </div>
+                        <div className="stage__live">
+                          {vivas.length ? (
+                            vivas.map((id) => {
+                              const c = contas.get(id)!;
+                              const estado = ESTADO_DA_CONTA[c.status as keyof typeof ESTADO_DA_CONTA];
+                              return (
+                                <span key={id} className="chip" title={`${c.provedorNome} · ${c.rotulo} · ${estado?.rotulo ?? c.status}`}>
+                                  <Lampada tipo={estado?.lamp ?? 'off'} />
+                                  <span className="t-mono">{`${c.provedorId}@${c.alias}`}</span>
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="badge badge--stop">
+                              <Icone nome="alert" />
+                              Nenhuma conta válida neste estágio
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {i < estagios.length - 1 ? (
+                        <fieldset className="stage__gate">
+                          <legend className="t-label">Passa para o estágio {i + 2} quando</legend>
+                          <div className="chip-list">
+                            {PORTOES.map((k) => (
+                              <label key={k} className="check check--chip">
+                                <input
+                                  type="checkbox"
+                                  checked={e.avancaEm.includes(k)}
+                                  onChange={(ev) => {
+                                    const marcado = ev.currentTarget.checked;
+                                    mudar(e.chave, (x) => ({ ...x, avancaEm: marcado ? [...new Set([...x.avancaEm, k])] : x.avancaEm.filter((y) => y !== k) }));
+                                  }}
+                                />
+                                {PORTAO[k].rotulo}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ol>
+              <button type="button" className="btn add-stage" onClick={adicionar} disabled={estagios.length >= 8}>
+                <Icone nome="plus" />
+                Adicionar estágio
+              </button>
+              <div className="line-end">
+                <span className="line-end__dot" aria-hidden="true">
+                  <Icone nome="x" />
+                </span>
+                <div>
+                  <strong>Sem saída</strong>
+                  <p className="t-sm t-muted">Se todos os estágios esgotarem, o cliente recebe 503 com o motivo de cada conta e o horário em que a primeira volta.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <aside className="stack">
+            <section className="card">
+              <div className="card__head">
+                <div className="card__title">
+                  <h2>Identificação</h2>
+                </div>
+              </div>
+              <div className="card__body">
+                <div className="form">
+                  <div className="field">
+                    <label htmlFor="c-nome">
+                      Nome <span className="field__req">*</span>
+                    </label>
+                    <input
+                      className="input input--mono"
+                      id="c-nome"
+                      required
+                      pattern="[a-z0-9][a-z0-9\-]{1,39}"
+                      title="2 a 40 caracteres: letras minúsculas, números e hífen"
+                      value={nome}
+                      onChange={(ev) => setNome(ev.currentTarget.value)}
+                      placeholder="dev-pesado"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <span className="field__hint">
+                      É o que o cliente manda no campo <code>model</code>.{inicial ? ' Renomear atualiza as chaves, os modelos virtuais e as regras que o citam.' : ''}
+                    </span>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="c-desc">Descrição</label>
+                    <textarea className="textarea" id="c-desc" rows={3} maxLength={200} value={descricao} onChange={(ev) => setDescricao(ev.currentTarget.value)} placeholder="Para que serve" />
+                  </div>
+                  <Interruptor nome="ativo" ligado={ativo} rotulo="Combo ativo" dica="Desligado, chamadas a ele recebem 503." aoMudar={setAtivo} />
+                </div>
+              </div>
+            </section>
+            <section className="card">
+              <div className="card__head">
+                <div className="card__title">
+                  <h2>Prévia agora</h2>
+                  <p>Quantas contas de cada estágio estão atendendo neste momento.</p>
+                </div>
+              </div>
+              <div className="card__body">
+                <ol className="preview-list">
+                  {estagios.map((e, i) => {
+                    const vivas = validas(e);
+                    const ok = vivas.filter((id) => ATENDENDO.has(contas.get(id)!.status)).length;
+                    return (
+                      <li key={e.chave}>
+                        <span className="t-label">Estágio {i + 1}</span>
+                        <span className="t-mono">{e.modelo || '—'}</span>
+                        <span className={`t-sm ${ok ? 't-go' : 't-stop'}`}>
+                          {ok} de {plural(vivas.length, 'conta atendendo agora', 'contas atendendo agora')}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            </section>
+            <section className="card">
+              <div className="card__head">
+                <div className="card__title">
+                  <h2>Como chamar</h2>
+                </div>
+              </div>
+              <div className="card__body">
+                <BlocoDeCodigo titulo="Corpo da requisição" codigo={`{\n  "model": "${nomeMostrado}",\n  "messages": [ … ]\n}`} />
+                <p className="t-xs t-faint">
+                  Para escolher contas dentro do combo: <code>{nomeMostrado}@tag:time</code>, se a chave permitir seletor.
+                </p>
+              </div>
+            </section>
+            {inicial && podeEditar ? (
+              <button type="button" className="btn btn--danger" onClick={() => void excluir()}>
+                <Icone nome="trash" />
+                Excluir combo
+              </button>
+            ) : null}
+          </aside>
+        </fieldset>
+      </form>
+    </div>
+  );
+}

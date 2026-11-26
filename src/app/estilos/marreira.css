@@ -58,3 +58,15 @@ button.link {
 
 /* Último erro da conta: o texto do provedor pode ser um JSON inteiro. Três linhas na tabela; o resto no title. */
 .acc-err { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+/* Fieldset que só existe para desligar tudo de uma vez (papel sem permissão): não vira caixa, os filhos seguem no
+   grid do pai. */
+.contents { display: contents; }
+
+/* "Sem saída" do construtor de combos: o texto fica ao lado do marcador, não embaixo (o flex-wrap do protótipo
+   jogava o parágrafo longo para a linha de baixo). */
+.line-end > div { flex: 1 1 0; min-width: 0; }
+
+/* Selo de aviso longo dentro do estágio ("Nenhuma conta válida neste estágio") quebra a linha a 320 px em vez de
+   empurrar a página 3 px para o lado. */
+.stage__live .badge { white-space: normal; height: auto; min-height: 22px; padding-block: 3px; }
