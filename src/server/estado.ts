@@ -132,9 +132,29 @@ export class EstadoVivo {
     v.tokens = v.tokens.filter((t) => agora - t.em < JANELA_DE_TOKENS_MS);
   }
 
-  /** Esquece o estado vivo de uma conta (ex.: o admin religou a conta no painel; vale o que está no banco). */
+  /** Esquece o estado vivo de uma conta (ex.: a conta foi removida, ou nos testes). */
   esquecer(contaId: string): void {
     this.contas.delete(contaId);
+    this.pendentes.delete(contaId);
+  }
+
+  /**
+   * O admin mudou o status da conta no painel (pausou, religou, trocou a credencial): vale o que está no banco. Tira
+   * a sobreposição de status, espera, circuito e erro, e a gravação pendente deles (senão uma falha de segundos atrás
+   * desfaria a pausa ao chegar no banco). Latência e tokens recentes ficam: continuam sendo verdade.
+   */
+  redefinir(contaId: string): void {
+    const v = this.contas.get(contaId);
+    if (v) {
+      delete v.status;
+      delete v.cooldownAte;
+      delete v.circuito;
+      delete v.ultimoErro;
+      v.falhasSeguidas = 0;
+    }
+    const p = this.pendentes.get(contaId);
+    if (p?.usadaEm !== undefined) this.pendentes.set(contaId, { usadaEm: p.usadaEm });
+    else this.pendentes.delete(contaId);
   }
 
   private agendar(contaId: string, mudanca: Record<string, unknown>): void {
