@@ -19,14 +19,29 @@ export function camposFaltando(formulario: HTMLFormElement): CampoFaltando[] {
     const campo = el.closest('.field');
     campo?.classList.add('is-invalid');
     const rotulo = el.dataset.label ?? campo?.querySelector('label, .field__label')?.textContent?.replace('*', '').trim() ?? (el as HTMLInputElement).name ?? 'campo';
-    const v = (el as HTMLInputElement).validity;
-    let motivo = 'obrigatório';
-    if (v?.customError) motivo = (el as HTMLInputElement).validationMessage;
-    else if (v?.typeMismatch) motivo = 'formato inválido';
-    else if (v?.patternMismatch) motivo = el.title || 'formato inválido';
-    else if (v?.tooShort) motivo = `mínimo de ${(el as HTMLInputElement).minLength} caracteres`;
-    return { rotulo, motivo, elemento: el };
+    return { rotulo, motivo: motivoDe(el), elemento: el };
   });
+}
+
+/**
+ * O motivo pela validade nativa. "obrigatório" só quando o campo está vazio de fato: "700" num campo de 5 a 600 dizia
+ * "obrigatório" na primeira versão. Controle próprio (aria-required, sem validade nativa) falta = obrigatório.
+ */
+function motivoDe(el: HTMLElement): string {
+  const campo = el as HTMLInputElement;
+  const v = campo.validity;
+  if (!v || v.valueMissing) return 'obrigatório';
+  if (v.customError) return campo.validationMessage;
+  if (v.badInput) return 'não é um número';
+  if (v.typeMismatch) return campo.type === 'url' ? 'endereço inválido (comece com http:// ou https://)' : campo.type === 'email' ? 'e-mail inválido' : 'formato inválido';
+  if (v.patternMismatch) return el.title || 'formato inválido';
+  if (v.tooShort) return `mínimo de ${campo.minLength} caracteres`;
+  if (v.tooLong) return `máximo de ${campo.maxLength} caracteres`;
+  if (v.rangeUnderflow) return `o mínimo é ${campo.min}`;
+  if (v.rangeOverflow) return `o máximo é ${campo.max}`;
+  if (v.stepMismatch) return campo.step === '1' || campo.step === '' ? 'use um número inteiro' : `use múltiplos de ${campo.step}`;
+  // Controle próprio marcado com aria-required: a validade nativa não diz nada (campo escondido).
+  return el.getAttribute('aria-required') === 'true' ? 'obrigatório' : campo.validationMessage || 'valor inválido';
 }
 
 /** Vai até o campo: abre o <details> que o contém, rola até o meio da tela e foca. */

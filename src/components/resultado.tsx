@@ -61,8 +61,10 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
       mostrar({
         ok: false,
         tipo: 'caution',
-        titulo: faltando.length === 1 ? 'Falta 1 campo' : `Faltam ${faltando.length} campos`,
-        mensagem: 'Preencha o que está listado abaixo. Clique num item para ir até ele.',
+        // Só "Falta" quando tudo é campo vazio; valor fora da faixa ou do formato é "Revise".
+        ...(faltando.every((f) => f.motivo === 'obrigatório')
+          ? { titulo: faltando.length === 1 ? 'Falta 1 campo' : `Faltam ${faltando.length} campos`, mensagem: 'Preencha o que está listado abaixo. Clique num item para ir até ele.' }
+          : { titulo: faltando.length === 1 ? 'Revise 1 campo' : `Revise ${faltando.length} campos`, mensagem: 'Corrija o que está listado abaixo. Clique num item para ir até ele.' }),
         itens: faltando.map((f) => ({ rotulo: `${f.rotulo}: ${f.motivo}`, elemento: f.elemento })),
       });
       return false;
