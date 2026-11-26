@@ -7,6 +7,8 @@
 // A pasta de dados vem antes de qualquer arquivo do motor (mesma ordem da fachada `index.ts`).
 import './shims/dataDir';
 import REGISTRY, { type EntradaDoRegistro } from 'open-sse/providers/registry/index.js';
+import { getCapabilitiesForModel } from 'open-sse/providers/capabilities.js';
+import { getPricingForModel } from 'open-sse/providers/pricing.js';
 
 export type TipoDoProvedor = 'oauth' | 'apikey' | 'free' | 'local' | 'webCookie';
 export type MetodoDeConexao = 'chave' | 'servidor-local' | 'sem-credencial';
@@ -90,4 +92,26 @@ export function catalogoDeProvedores(): ItemDoCatalogo[] {
 
 export function itemDoCatalogo(upstreamId: string): ItemDoCatalogo | null {
   return catalogoDeProvedores().find((i) => i.upstreamId === upstreamId) ?? null;
+}
+
+/**
+ * Referência de um modelo no motor do 9router, para completar o catálogo: preço por milhão (entrada e saída), contexto e
+ * capacidades. `null` quando o motor não conhece o PREÇO: aí o modelo não entra no catálogo, e o custo fica "sem preço"
+ * em vez de um zero inventado. `provedor` é o prefixo (o alias do 9router, como as tabelas do motor usam).
+ */
+export function referenciaDoModelo(provedor: string, modelo: string): { precoEntrada: number; precoSaida: number; contexto: number; capacidades: string[] } | null {
+  const preco = getPricingForModel(provedor, modelo);
+  if (!preco || !Number.isFinite(preco.input) || !Number.isFinite(preco.output)) return null;
+  const caps = getCapabilitiesForModel(provedor, modelo);
+  return {
+    precoEntrada: preco.input,
+    precoSaida: preco.output,
+    contexto: caps.contextWindow > 0 ? caps.contextWindow : 200_000,
+    capacidades: [caps.tools ? 'tools' : null, caps.vision ? 'vision' : null, caps.reasoning ? 'reasoning' : null].filter((c): c is string => c !== null),
+  };
+}
+
+/** Família pelo começo do id (`claude-opus-5-5` → `claude`, `gpt-5.5` → `gpt`); o painel agrupa por ela. */
+export function familiaDoModelo(modelo: string): string {
+  return /^[a-z]+/i.exec(modelo.split('/').pop() ?? modelo)?.[0]?.toLowerCase() ?? 'outros';
 }

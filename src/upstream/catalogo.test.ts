@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogoDeProvedores, itemDoCatalogo } from './catalogo';
+import { catalogoDeProvedores, familiaDoModelo, itemDoCatalogo, referenciaDoModelo } from './catalogo';
 
 describe('catálogo de provedores', () => {
   it('lê o registro do motor: prefixo, tipo e modelos', () => {
@@ -22,5 +22,20 @@ describe('catálogo de provedores', () => {
     const itens = catalogoDeProvedores();
     expect(new Set(itens.map((i) => i.prefixo)).size).toBe(itens.length);
     expect(itens.find((i) => i.upstreamId === 'elevenlabs')).toBeUndefined();
+  });
+});
+
+describe('referência de modelo para o catálogo', () => {
+  it('preço, contexto e capacidades vêm das tabelas do motor', () => {
+    expect(referenciaDoModelo('cc', 'claude-opus-4-6')).toEqual({ precoEntrada: 5, precoSaida: 25, contexto: 1_000_000, capacidades: ['tools', 'vision', 'reasoning'] });
+  });
+  it('modelo sem preço conhecido não entra (custo "sem preço", nunca zero inventado)', () => {
+    expect(referenciaDoModelo('cc', 'modelo-que-nao-existe-xyz')).toBeNull();
+  });
+  it('família pelo começo do id', () => {
+    expect(familiaDoModelo('claude-opus-5-5')).toBe('claude');
+    expect(familiaDoModelo('gpt-5.5-codex')).toBe('gpt');
+    expect(familiaDoModelo('deepseek/deepseek-chat')).toBe('deepseek');
+    expect(familiaDoModelo('5-qualquer')).toBe('outros');
   });
 });
