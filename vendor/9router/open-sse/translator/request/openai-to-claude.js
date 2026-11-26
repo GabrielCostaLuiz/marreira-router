@@ -122,12 +122,12 @@ export function openaiToClaudeRequest(model, body, stream) {
   if (body.response_format) {
     const responseFormat = body.response_format;
     if (responseFormat.type === "json_schema" && responseFormat.json_schema?.schema) {
-      const schemaJson = JSON.stringify(responseFormat.json_schema.schema, null, 2);
-      systemParts.push(`You must respond with valid JSON that strictly follows this JSON schema:
-\`\`\`json
-${schemaJson}
-\`\`\`
-Respond ONLY with the JSON object, no other text.`);
+      // marreira-router (vendor/patches/004): Claude has native structured output (output_config.format). A request in
+      // the system prompt does not guarantee the schema; the native format does.
+      result.output_config = {
+        ...(result.output_config || {}),
+        format: { type: "json_schema", schema: toClaudeJsonSchema(responseFormat.json_schema.schema) },
+      };
     } else if (responseFormat.type === "json_object") {
       systemParts.push("You must respond with valid JSON. Respond ONLY with a JSON object, no other text.");
     }
@@ -204,6 +204,39 @@ Respond ONLY with the JSON object, no other text.`);
 // A tool message may carry an OpenAI content array (text + image_url parts).
 // Claude tool_result content accepts image blocks, but not OpenAI image_url parts.
 // Strings are passed through untouched.
+// marreira-router (vendor/patches/004): Claude's structured output takes a JSON Schema subset. It rejects size limits
+// (minLength, maximum, maxItems...) and wants every object closed. Drop the limits (the output still validates against
+// the client's schema, it is only less constrained) and close objects that did not say otherwise. An explicit
+// `additionalProperties` (a map) or a recursive schema is left as is: Claude then answers 400, which is honest.
+const CLAUDE_SCHEMA_DROPPED = new Set([
+  "$schema", "$id", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+  "minLength", "maxLength", "maxItems", "uniqueItems", "minProperties", "maxProperties",
+  "patternProperties", "propertyNames", "contains", "minContains", "maxContains",
+  "unevaluatedProperties", "unevaluatedItems",
+]);
+const CLAUDE_SCHEMA_MAPS = new Set(["properties", "$defs", "definitions", "dependentSchemas"]);
+const CLAUDE_SCHEMA_VALUES = new Set(["enum", "const", "required", "default", "examples", "description", "title", "format", "pattern", "type", "$ref"]);
+
+function toClaudeJsonSchema(node) {
+  if (Array.isArray(node)) return node.map(toClaudeJsonSchema);
+  if (!node || typeof node !== "object") return node;
+  const out = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (CLAUDE_SCHEMA_DROPPED.has(key)) continue;
+    if (key === "minItems" && typeof value === "number" && value > 1) continue;
+    if (CLAUDE_SCHEMA_MAPS.has(key) && value && typeof value === "object" && !Array.isArray(value)) {
+      out[key] = Object.fromEntries(Object.entries(value).map(([name, schema]) => [name, toClaudeJsonSchema(schema)]));
+    } else if (CLAUDE_SCHEMA_VALUES.has(key)) {
+      out[key] = value;
+    } else {
+      out[key] = toClaudeJsonSchema(value);
+    }
+  }
+  const isObject = out.type === "object" || (Array.isArray(out.type) && out.type.includes("object")) || (out.properties && !out.type);
+  if (isObject && out.additionalProperties === undefined) out.additionalProperties = false;
+  return out;
+}
+
 function convertToolResultContent(content) {
   if (!Array.isArray(content)) return content;
 

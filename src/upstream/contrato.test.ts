@@ -168,6 +168,85 @@ describe('cliente Responses (/v1/responses, Codex) → upstream compatível com 
   });
 });
 
+describe('JSON schema pedido pelo cliente chega ao upstream no modo nativo dele (patch 004)', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      nome: { type: 'string', minLength: 2, maxLength: 40 },
+      idade: { type: 'integer', minimum: 0 },
+      etiquetas: { type: 'array', items: { type: 'string' }, maxItems: 5 },
+      mapa: { type: 'object', additionalProperties: { type: 'string' } },
+    },
+    required: ['nome', 'idade'],
+  };
+  const formatoOpenAI = { type: 'json_schema', json_schema: { name: 'pessoa', schema, strict: true } };
+
+  it('OpenAI → Claude: vira output_config.format no subconjunto do Claude, não um pedido no prompt de sistema', async () => {
+    const { ultimoPedido } = await chamar({
+      endpoint: '/v1/chat/completions',
+      provider: ANTHROPIC_COMPAT,
+      body: { model: 'claude-teste', messages: mensagens, stream: false, response_format: formatoOpenAI, reasoning_effort: 'high' },
+    });
+    const enviado = ultimoPedido()?.corpo as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- corpo do upstream
+    expect(enviado.output_config?.format?.type).toBe('json_schema');
+    const enviadoSchema = enviado.output_config.format.schema;
+    // fechado onde o cliente não disse nada; o mapa explícito fica como veio (o Claude responde 400, honesto)
+    expect(enviadoSchema.additionalProperties).toBe(false);
+    expect(enviadoSchema.properties.mapa.additionalProperties).toEqual({ type: 'string' });
+    // limites que o Claude recusa saem; o resto do schema fica
+    expect(enviadoSchema.properties.nome).toEqual({ type: 'string' });
+    expect(enviadoSchema.properties.idade).toEqual({ type: 'integer' });
+    expect(enviadoSchema.properties.etiquetas).toEqual({ type: 'array', items: { type: 'string' } });
+    expect(enviadoSchema.required).toEqual(['nome', 'idade']);
+    expect(JSON.stringify(enviado.system ?? '')).not.toContain('JSON schema');
+  });
+
+  it('OpenAI → upstream de Responses (Codex): vira text.format', async () => {
+    const { ultimoPedido } = await chamar({
+      endpoint: '/v1/chat/completions',
+      provider: 'openai-compatible-responses-teste',
+      body: { model: 'gpt-teste', messages: mensagens, stream: false, response_format: formatoOpenAI },
+    });
+    expect(ultimoPedido()?.caminho).toBe('/v1/responses');
+    expect(ultimoPedido()?.corpo.text).toMatchObject({ format: { type: 'json_schema', name: 'pessoa', schema, strict: true } });
+  });
+
+  // Compatível com OpenAI cadastrado pelo usuário: o executor do motor rebaixa json_schema para json_object + o schema no
+  // prompt (muitos servidores compatíveis não têm o modo). O que se prova aqui é que o schema ATRAVESSOU a tradução.
+  const schemaNoPrompt = (corpo: Record<string, unknown> | undefined) => JSON.stringify((corpo?.messages as Array<{ role: string }>)?.find((m) => m.role === 'system'));
+
+  it('Responses (Codex) → upstream OpenAI: text.format vira response_format', async () => {
+    const { ultimoPedido } = await chamar({
+      endpoint: '/v1/responses',
+      provider: OPENAI_COMPAT,
+      body: { model: 'gpt-teste', input: 'Diga olá', stream: false, text: { format: { type: 'json_schema', name: 'pessoa', schema, strict: true } } },
+    });
+    expect(ultimoPedido()?.corpo.response_format).toEqual({ type: 'json_object' });
+    expect(schemaNoPrompt(ultimoPedido()?.corpo)).toContain('etiquetas');
+  });
+
+  it('Claude → upstream OpenAI: output_config.format vira response_format', async () => {
+    const { ultimoPedido } = await chamar({
+      endpoint: '/v1/messages',
+      provider: OPENAI_COMPAT,
+      body: { model: 'gpt-teste', max_tokens: 100, messages: mensagens, stream: false, output_config: { format: { type: 'json_schema', schema } } },
+    });
+    expect(ultimoPedido()?.corpo.response_format).toEqual({ type: 'json_object' });
+    expect(schemaNoPrompt(ultimoPedido()?.corpo)).toContain('etiquetas');
+  });
+
+  it('json_object (sem schema) segue como antes: pedido no prompt para o Claude, que não tem esse modo', async () => {
+    const { ultimoPedido } = await chamar({
+      endpoint: '/v1/chat/completions',
+      provider: ANTHROPIC_COMPAT,
+      body: { model: 'claude-teste', messages: mensagens, stream: false, response_format: { type: 'json_object' } },
+    });
+    const enviado = ultimoPedido()?.corpo as Record<string, unknown>;
+    expect(enviado.output_config).toBeUndefined();
+    expect(JSON.stringify(enviado.system)).toContain('valid JSON');
+  });
+});
+
 describe('erros do upstream viram resultado sem sucesso, com o status (base dos portões de avanço)', () => {
   it.each([
     ['erro-429', 429],

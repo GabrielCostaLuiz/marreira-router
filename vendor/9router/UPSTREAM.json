@@ -17,6 +17,7 @@
   "patches": [
     "001-uso-real-substitui-estimativa.patch",
     "002-estimativa-preserva-a-marca.patch",
-    "003-caminho-do-worker-deepseek-configuravel.patch"
+    "003-caminho-do-worker-deepseek-configuravel.patch",
+    "004-saida-estruturada-nao-some-na-traducao.patch"
   ]
 }

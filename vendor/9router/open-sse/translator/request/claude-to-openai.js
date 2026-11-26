@@ -104,6 +104,13 @@ export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {
     result.reasoning = body.reasoning;
   }
 
+  // marreira-router (vendor/patches/004): Claude's output_config.format is the OpenAI response_format; without this a
+  // Claude client's JSON schema is dropped on any non-Claude upstream.
+  const outputFormat = body.output_config?.format;
+  if (outputFormat?.type === "json_schema" && outputFormat.schema) {
+    result.response_format = { type: "json_schema", json_schema: { name: "response", schema: outputFormat.schema, strict: true } };
+  }
+
   return result;
 }
 
