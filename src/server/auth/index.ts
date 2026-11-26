@@ -11,7 +11,8 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 import { urlPublica } from '@/lib/url';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
-import { aoTerminarLogin, conferirTravaAntesDoLogin } from './trava';
+import { auditoriaDoLogin } from './auditoria-do-login';
+import { conferirTravaAntesDoLogin } from './trava';
 
 export const NOME_DO_APP = 'Marreira Router';
 export const TAMANHO_MINIMO_DA_SENHA = 12;
@@ -59,13 +60,12 @@ function criarAuth() {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === '/sign-in/email') await conferirTravaAntesDoLogin(String(ctx.body?.email ?? ''));
       }),
-      after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === '/sign-in/email') await aoTerminarLogin(String(ctx.body?.email ?? ''), ctx.context.returned, ctx.headers?.get(CABECALHO_DO_IP) ?? null);
-      }),
     },
     plugins: [
       twoFactor({ issuer: NOME_DO_APP, backupCodeOptions: { amount: 10, length: 10 } }),
       passkey({ rpID: new URL(origem).hostname, rpName: NOME_DO_APP, origin: origem }),
+      // Depois do twoFactor e do passkey: é o único lugar que vê o retorno final de cada entrada (ver o arquivo).
+      auditoriaDoLogin({ cabecalhoDoIp: CABECALHO_DO_IP }),
       nextCookies(), // por último: deixa as server actions gravarem o cookie da sessão
     ],
   });
