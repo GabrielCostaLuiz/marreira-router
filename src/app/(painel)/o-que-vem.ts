@@ -3,7 +3,6 @@ export const O_QUE_VEM: Record<string, string> = {
   pools: 'Grupos de contas que somam cota, com a estratégia de escolha.',
   models: 'Catálogo de modelos com contexto, capacidades e preço de referência.',
   rules: 'Regras que trocam a rota, filtram capacidade ou preferem contas.',
-  integrations: 'Perfis isolados para Claude Code, Codex e outros: nada grava a configuração global.',
   endpoint: 'O endereço da API, os formatos aceitos e um teste rápido.',
   settings: 'Padrões de roteamento, segurança do painel, retenção e fuso.',
 };
