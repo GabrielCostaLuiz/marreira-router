@@ -45,4 +45,5 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 - Plano da fase 1 (etapas E0-E8): seção "Etapas da fase 1" do `README.md`.
 - Motor do 9router (cópia, sync, patches, adaptadores, armadilhas do bundler e do uso de tokens): `.claude/rules/upstream.md`.
 - Cofre de credenciais e chaves de API (hierarquia de chaves, AAD por conta, rotação): `.claude/rules/cofre.md`.
+- Motor de roteamento (arquivos, semântica decidida de seletor, escopo, orçamento, falhas): `.claude/rules/engine.md`.
 - Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.

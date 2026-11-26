@@ -1,0 +1,41 @@
+---
+paths:
+  - "src/engine/**"
+---
+
+# Motor de roteamento (`src/engine/`)
+
+Puro: recebe `Foto` (configuração + estado das contas) e `Pedido`, devolve `Plano` (estágios, candidatas em ordem,
+excluídas com motivo, rastro). Relógio (`agora`), sorteio (`aleatorio`), afinidade e rodízio são INJETADOS. O guard
+`pureza.test.ts` reprova `node:*`, Prisma, Next, `fetch`, `Date.now`, `Math.random` e `process` aqui dentro.
+Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
+
+| Arquivo | O que faz |
+|---|---|
+| `esquemas.ts` | Zod das colunas Json + catálogos (estratégias, portões): fonte única |
+| `pedido.ts` | interpreta `model` (`cc/x@{a,b}`, `@tag:`, `@!`, combo, virtual, `[1m]`) e o seletor |
+| `regras.ts` | condições e ações das regras (Zod + avaliação no fuso da instância) |
+| `estrategias.ts` | as 8 estratégias: ordenam e explicam ("folga de 36% na cota") |
+| `rede.ts` | IP em lista de CIDR (v4, v6, v4 mapeado) |
+| `planejar.ts` | o planejador |
+| `falhas.ts` | classe da falha, próximo passo, efeito na conta |
+| `teste/foto-de-exemplo.ts` | a foto do `seed.js` do protótipo, para testes |
+
+## Semântica decidida (não óbvia)
+
+- **`autoRoute: false`** (Kiro) só vale no pedido SEM prefixo. Combo, modelo virtual e pool configurados pelo admin
+  pedem a conta pelo nome; o seletor do cliente (`@gratis`) também.
+- **Permissão de modelo da chave** checa o que o CLIENTE pediu. Troca feita por modelo fixo ou regra é decisão do
+  admin e passa. `mode: all` libera tudo; `list`/`pattern` exigem o modelo na lista e o combo em `combos` (vazio = nenhum).
+- **Seletor** nunca fura o escopo: conta nomeada fora do escopo sai com "fora do escopo da chave". Seletor ou
+  `X-MR-Strategy` exigem `clientSelect` na chave.
+- **Imagem sem visão e contexto pequeno** excluem a candidata SEMPRE (não só por regra): é a correção do 9router que
+  trocava de modelo calado. Modelo fora do catálogo passa (capacidade desconhecida).
+- **Orçamento:** `null` = sem teto; `0` = só rotas sem custo por uso; teto estourado + `downgrade` = idem; + `block` = 402.
+- **Circuito meio-aberto** serve, mas vai para o fim (sondagem). **Afinidade** de sessão só em estágio `sticky`.
+- **Falha:** erro do pedido (4xx) devolve na hora; contexto estourado não tenta outra conta com o mesmo modelo; o resto
+  tenta a próxima conta do estágio até `tentativas` e só então avança, se o portão incluir a classe.
+- **429 nunca trava a conta por dias:** espera no máximo `cooldownMaxMin` e anota a renovação anunciada; a sondagem
+  confirma (o "Resets in 158h" do Antigravity voltou em 30 min).
+- 3 falhas seguidas de 5xx/tempo abrem o circuito; 401/403 (depois de o motor do 9router tentar renovar) = conta com
+  erro e circuito aberto, pedindo login.

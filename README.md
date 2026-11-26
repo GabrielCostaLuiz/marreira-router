@@ -7,8 +7,8 @@ combos por estágios, chaves com escopo por conta e o rastro de cada decisão.
 Nasce do protótipo de interface (`Prototipos/marreira-router`) e reaproveita o motor de tradução e de provedores do
 [9router](https://github.com/decolua/9router) (MIT), corrigindo o que faltava nele.
 
-> **Status:** fase 1 em construção. Pronto até aqui: fundação (E0), motor do 9router integrado (E1) e modelo de
-> dados com cofre (E2). Ver o [plano por etapas](#etapas-da-fase-1).
+> **Status:** fase 1 em construção. Pronto até aqui: fundação (E0), motor do 9router integrado (E1), modelo de
+> dados com cofre (E2) e motor de roteamento (E3). Ver o [plano por etapas](#etapas-da-fase-1).
 
 ## Stack
 
@@ -78,7 +78,7 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 | E0 | Fundação: projeto, banco, health check, documentação | pronto |
 | E1 | Motor do 9router copiado + adaptadores + suíte de contrato | pronto |
 | E2 | Modelo de dados + cofre de credenciais | pronto |
-| E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | — |
+| E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | pronto |
 | E4 | Proxy `/v1` (chat, messages, responses, models) | — |
 | E5 | Login seguro + casca do painel | — |
 | E6 | Telas da fase 1 com dados reais | — |
