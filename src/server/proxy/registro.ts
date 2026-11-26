@@ -46,6 +46,8 @@ export type Registro = {
   rastro: PassoDoRastro[];
   tentativas: Tentativa[];
   fuso: string;
+  /** IP do cliente (null quando desconhecido): vira o "último IP" da chave no painel. */
+  ip: string | null;
 };
 
 export function novoIdDeRequisicao(): string {
@@ -132,5 +134,13 @@ export async function descarregarRegistros(): Promise<void> {
     ]);
   } catch (erro) {
     log.error({ erro: (erro as Error).message, perdidos: lote.length }, 'não foi possível gravar o lote de requisições');
+  }
+  // Último uso e último IP de cada chave do lote (a tela de chaves mostra; ajuda a achar chave esquecida ou vazada).
+  const ultimoDaChave = new Map<string, Registro>();
+  for (const r of lote) if (r.chaveId && (ultimoDaChave.get(r.chaveId)?.em ?? 0) < r.em) ultimoDaChave.set(r.chaveId, r);
+  try {
+    await Promise.all([...ultimoDaChave].map(([id, r]) => db().apiKey.updateMany({ where: { id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: r.em } }] }, data: { lastUsedAt: r.em, lastIp: r.ip } })));
+  } catch (erro) {
+    log.warn({ erro: (erro as Error).message }, 'não foi possível atualizar o último uso das chaves');
   }
 }

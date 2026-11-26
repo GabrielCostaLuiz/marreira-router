@@ -134,6 +134,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy): Prom
     seletor: plano.pedido?.seletor.join(',') || null,
     stream: querStream,
     fuso: foto.padroes.fuso,
+    ip: pedido.ip,
   };
   const recusar = (http: number, codigo: string, mensagem: string, extra: Record<string, string> = {}) => {
     registrar({ ...registroBase, status: http, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: codigo, rastro: plano.passos, tentativas: [] });

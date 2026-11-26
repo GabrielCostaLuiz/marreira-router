@@ -21,7 +21,7 @@ lê, decifra só na tentativa e renova antes de expirar.
 | `credenciais.ts` | cofre → credencial do motor; renovação antecipada COM TRAVA por conta; grava o que o motor renovar |
 | `keepalive.ts` | `event: ping` (Anthropic) ou `: keep-alive` (OpenAI) a cada `keepAliveS` de silêncio, só entre eventos |
 | `limitador.ts` | rpm, tpm (estimado na entrada) e simultâneas, em memória |
-| `registro.ts` | RequestLog + RequestAttempt + UsageDaily (upsert com incremento) a cada 1 s ou 100 itens |
+| `registro.ts` | RequestLog + RequestAttempt + UsageDaily (upsert com incremento) a cada 1 s ou 100 itens; último uso e IP da chave |
 | `respostas.ts` | erro no formato do cliente (Anthropic em `/v1/messages`, OpenAI no resto) |
 | `pedido-http.ts` | IP do cliente, imagem no corpo, nome do cliente, cabeçalhos X-MR-*, custo |
 | `modelos.ts` | `/v1/models`: o planejador decide o que listar (nunca promete o que a rota recusaria) |
