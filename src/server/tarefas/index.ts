@@ -1,0 +1,35 @@
+// Tarefas de fundo do servidor, no mesmo processo (um container só nesta fase). Começam no `instrumentation.ts`, uma
+// vez por processo (o registro fica no globalThis: o Next pode carregar o módulo mais de uma vez). Cada tarefa roda
+// com intervalo próprio, nunca duas execuções da mesma ao mesmo tempo, e erro vira linha de log, nunca queda.
+import { logDaArea } from '@/lib/log';
+import { faxinaDoRegistro } from './faxina';
+
+const log = logDaArea('tarefas');
+
+type Tarefa = { nome: string; intervaloMs: number; primeiraEmMs: number; rodar: () => Promise<unknown> };
+
+export const TAREFAS: Tarefa[] = [{ nome: 'faxina-do-registro', intervaloMs: 3_600_000, primeiraEmMs: 60_000, rodar: () => faxinaDoRegistro() }];
+
+const global = globalThis as typeof globalThis & { __mrTarefas?: boolean };
+
+export function iniciarTarefas(): void {
+  if (global.__mrTarefas) return;
+  global.__mrTarefas = true;
+  for (const t of TAREFAS) {
+    let rodando = false;
+    const executar = async () => {
+      if (rodando) return;
+      rodando = true;
+      try {
+        await t.rodar();
+      } catch (erro) {
+        log.error({ tarefa: t.nome, erro: (erro as Error).message }, 'tarefa de fundo falhou');
+      } finally {
+        rodando = false;
+      }
+    };
+    setTimeout(executar, t.primeiraEmMs).unref();
+    setInterval(executar, t.intervaloMs).unref();
+  }
+  log.info({ tarefas: TAREFAS.map((t) => t.nome) }, 'tarefas de fundo iniciadas');
+}
