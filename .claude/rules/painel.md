@@ -72,6 +72,10 @@ classes do protótipo.
   antes de o pré-carregamento terminar): página com subpáginas mora num grupo de rota (`(inicio)`, `(lista)`,
   `(detalhe)`). O guard `src/app/(painel)/esqueletos.test.ts` cobra as duas regras. Trocar só a busca (`?aba=`) não
   mostra o `loading.tsx`: essas telas usam o `TrocaNaUrl`. Medido com proxy de 350 ms: esqueleto em 10-25 ms do clique.
+- **Modal mora no `<body>` (portal do `Dialogo`), e o aviso leve mora DENTRO do modal do topo** (27/11/2026). O botão que
+  abre um modal fica no cabeçalho ou num cartão: dentro do `.page-head`, a regra `.page-head p` mudava cor e tamanho de
+  todo parágrafo do modal, e dentro de um `<form>` o modal virava parte dele. O aviso no documento ficava atrás do fundo
+  do modal (top layer) e inerte para leitor de tela; `resultado.tsx` o desenha no diálogo do topo (`dialogoDoTopo`).
 - **Passkey em dev exige `http://localhost`** (não `127.0.0.1`): o `rpID` vem do host de `MR_URL_PUBLICA`.
 
 ## Conferir antes de dar como pronto
