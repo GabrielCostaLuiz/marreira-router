@@ -13,7 +13,7 @@ import { tokens } from '@/lib/formato';
 import { ESTRATEGIA } from '@/lib/rotulos';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
 import { acaoAcrescentarModelo, acaoAjustarProvedor, acaoRemoverModelo, acaoRestaurarModelo } from '../acoes';
-import { BotaoDeTestar, BuscadorDeModelos, ResultadoDoTeste, SeletorDeConta, useTestesDeModelo } from '../buscador-de-modelos';
+import { BotaoDeTestar, BuscadorDeModelos, ResultadoDoTeste, ROTULO_DO_SERVICO, SeletorDeConta, useTestesDeModelo } from '../buscador-de-modelos';
 import { NOTA_DO_ACRESCENTAR } from './textos';
 
 type ModeloDoCartao = DetalheDoProvedor['modelos'][number];
@@ -35,9 +35,9 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   const digitado = novo.trim();
   const testeDoDigitado = digitado ? testes.resultado(provedor.id, digitado) : null;
 
-  function servirNaLista(id: string, nome?: string | null, contexto?: number | null) {
+  function servirNaLista(id: string, nome?: string | null, contexto?: number | null, servico: ModeloDoCartao['servico'] = null) {
     setModelos((atual) =>
-      atual.some((m) => m.id === id) ? atual.map((m) => (m.id === id ? { ...m, ligado: true } : m)) : [...atual, { id, nome: nome ?? id, contexto: contexto ?? null, visao: false, ligado: true }],
+      atual.some((m) => m.id === id) ? atual.map((m) => (m.id === id ? { ...m, ligado: true } : m)) : [...atual, { id, nome: nome ?? id, contexto: contexto ?? null, visao: false, ligado: true, servico }],
     );
   }
 
@@ -134,7 +134,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
             <BuscadorDeModelos
               escopo={{ tipo: 'provedor', provedorId: provedor.id, nome: provedor.nome }}
               podeAcrescentar={podeEditar}
-              aoAcrescentar={(_, m) => servirNaLista(m.id, m.nome, m.contexto)}
+              aoAcrescentar={(_, m) => servirNaLista(m.id, m.nome, m.contexto, m.servico)}
               contaInicial={contaDoTeste || null}
               rotulo="Buscar"
               classeDoBotao="btn btn--sm"
@@ -150,10 +150,10 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                     <li key={m.id}>
                       <span className="cell-main">
                         <strong className="t-mono">{m.id}</strong>
-                        <span>{[m.nome !== m.id ? m.nome : null, m.contexto ? `${tokens(m.contexto)} de contexto` : null, m.visao ? 'visão' : null].filter(Boolean).join(' · ') || 'fora do catálogo de modelos'}</span>
+                        <span>{[m.nome !== m.id ? m.nome : null, m.servico ? ROTULO_DO_SERVICO[m.servico] : null, m.contexto ? `${tokens(m.contexto)} de contexto` : null, m.visao ? 'visão' : null].filter(Boolean).join(' · ') || 'fora do catálogo de modelos'}</span>
                       </span>
                       <span className="model-toggles__acoes">
-                        <BotaoDeTestar modelo={m.id} testando={testes.testando(provedor.id, m.id)} semConta={!contas.length} aoTestar={() => testar(m.id)} />
+                        <BotaoDeTestar modelo={m.id} servico={m.servico} testando={testes.testando(provedor.id, m.id)} semConta={!contas.length} aoTestar={() => testar(m.id)} />
                         <label className="switch">
                           <input type="checkbox" checked={m.ligado} aria-label={`Servir ${m.id}`} onChange={(e) => {
                             const ligado = e.currentTarget.checked;

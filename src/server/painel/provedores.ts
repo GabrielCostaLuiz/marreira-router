@@ -13,7 +13,7 @@ import { estadoVivo } from '@/server/estado';
 import { estrategiaDoBanco, estrategiaParaOBanco, invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerChaves } from '@/server/proxy/chave';
 import { esquecerCredencial } from '@/server/proxy/credenciais';
-import { catalogoDeProvedores, itemDoCatalogo, type ItemDoCatalogo, type TipoDoProvedor } from '@/upstream/catalogo';
+import { catalogoDeProvedores, itemDoCatalogo, servicoDoModelo, type ItemDoCatalogo, type TipoDoProvedor } from '@/upstream/catalogo';
 import { Recusa, type Ator } from './acao';
 
 const DIA = 86_400_000;
@@ -530,6 +530,8 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         contexto: conhecido?.contextTokens ?? null,
         visao: conhecido?.capabilities.includes('vision') ?? false,
         ligado: p.models.includes(m),
+        /** Só em provedor só de mídia: fala ou transcrição. */
+        servico: servicoDoModelo(p.upstreamId, m),
       };
     }),
     contas: p.accounts.map((a) => {

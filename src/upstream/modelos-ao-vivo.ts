@@ -3,6 +3,8 @@
 // de modelos). Sem eles, o endereço sai do de conversa (OpenAI `/chat/completions`, Responses, Anthropic `/messages`,
 // Gemini `:generateContent`, Ollama `/api/chat`). Endereço e autenticação vêm do executor do próprio motor
 // (`buildUrl`, `buildHeaders`), o mesmo da conversa: nenhum cabeçalho de autenticação é montado à mão aqui.
+// Provedor SÓ de mídia (ElevenLabs) não tem executor de conversa: a rota de modelos fica na raiz da API do `ttsConfig`
+// do registro, com a chave no cabeçalho que ele declara (`authHeader`, "xi-api-key"), como o motor faz na fala.
 import './shims/dataDir';
 import { getExecutor } from 'open-sse/executors/index.js';
 import type { CredenciaisDoMotor } from 'open-sse/handlers/chatCore.js';
@@ -39,7 +41,23 @@ export function urlDaListaDeModelos(transporte: { modelsUrl?: string; validateUr
 const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const numero = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 
-/** Lê os formatos de lista mais comuns: OpenAI e Anthropic (`data[]`), Gemini (`models[]`, `name: models/x`), Ollama e lista solta. */
+/** Onde um provedor só de mídia lista os modelos: `/v1/models` na raiz da API do `ttsConfig` (ou `sttConfig`). */
+export function listaDeMidia(config: { baseUrl?: string; authHeader?: string } | undefined): { url: string; cabecalho: string } | null {
+  if (!config?.baseUrl || !config.authHeader) return null;
+  try {
+    const u = new URL(config.baseUrl);
+    const versao = /^\/v\d+\//.exec(u.pathname)?.[0] ?? '/v1/';
+    return { url: `${u.origin}${versao}models`, cabecalho: config.authHeader };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lê os formatos de lista mais comuns: OpenAI e Anthropic (`data[]`), Gemini (`models[]`, `name: models/x`), Ollama,
+ * ElevenLabs (lista solta com `model_id`) e lista de ids. Do ElevenLabs sai o que não faz fala
+ * (`can_do_text_to_speech: false`, só conversão de voz): o roteador não serve esse serviço.
+ */
 export function lerListaDeModelos(corpo: unknown): ModeloAoVivo[] {
   const o = (corpo ?? {}) as Record<string, unknown>;
   const itens: unknown[] = Array.isArray(corpo) ? corpo : Array.isArray(o.data) ? o.data : Array.isArray(o.models) ? o.models : [];
@@ -47,7 +65,8 @@ export function lerListaDeModelos(corpo: unknown): ModeloAoVivo[] {
   for (const x of itens) {
     const r = (typeof x === 'string' ? { id: x } : x) as Record<string, unknown> | null;
     if (!r || typeof r !== 'object') continue;
-    const bruto = texto(r.id) ?? texto(r.model) ?? texto(r.name);
+    if (r.can_do_text_to_speech === false) continue;
+    const bruto = texto(r.id) ?? texto(r.model_id) ?? texto(r.model) ?? texto(r.name);
     if (!bruto) continue;
     const id = bruto.replace(/^models\//, '');
     const nomeSolto = texto(r.name);
@@ -63,6 +82,13 @@ export function lerListaDeModelos(corpo: unknown): ModeloAoVivo[] {
 /** Pergunta a lista ao provedor com a credencial da conta. `null` = o provedor não publica lista (fica o catálogo do motor). */
 export async function listarModelosAoVivo(upstreamId: string, credenciais: CredenciaisDoMotor, prazoMs = 10_000): Promise<ListaAoVivo | null> {
   const entrada = REGISTRY.find((e) => e.id === upstreamId);
+  if (entrada?.serviceKinds && !entrada.serviceKinds.includes('llm')) {
+    const midia = listaDeMidia((entrada.ttsConfig ?? entrada.sttConfig) as { baseUrl?: string; authHeader?: string } | undefined);
+    const chave = typeof credenciais.apiKey === 'string' ? credenciais.apiKey : '';
+    if (!midia) return null;
+    if (!chave) return { ok: false, url: midia.url, status: 401, mensagem: 'a conta não tem chave de API' };
+    return buscarLista(midia.url, { [midia.cabecalho]: chave, accept: 'application/json' }, prazoMs);
+  }
   const executor = getExecutor(upstreamId);
   const primeiro = entrada?.models?.[0];
   const referencia = (typeof primeiro === 'string' ? primeiro : primeiro?.id) ?? 'modelo';
@@ -83,6 +109,10 @@ export async function listarModelosAoVivo(upstreamId: string, credenciais: Crede
   }
   for (const k of Object.keys(cabecalhos)) if (k.toLowerCase() === 'content-type') delete cabecalhos[k];
   cabecalhos.accept = 'application/json';
+  return buscarLista(url, cabecalhos, prazoMs);
+}
+
+async function buscarLista(url: string, cabecalhos: Record<string, string>, prazoMs: number): Promise<ListaAoVivo> {
   try {
     const r = await fetch(url, { headers: cabecalhos, signal: AbortSignal.timeout(prazoMs) });
     const corpo = await r.text();
@@ -100,8 +130,10 @@ export async function listarModelosAoVivo(upstreamId: string, credenciais: Crede
 
 function mensagemDoCorpo(corpo: string): string | null {
   try {
-    const j = JSON.parse(corpo) as { error?: { message?: unknown } | string; message?: unknown; detail?: unknown };
-    const m = typeof j.error === 'string' ? j.error : (j.error?.message ?? j.message ?? j.detail);
+    const j = JSON.parse(corpo) as { error?: { message?: unknown } | string; message?: unknown; detail?: { message?: unknown } | string };
+    // ElevenLabs: { detail: { status, message } }.
+    const detalhe = typeof j.detail === 'string' ? j.detail : j.detail?.message;
+    const m = typeof j.error === 'string' ? j.error : (j.error?.message ?? j.message ?? detalhe);
     return typeof m === 'string' ? m.slice(0, 300) : null;
   } catch {
     return corpo.trim().slice(0, 200) || null;

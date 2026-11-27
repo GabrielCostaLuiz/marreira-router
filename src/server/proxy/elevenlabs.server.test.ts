@@ -11,6 +11,8 @@ import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto } from '@/server/foto';
+import { Recusa } from '@/server/painel/acao';
+import { esquecerListasDeModelos, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
@@ -39,6 +41,13 @@ async function elevenLabsFalso(entrada: RequestInfo | URL, init?: RequestInit): 
   if (url.pathname === '/v1/voices') return Response.json({ voices: [{ voice_id: 'voz-1', name: 'Rachel', labels: { language: 'pt' } }, { voice_id: 'voz-2', name: 'Adam' }] });
   if (url.pathname.startsWith('/v1/text-to-speech/')) return new Response(AUDIO, { headers: { 'content-type': 'audio/mpeg' } });
   if (url.pathname === '/v1/speech-to-text') return Response.json({ text: 'olá mundo', language_code: 'por' });
+  // Lista de modelos: os de fala e um só de conversão de voz (que o roteador não serve).
+  if (url.pathname === '/v1/models')
+    return Response.json([
+      { model_id: 'eleven_multilingual_v2', name: 'Eleven Multilingual v2', can_do_text_to_speech: true, can_do_voice_conversion: false },
+      { model_id: 'eleven_turbo_v2_5', name: 'Eleven Turbo v2.5', can_do_text_to_speech: true },
+      { model_id: 'eleven_multilingual_sts_v2', name: 'Eleven Multilingual v2 (STS)', can_do_text_to_speech: false, can_do_voice_conversion: true },
+    ]);
   return Response.json({ detail: 'rota desconhecida' }, { status: 404 });
 }
 
@@ -73,6 +82,7 @@ beforeEach(async () => {
   esquecerCredencial();
   zerarLimitador();
   for (const id of ['voz', 'morta']) estadoVivo().esquecer(id);
+  esquecerListasDeModelos();
   chamadas = [];
   vi.stubGlobal('fetch', elevenLabsFalso);
 });
@@ -93,6 +103,15 @@ describe('ElevenLabs por chave de API', () => {
     const item = itemDoCatalogo('elevenlabs');
     expect(item).toMatchObject({ prefixo: 'el', soMidia: true, metodos: ['chave'], pendente: null });
     expect(item?.modelos.map((m) => m.id)).toEqual(expect.arrayContaining(['scribe_v1', 'eleven_v4']));
+    // A lista de FALA completa do motor (TTS_MODELS_CONFIG), não só o padrão do registro; cada um com o serviço.
+    expect(item?.modelos).toEqual(
+      expect.arrayContaining([
+        { id: 'eleven_multilingual_v2', nome: 'Multilingual v2 (Stable)', servico: 'fala' },
+        { id: 'eleven_flash_v2_5', nome: 'Flash v2.5 (Fastest, cheap)', servico: 'fala' },
+        { id: 'scribe_v1', nome: 'Scribe v1', servico: 'transcricao' },
+      ]),
+    );
+    expect(item?.modelos.filter((m) => m.id === 'eleven_v4')).toHaveLength(1);
     expect(itemDoCatalogo('deepgram')).toBeNull(); // os outros só de mídia entram um a um, conferidos
   });
 
@@ -144,5 +163,47 @@ describe('ElevenLabs por chave de API', () => {
   it('Testar conta com chave recusada: a conta sai da rota pedindo credencial nova', async () => {
     const t = await testarConta('morta', dono);
     expect(t).toMatchObject({ ok: false, status: 401, mensagem: 'Invalid API key', pedeLogin: true });
+  });
+});
+
+describe('ElevenLabs no buscador e no testador de modelos', () => {
+  it('lista ao vivo: /v1/models com xi-api-key, só o que faz fala, somada ao catálogo', async () => {
+    const r = await modelosDoProvedor('el');
+    expect(r.aoVivo).toEqual({ tipo: 'ok', total: 2, conta: 'el@voz' });
+    const lista = chamadas.find((c) => new URL(c.url).pathname === '/v1/models');
+    expect(lista?.cabecalhos.get('xi-api-key')).toBe('xi-chave-boa');
+    expect(lista?.cabecalhos.get('authorization')).toBeNull();
+    const porId = new Map(r.modelos.map((m) => [m.id, m]));
+    expect(porId.get('eleven_turbo_v2_5')).toMatchObject({ origem: 'ao-vivo', servico: 'fala', servido: false });
+    expect(porId.get('eleven_multilingual_v2')).toMatchObject({ origem: 'ambos', servico: 'fala' });
+    expect(porId.get('scribe_v1')).toMatchObject({ origem: 'catalogo', servico: 'transcricao', servido: true });
+    expect(porId.has('eleven_multilingual_sts_v2')).toBe(false);
+    // A busca geral também mostra o provedor só de mídia.
+    expect((await modelosDeTodosOsProvedores()).map((g) => g.provedorId)).toEqual(['el']);
+  });
+
+  it('lista ao vivo com a chave recusada: diz o motivo do ElevenLabs e fica no catálogo', async () => {
+    const r = await modelosDoProvedor('el', { contaId: 'morta' });
+    expect(r.aoVivo).toEqual({ tipo: 'falhou', conta: 'el@morta', mensagem: '401: Invalid API key' });
+    expect(r.modelos.some((m) => m.id === 'eleven_multilingual_v2')).toBe(true);
+  });
+
+  it('teste de fala: pega a primeira voz da conta (sem custo) e gera a frase curta com o modelo pedido', async () => {
+    const t = await testarModelo('el', { modelo: 'eleven_multilingual_v2' }, dono);
+    expect(t).toMatchObject({ ok: true, conta: 'el@voz', detalhe: 'gerou “Teste.” com a voz Rachel' });
+    expect(chamadas.map((c) => new URL(c.url).pathname)).toEqual(['/v1/voices', '/v1/text-to-speech/voz-1']);
+    expect(JSON.parse(String(chamadas[1]!.corpo))).toMatchObject({ text: 'Teste.', model_id: 'eleven_multilingual_v2' });
+    expect((await db().auditLog.findFirstOrThrow()).action).toBe('modelo.testado');
+  });
+
+  it('teste de fala com a chave recusada: 401 com o motivo, sem gerar áudio', async () => {
+    const t = await testarModelo('el', { modelo: 'eleven_v4', contaId: 'morta' }, dono);
+    expect(t).toMatchObject({ ok: false, status: 401, mensagem: 'Invalid API key', conta: 'el@morta' });
+    expect(chamadas.map((c) => new URL(c.url).pathname)).toEqual(['/v1/voices']);
+  });
+
+  it('transcrição não testa daqui (precisa de áudio): recusa sem chamar o ElevenLabs', async () => {
+    await expect(testarModelo('el', { modelo: 'scribe_v1' }, dono)).rejects.toThrow(Recusa);
+    expect(chamadas).toHaveLength(0);
   });
 });

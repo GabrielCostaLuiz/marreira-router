@@ -25,7 +25,9 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
 - **Catálogo de provedores do painel** = `src/upstream/catalogo.ts`, lido do registro do motor (fonte única: provedor
   novo chega pelo sync). O que o painel ainda não conecta (fluxo de login próprio, cookie, formulário de nuvem) fica no catálogo com o
   motivo em `pendente`. Provedor que só repassa (OpenRouter) não lista modelo de texto: serve pelo prefixo explícito.
-  Provedor SÓ de mídia (sem `llm` em `serviceKinds`) entra um a um em `MIDIA_CONFERIDA`, conferido de ponta a ponta
+  Os modelos de FALA de provedor só de mídia vêm do `TTS_MODELS_CONFIG` do motor (`config/ttsModels.js`): o
+  `ttsConfig.models` do registro traz só o padrão (no ElevenLabs, 1 de 6). Cada modelo de mídia leva `servico` (fala ou
+  transcrição, `servicoDoModelo`). Provedor SÓ de mídia (sem `llm` em `serviceKinds`) entra um a um em `MIDIA_CONFERIDA`, conferido de ponta a ponta
   (rota, teste sem custo, sondagem): hoje só o ElevenLabs (`el`), testado pela lista de vozes (`testarSemCusto`, em
   `src/upstream/midia.ts`, sem o cache de 24 h do motor). Os outros 38 (Deepgram, Voyage, Stability…) ficam fora até lá.
 - **Catálogo de MODELOS** (tabela `Model`) se completa pelo motor: `referenciaDoModelo` lê `getPricingForModel` e
@@ -49,6 +51,9 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   conversa do executor (`/chat/completions`, `/responses`, `/messages` → `/models`; Gemini → `/models`; Ollama → `/api/tags`).
   Autenticação pelo `buildHeaders` do executor, nunca montada à mão. Em 27/11/2026: 77 dos 90 provedores de conversa têm
   lista; Antigravity, Gemini CLI, Kiro, Cursor e outros 9 ficam só com o catálogo. O provedor de mentira responde `GET /v1/models`.
+  Provedor só de mídia (ElevenLabs) não tem executor de conversa: `listaDeMidia` usa `/v1/models` na raiz da API do
+  `ttsConfig`, com a chave no `authHeader` dele (`xi-api-key`); a resposta vem com `model_id`, e o que só converte voz
+  (`can_do_text_to_speech: false`) fica de fora.
 - **Leitura de cota** (`src/upstream/cotas.ts`): `getUsageForProvider` do motor; cada leitor devolve um formato
   (percentual restante, usado/total, ilimitada) e `normalizarJanelas` reduz a percentual usado + renovação. Número de
   renovação abaixo de 1e12 é SEGUNDOS (regra do motor). Saldo em dólar e gasto do mês ficam de fora (não é cota).

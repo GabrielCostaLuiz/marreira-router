@@ -144,6 +144,11 @@ declare module 'open-sse/providers/capabilities.js' {
   export function getCapabilitiesForModel(provider: string | null, model: string): CapacidadesDoMotor;
 }
 
+declare module 'open-sse/config/ttsModels.js' {
+  /** Modelos de fala de cada provedor (a lista escolhível; o `ttsConfig` do registro só traz o padrão). */
+  export const TTS_MODELS_CONFIG: Record<string, { models?: Array<{ id: string; name?: string; type?: string }> } | undefined>;
+}
+
 declare module 'open-sse/config/providers.js' {
   /** Configuração de transporte de cada provedor (só o que a fachada lê). */
   export const PROVIDERS: Record<string, { format?: string; quirks?: Record<string, unknown> } | undefined>;
