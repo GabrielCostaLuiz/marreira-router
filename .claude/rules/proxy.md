@@ -18,7 +18,7 @@ lê, decifra só na tentativa e renova antes de expirar.
 |---|---|
 | `executor.ts` | autentica, planeja, percorre candidatas, decide o avanço, entrega, registra |
 | `chave.ts` | chave em `Authorization`/`x-api-key`/`x-goog-api-key`, cache de 15 s, janela de troca, gasto do dia/mês |
-| `credenciais.ts` | cofre → credencial do motor; renovação antecipada COM TRAVA por conta; grava o que o motor renovar |
+| `credenciais.ts` | cofre → credencial do motor; renovação antecipada COM TRAVA por conta (a mesma da renovação em segundo plano, em `src/server/tarefas/renovacao.ts`); grava o que o motor renovar |
 | `keepalive.ts` | `event: ping` (Anthropic) ou `: keep-alive` (OpenAI) a cada `keepAliveS` de silêncio, só entre eventos |
 | `limitador.ts` | rpm, tpm (estimado na entrada) e simultâneas, em memória |
 | `registro.ts` | RequestLog + RequestAttempt + UsageDaily (upsert com incremento) a cada 1 s ou 100 itens; último uso e IP da chave |
@@ -63,4 +63,4 @@ lê, decifra só na tentativa e renova antes de expirar.
 
 ## Pendente
 
-- Renovação de token em segundo plano (hoje só na hora da requisição e no 401) e sondagem de circuito: E5/E6.
+- Sondagem ativa de circuito e de 429 longo (hoje é o tráfego real que sonda, depois da espera).

@@ -13,9 +13,14 @@ execução; nunca duas execuções da mesma ao mesmo tempo, timers com `unref()`
 | Tarefa | O que faz |
 |---|---|
 | `faxina-do-registro` (`faxina.ts`, de hora em hora) | apaga `RequestLog` (e as tentativas, em cascata) mais velho que `security.retentionDays`, em lotes de 5 mil. `UsageDaily` (orçamentos) e `AuditLog` ficam |
+| `renovacao-de-tokens` (`renovacao.ts`, a cada 5 min) | renova o token de quem o executor do provedor diz que precisa (antecedência própria; Codex também pela idade do refresh token), uma conta por vez, com a MESMA trava por conta do proxy (`renovarSePreciso`) |
 
 ## Decidido
 
 - **Retenção mínima de 7 dias no painel**: a Visão geral tem período de 7 dias e leria um buraco. O esquema do motor
   aceita 1 (teste e caso extremo), a tela não.
-- **Sem renovação de token de conta importada** enquanto o Paulo não liberar chamadas reais aos provedores.
+- **A renovação só pega conta que ESTE roteador usou nos últimos 7 dias** (`lastUsedAt`, que o importador não traz).
+  Conta importada e nunca usada aqui continua sendo do 9router de onde veio: renovar daqui giraria o refresh token e
+  deslogaria o outro lado (é o que protege as contas reais do banco de dev). Conta parada renova na próxima requisição.
+- **Falha adia a conta** 15 min, 30, 60 e então 2 h (na memória do processo), para um refresh token recusado não virar
+  uma chamada ao provedor a cada rodada. O token atual fica de pé; o proxy segue tentando com ele e trata o 401.

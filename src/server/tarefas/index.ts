@@ -3,12 +3,17 @@
 // com intervalo próprio, nunca duas execuções da mesma ao mesmo tempo, e erro vira linha de log, nunca queda.
 import { logDaArea } from '@/lib/log';
 import { faxinaDoRegistro } from './faxina';
+import { renovarTokens } from './renovacao';
 
 const log = logDaArea('tarefas');
 
 type Tarefa = { nome: string; intervaloMs: number; primeiraEmMs: number; rodar: () => Promise<unknown> };
 
-export const TAREFAS: Tarefa[] = [{ nome: 'faxina-do-registro', intervaloMs: 3_600_000, primeiraEmMs: 60_000, rodar: () => faxinaDoRegistro() }];
+export const TAREFAS: Tarefa[] = [
+  { nome: 'faxina-do-registro', intervaloMs: 3_600_000, primeiraEmMs: 60_000, rodar: () => faxinaDoRegistro() },
+  // A cada 5 min: cabe na menor antecedência dos executores (5 min), então nenhum token vence entre duas rodadas.
+  { nome: 'renovacao-de-tokens', intervaloMs: 300_000, primeiraEmMs: 120_000, rodar: () => renovarTokens() },
+];
 
 const global = globalThis as typeof globalThis & { __mrTarefas?: boolean };
 
