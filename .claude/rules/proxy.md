@@ -2,15 +2,19 @@
 paths:
   - "src/server/proxy/**"
   - "src/app/api/v1/**"
+  - "src/app/api/v1beta/**"
+  - "src/upstream/midia.ts"
+  - "src/upstream/gemini.ts"
   - "src/server/foto.ts"
   - "src/server/estado.ts"
 ---
 
-# Proxy `/v1` (`src/server/proxy/` + `src/app/api/v1/`)
+# Proxy `/v1` e `/v1beta` (`src/server/proxy/` + `src/app/api/v1/` + `src/app/api/v1beta/`)
 
 Rota → `executor.ts` (`atender`) → chave (`chave.ts`) → plano (`@/engine/planejar`) → uma chamada a `handleChatCore`
-por tentativa → resposta com keep-alive → `registro.ts` em lote. A foto da instância (`foto.ts`) fica em memória
-(10 s, ou `invalidarFoto()` de quem grava config); o estado vivo das contas (`estado.ts`: espera, circuito, rodízio,
+(ou ao serviço de mídia, `chamarMidia` de `src/upstream/midia.ts`) por tentativa → resposta com keep-alive →
+`registro.ts` em lote. A foto da instância (`foto.ts`) fica em memória (10 s, ou `invalidarFoto()` de quem grava
+config); o estado vivo das contas (`estado.ts`: espera, circuito, rodízio,
 afinidade, latência) fica por cima e vai ao banco de forma assíncrona. Credencial NÃO entra na foto: `credenciais.ts`
 lê, decifra só na tentativa e renova antes de expirar.
 
@@ -25,6 +29,7 @@ lê, decifra só na tentativa e renova antes de expirar.
 | `respostas.ts` | erro no formato do cliente (Anthropic em `/v1/messages`, OpenAI no resto) |
 | `pedido-http.ts` | IP do cliente, imagem no corpo, nome do cliente, cabeçalhos X-MR-*, custo |
 | `modelos.ts` | `/v1/models`: o planejador decide o que listar (nunca promete o que a rota recusaria) |
+| `gemini.ts` | `/v1beta/models/{modelo}:{método}`: modelo e stream vêm do caminho; `:countTokens` estima sem provedor |
 
 ## Decidido (não mudar sem motivo novo)
 
@@ -55,6 +60,17 @@ lê, decifra só na tentativa e renova antes de expirar.
   (`costUsd`); assinatura, grátis e local registram 0 e o equivalente (`equivUsd`) pelo preço do catálogo.
 - **O `usage` devolvido AO CLIENTE segue com +2000 tokens** (`BUFFER_TOKENS` do motor): mantido de propósito, é a
   margem para o cliente compactar antes de estourar num provedor de contexto menor. O registro interno é o real.
+- **Mídia** (`/v1/embeddings`, `/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`): mesma rota de
+  chave, plano, failover e registro do chat; o serviço por endpoint é `SERVICO_DO_ENDPOINT` e quem o faz,
+  `serveOServico` (o mesmo teste do handler do motor). Provedor que não faz fica FORA da rota com o motivo; se nenhum
+  faz, 400 `servico_sem_provedor`. Sem `stream`. Só os embeddings relatam uso (tokens de entrada); imagem e áudio
+  registram "não relatado". A lista de endpoints roteados é `ENDPOINTS_ROTEADOS` (`src/lib/api-publica.ts`).
+- **Gemini** (`/v1beta`): o corpo entra no motor como **Antigravity** (o tradutor dele aceita o corpo Gemini puro e tem
+  ida E volta; o de `gemini` não tem a volta `openai→gemini`, e o cliente receberia chunks OpenAI). A resposta sai do
+  envelope `{"response": …}` (`src/upstream/gemini.ts`); sem stream, o executor junta os pedaços. O corpo segue sem
+  `model` e sem `stream`, e o `Accept` vai como SSE ao motor. **Sem keep-alive**: o SDK do Google lê o stream com
+  `/^data: …/` e um comentário no buffer trava a leitura. JSON schema (`responseSchema`) não passa pelo pivô do motor:
+  400 `schema_sem_garantia`, nunca sumir calado.
 - **JSON schema de saída nunca some calado** (critério 5): o patch 004 do motor leva o schema no campo nativo de cada
   família (`output_config.format` no Claude, `text.format` no Codex, `response_format` na OpenAI); onde não chega
   nativo, a conta fica FORA da rota (`garanteSchema` do `Pedido`, decisão do Paulo em 26/11/2026); sem nenhuma, 400

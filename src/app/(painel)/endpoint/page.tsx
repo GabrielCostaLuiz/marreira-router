@@ -21,7 +21,7 @@ export default async function Endpoint() {
         <div className="card__head">
           <div className="card__title">
             <h2>Endereço da API</h2>
-            <p>O mesmo para todos os formatos; o caminho diz qual é. Toda rota /v1 exige uma chave.</p>
+            <p>O mesmo para todos os formatos; o caminho diz qual é. Toda rota /v1 e /v1beta exige uma chave.</p>
           </div>
           <span className="status">
             <Lampada tipo="go" pulsando />

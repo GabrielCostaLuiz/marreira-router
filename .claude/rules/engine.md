@@ -35,6 +35,8 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
 - **JSON schema no pedido** (`garanteSchema`, injetado: o formato de cada provedor mora no motor do 9router): conta
   que não garante sai com o motivo. Sem candidata e sem NENHUMA conta da rota que garanta = 400 `schema_sem_garantia`
   (esperar não resolve); se quem garante só está em espera, é o 503 de sempre.
+- **Pedido de mídia** (`servico`, injetado: quem faz o quê mora no motor do 9router): provedor que não faz o serviço
+  sai com o motivo ("não faz embeddings"); nenhum na rota que faça = 400 `servico_sem_provedor`; quem faz só em espera = 503.
 - **Orçamento:** `null` = sem teto; `0` = só rotas sem custo por uso; teto estourado + `downgrade` = idem; + `block` = 402.
 - **Circuito meio-aberto** serve, mas vai para o fim (sondagem). **Afinidade** de sessão só em estágio `sticky`.
 - **Falha:** erro do pedido (4xx) devolve na hora; contexto estourado não tenta outra conta com o mesmo modelo; o resto

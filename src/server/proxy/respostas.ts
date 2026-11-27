@@ -23,6 +23,21 @@ const TIPO_OPENAI: Record<number, string> = {
   429: 'rate_limit_exceeded',
 };
 
+/** Formato Gemini (`google.rpc.Status`): `{ error: { code, message, status } }`. */
+const STATUS_GOOGLE: Record<number, string> = {
+  400: 'INVALID_ARGUMENT',
+  401: 'UNAUTHENTICATED',
+  402: 'RESOURCE_EXHAUSTED',
+  403: 'PERMISSION_DENIED',
+  404: 'NOT_FOUND',
+  429: 'RESOURCE_EXHAUSTED',
+  499: 'CANCELLED',
+  500: 'INTERNAL',
+  502: 'UNAVAILABLE',
+  503: 'UNAVAILABLE',
+  504: 'DEADLINE_EXCEEDED',
+};
+
 export function respostaDeErro(
   endpoint: Endpoint | string,
   http: number,
@@ -32,6 +47,8 @@ export function respostaDeErro(
   const corpo =
     endpoint === '/v1/messages' || endpoint === '/v1/messages/count_tokens'
       ? { type: 'error', error: { type: TIPO_ANTHROPIC[http] ?? 'api_error', message: mensagem } }
-      : { error: { message: mensagem, type: TIPO_OPENAI[http] ?? (http >= 500 ? 'server_error' : 'invalid_request_error'), code: opcoes.codigo ?? null } };
+      : endpoint.startsWith('/v1beta/')
+        ? { error: { code: http, message: mensagem, status: STATUS_GOOGLE[http] ?? (http >= 500 ? 'INTERNAL' : 'FAILED_PRECONDITION') } }
+        : { error: { message: mensagem, type: TIPO_OPENAI[http] ?? (http >= 500 ? 'server_error' : 'invalid_request_error'), code: opcoes.codigo ?? null } };
   return Response.json(corpo, { status: http, headers: { 'Cache-Control': 'no-store', ...opcoes.cabecalhos } });
 }

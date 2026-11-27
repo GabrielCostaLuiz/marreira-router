@@ -2,6 +2,22 @@
 // única da tela de Endpoint; o teste `api-publica.test.ts` confere que cada rota listada existe em `src/app/api` e que
 // cada cabeçalho de pedido é lido pelo proxy (lista que promete o que não existe é pior que lista nenhuma).
 
+/**
+ * Os endpoints que passam pelo roteador: o valor que fica no registro e que a condição "endpoint" das regras compara.
+ * Fonte única do tipo `EndpointDoProxy` do executor e da lista do editor de Regras.
+ */
+export const ENDPOINTS_ROTEADOS = [
+  '/v1/chat/completions',
+  '/v1/messages',
+  '/v1/responses',
+  '/v1/responses/compact',
+  '/v1/embeddings',
+  '/v1/images/generations',
+  '/v1/audio/speech',
+  '/v1/audio/transcriptions',
+  '/v1beta/models:generateContent',
+] as const;
+
 export type RotaDaApi = { metodo: 'GET' | 'POST'; caminho: string; formato: string; nota: string; arquivo: string };
 
 export const ROTAS_DA_API: RotaDaApi[] = [
@@ -9,6 +25,17 @@ export const ROTAS_DA_API: RotaDaApi[] = [
   { metodo: 'POST', caminho: '/v1/responses', formato: 'OpenAI Responses', nota: 'Codex CLI e clientes novos da OpenAI. Também /v1/responses/compact.', arquivo: 'v1/responses' },
   { metodo: 'POST', caminho: '/v1/messages', formato: 'Anthropic', nota: 'Claude Code e SDK da Anthropic; sem stream, devolve um Message.', arquivo: 'v1/messages' },
   { metodo: 'POST', caminho: '/v1/messages/count_tokens', formato: 'Anthropic', nota: 'Estimativa local, sem chamar provedor.', arquivo: 'v1/messages/count_tokens' },
+  { metodo: 'POST', caminho: '/v1/embeddings', formato: 'OpenAI Embeddings', nota: 'Vetores de texto. O modelo leva o prefixo de um provedor que faça embeddings: openai/text-embedding-3-small.', arquivo: 'v1/embeddings' },
+  { metodo: 'POST', caminho: '/v1/images/generations', formato: 'OpenAI Images', nota: 'Geração de imagem, pelo provedor que gera (prefixo/modelo).', arquivo: 'v1/images/generations' },
+  { metodo: 'POST', caminho: '/v1/audio/speech', formato: 'OpenAI Audio', nota: 'Texto em fala (TTS): devolve o áudio. A voz vai em voice.', arquivo: 'v1/audio/speech' },
+  { metodo: 'POST', caminho: '/v1/audio/transcriptions', formato: 'OpenAI Audio', nota: 'Áudio em texto (STT), em multipart/form-data: o arquivo em file.', arquivo: 'v1/audio/transcriptions' },
+  {
+    metodo: 'POST',
+    caminho: '/v1beta/models/{modelo}:generateContent',
+    formato: 'Gemini',
+    nota: 'SDK do Google e Gemini CLI, com a base SEM o /v1 (o SDK acrescenta o /v1beta); também :streamGenerateContent e :countTokens. Chave em x-goog-api-key. JSON schema de saída ainda não passa por aqui: volta 400.',
+    arquivo: 'v1beta/models/[...caminho]',
+  },
   { metodo: 'GET', caminho: '/v1/models', formato: 'Lista', nota: 'Só o que a chave pode chamar e que tem conta servindo agora.', arquivo: 'v1/models' },
   { metodo: 'GET', caminho: '/api/health', formato: 'Saúde', nota: 'Público e sem dado sensível: banco e tempo no ar (200 ou 503).', arquivo: 'health' },
 ];

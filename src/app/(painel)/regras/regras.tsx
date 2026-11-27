@@ -8,12 +8,12 @@ import { Icone } from '@/components/icone';
 import { Interruptor, Vazio } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
 import type { Acao, Condicao } from '@/engine/regras';
+import { ENDPOINTS_ROTEADOS as ENDPOINTS } from '@/lib/api-publica';
 import { num } from '@/lib/formato';
 import { ACOES, CAMPOS, CAPACIDADES_DA_REGRA, DIAS, OPERADORES, OPERADORES_DO_CAMPO, valorDaAcao, valorDaCondicao, type Campo } from '@/lib/regras-texto';
 import type { OpcoesDasRegras, RegraDaLista } from '@/server/painel/regras';
 import { acaoAlternarRegra, acaoCriarRegra, acaoEditarRegra, acaoExcluirRegra, acaoMoverRegra } from './acoes';
 
-const ENDPOINTS = ['/v1/chat/completions', '/v1/messages', '/v1/responses', '/v1/responses/compact'];
 
 type Rascunho = { chave: number; campo: Campo; op: string; texto: string; numero: string; sim: boolean; de: string; ate: string; dias: number[]; chaves: string[] };
 type RascunhoDaAcao = { tipo: Acao['tipo']; para: string; capacidades: string[]; contexto: 'nenhum' | 'pedido' | 'numero'; contextoNumero: string; seletor: string };

@@ -9,10 +9,30 @@
 import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar } from '@/engine/planejar';
 import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
+import { ENDPOINTS_ROTEADOS } from '@/lib/api-publica';
 import { logDaArea } from '@/lib/log';
 import { estadoVivo, type EstadoVivo } from '@/server/estado';
 import { obterFoto, type FotoDoServidor } from '@/server/foto';
-import { comoChegaOSchema, comTentativa, detectFormatByEndpoint, estimateInputTokens, FORMATS, handleChatCore, logParaOMotor, pedeJsonSchema, sessaoDoCliente, type CredenciaisDoMotor, type UsoDeTokens } from '@/upstream';
+import {
+  chamarMidia,
+  comoChegaOSchema,
+  comTentativa,
+  desembrulharSseGemini,
+  detectFormatByEndpoint,
+  estimateInputTokens,
+  FORMATS,
+  handleChatCore,
+  juntarSseGemini,
+  logParaOMotor,
+  NOME_DO_SERVICO,
+  pedeJsonSchema,
+  serveOServico,
+  SERVICO_DO_ENDPOINT,
+  sessaoDoCliente,
+  type CredenciaisDoMotor,
+  type ServicoDeMidia,
+  type UsoDeTokens,
+} from '@/upstream';
 import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
 import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais } from './credenciais';
 import { comKeepAlive } from './keepalive';
@@ -23,7 +43,12 @@ import { respostaDeErro } from './respostas';
 
 const log = logDaArea('proxy');
 
-export type EndpointDoProxy = '/v1/chat/completions' | '/v1/messages' | '/v1/responses' | '/v1/responses/compact';
+/** Rota do formato Gemini (`/v1beta/models/{modelo}:generateContent` e `:streamGenerateContent`), como fica no registro. */
+export const ENDPOINT_GEMINI = '/v1beta/models:generateContent' satisfies EndpointDoProxy;
+
+export type EndpointDoProxy = (typeof ENDPOINTS_ROTEADOS)[number];
+
+const servicoDo = (endpoint: EndpointDoProxy): ServicoDeMidia | null => (SERVICO_DO_ENDPOINT as Partial<Record<string, ServicoDeMidia>>)[endpoint] ?? null;
 
 /** Teto de tentativas de uma requisição, somando todos os estágios. */
 const MAX_TENTATIVAS = 10;
@@ -41,6 +66,8 @@ type Contexto = {
   inicio: number;
   endpoint: EndpointDoProxy;
   corpo: Record<string, unknown>;
+  /** Só na transcrição: o formulário com o áudio (o `corpo` traz os campos de texto dele). */
+  formulario: FormData | null;
   querStream: boolean;
   cabecalhos: Record<string, string>;
   userAgent: string;
@@ -64,7 +91,10 @@ const cortar = (texto: string, n: number) => (texto.length > n ? `${texto.slice(
  */
 export type PedidoInterno = { chave: Chave; ip: string | null };
 
-export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno): Promise<Response> {
+/** No formato Gemini o modelo e o stream vêm do CAMINHO (`models/{modelo}:streamGenerateContent`), não do corpo. */
+export type PedidoGemini = { modelo: string; stream: boolean };
+
+export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno, gemini?: PedidoGemini): Promise<Response> {
   const inicio = Date.now();
   const id = novoIdDeRequisicao();
   const erro = (http: number, mensagem: string, extra: Record<string, string> = {}, codigo?: string) =>
@@ -73,23 +103,35 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   const auth = interno ? { chave: interno.chave } : await autenticar(request.headers);
   if ('erro' in auth) {
     log.warn({ id, endpoint, motivo: auth.erro }, 'pedido sem chave válida');
-    return erro(401, auth.erro === 'ausente' ? 'Falta a chave de API do Marreira Router (Authorization: Bearer mr_live_… ou x-api-key).' : 'Chave de API inválida.', {}, 'chave_invalida');
+    return erro(401, auth.erro === 'ausente' ? `Falta a chave de API do Marreira Router (${gemini ? 'cabeçalho x-goog-api-key' : 'Authorization: Bearer mr_live_… ou x-api-key'}).` : 'Chave de API inválida.', {}, 'chave_invalida');
   }
   const { chave } = auth;
 
+  const servico = servicoDo(endpoint);
   let corpo: Record<string, unknown>;
-  try {
-    const lido: unknown = await request.json();
-    if (!lido || typeof lido !== 'object' || Array.isArray(lido)) throw new Error('não é objeto');
-    corpo = lido as Record<string, unknown>;
-  } catch {
-    return erro(400, 'O corpo do pedido precisa ser um objeto JSON.', {}, 'corpo_invalido');
+  let formulario: FormData | null = null;
+  if (servico === 'transcricao') {
+    try {
+      formulario = await request.formData();
+    } catch {
+      return erro(400, 'A transcrição vem em multipart/form-data: o áudio no campo "file" e o modelo em "model".', {}, 'corpo_invalido');
+    }
+    corpo = Object.fromEntries([...formulario.entries()].filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } else {
+    try {
+      const lido: unknown = await request.json();
+      if (!lido || typeof lido !== 'object' || Array.isArray(lido)) throw new Error('não é objeto');
+      corpo = lido as Record<string, unknown>;
+    } catch {
+      return erro(400, 'O corpo do pedido precisa ser um objeto JSON.', {}, 'corpo_invalido');
+    }
   }
 
   // A especificação (OpenAI e Anthropic) diz: sem `stream`, a resposta é JSON. O motor do 9router trata ausente como
-  // stream; aqui o campo vai sempre explícito.
-  const querStream = corpo.stream === true;
-  corpo.stream = querStream;
+  // stream; aqui o campo vai sempre explícito. Mídia não tem stream. No Gemini o stream vem do caminho e o corpo segue
+  // sem `stream` (o motor sempre faz stream nesse formato; o executor junta os pedaços quando o cliente não pediu).
+  const querStream = gemini ? gemini.stream : !servico && corpo.stream === true;
+  if (!servico && !gemini) corpo.stream = querStream;
   if (endpoint === '/v1/responses/compact') corpo._compact = true;
 
   const servidor = await obterFoto();
@@ -105,11 +147,12 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   const tokensDeEntrada = estimateInputTokens(corpo);
   const gasto = await gastoDaChave(chave.id, foto.padroes.fuso, agora);
 
-  const formato = detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI;
+  // Gemini entra como Antigravity: o tradutor dele aceita o corpo Gemini puro e tem ida e volta no motor.
+  const formato = gemini ? FORMATS.ANTIGRAVITY : (detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI);
   const pedeSchema = pedeJsonSchema(corpo, formato);
   const pedido: Pedido = {
     chave,
-    modelo: typeof corpo.model === 'string' ? corpo.model : '',
+    modelo: gemini ? gemini.modelo : typeof corpo.model === 'string' ? corpo.model : '',
     contasDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-accounts')),
     excluirDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-exclude')),
     estrategiaDoCabecalho: estrategiaDoCabecalho(request.headers.get('x-mr-strategy')),
@@ -119,6 +162,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     temImagem: temImagem(corpo),
     // Paulo, 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
     garanteSchema: pedeSchema ? (p) => comoChegaOSchema(p.upstreamId, formato) === 'nativo' : null,
+    servico: servico ? { nome: NOME_DO_SERVICO[servico], serve: (p) => serveOServico(p.upstreamId, servico) } : null,
     sessao,
     ip: interno ? interno.ip : ipDoCliente(request.headers, saltosDeProxy()),
     gasto,
@@ -168,6 +212,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     inicio,
     endpoint,
     corpo,
+    formulario,
     querStream,
     cabecalhos,
     userAgent,
@@ -310,6 +355,7 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
     modelo: estagio.modelo,
     endpoint: ctx.endpoint,
     corpo: ctx.corpo,
+    formulario: ctx.formulario,
     formato: ctx.formato,
     cabecalhos: ctx.cabecalhos,
     userAgent: ctx.userAgent,
@@ -325,6 +371,7 @@ export type ChamadaAConta = {
   modelo: string;
   endpoint: EndpointDoProxy;
   corpo: Record<string, unknown>;
+  formulario?: FormData | null;
   formato: string;
   cabecalhos: Record<string, string>;
   userAgent: string;
@@ -360,21 +407,35 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
     providerSpecificData: { ...credenciais.providerSpecificData, ...(config?.baseUrl ? { baseUrl: config.baseUrl } : {}) },
   };
   const medida: { uso: UsoDeTokens | null } = { uso: null };
+  const servico = servicoDo(c.endpoint);
+  const gemini = c.endpoint === ENDPOINT_GEMINI;
+  const aoRenovar = (novas: CredenciaisDoMotor) => aoRenovarNoMotor(candidata.contaId, credenciais, novas);
 
-  const chamada = comTentativa({ id: c.id, aoUsar: (uso) => (medida.uso = uso) }, () =>
+  const conversar = () =>
     handleChatCore({
-      body: { ...c.corpo, model: `${candidata.upstreamId}/${c.modelo}` },
+      // Gemini: o corpo segue sem `model` (a API do Google recusa campo que não conhece; o modelo vai no modelInfo).
+      body: gemini ? c.corpo : { ...c.corpo, model: `${candidata.upstreamId}/${c.modelo}` },
       modelInfo: { provider: candidata.upstreamId, model: c.modelo },
       credentials,
       log: logParaOMotor,
-      clientRawRequest: { endpoint: c.endpoint, body: c.corpo, headers: c.cabecalhos },
+      // Gemini: `Accept: application/json` do SDK faria o motor pedir SEM stream ao provedor, e a resposta voltaria noutro
+      // formato. O executor quer sempre o SSE (desembrulha, ou junta os pedaços quando o cliente não pediu stream).
+      clientRawRequest: { endpoint: c.endpoint, body: c.corpo, headers: gemini ? { ...c.cabecalhos, accept: 'text/event-stream' } : c.cabecalhos },
       connectionId: candidata.contaId,
       userAgent: c.userAgent,
       sourceFormatOverride: c.formato,
       providerThinking: config && config.thinking !== 'auto' ? { mode: config.thinking } : null,
       providerOverrides: config && Object.keys(config.headers).length ? { headers: config.headers } : null,
-      onCredentialsRefreshed: (novas) => aoRenovarNoMotor(candidata.contaId, credenciais, novas),
-    }),
+      onCredentialsRefreshed: aoRenovar,
+    });
+
+  const chamada = comTentativa({ id: c.id, aoUsar: (uso) => (medida.uso = uso) }, () =>
+    servico
+      ? chamarMidia({ servico, upstreamId: candidata.upstreamId, modelo: c.modelo, corpo: c.corpo, formulario: c.formulario ?? undefined, credenciais: credentials, aoRenovar }).then((r) => {
+          if (r.uso) medida.uso = r.uso;
+          return r;
+        })
+      : conversar(),
   );
 
   let relogio: ReturnType<typeof setTimeout> | undefined;
@@ -464,11 +525,23 @@ function entregar(
   };
 
   const tipo = cabecalhos.get('content-type') ?? '';
+  const gemini = ctx.endpoint === ENDPOINT_GEMINI;
+  if (gemini && !ctx.querStream) {
+    // `generateContent` sem stream: o motor fez stream (sempre faz nesse formato); junta os pedaços numa resposta só.
+    const corpoGemini = resultado.resposta.body;
+    const lido = corpoGemini && tipo.includes('text/event-stream') ? juntarSseGemini(corpoGemini) : resultado.resposta.json().then((o: { response?: unknown }) => o?.response ?? o);
+    return lido.then(async (json) => {
+      await new Promise((resolver) => setTimeout(resolver, 0)); // o uso chega no fim do stream, na volta do laço
+      fechar(resultado.resposta.status, Date.now() - ctx.inicio);
+      cabecalhos.set('content-type', 'application/json');
+      return new Response(JSON.stringify(json), { status: resultado.resposta.status, headers: cabecalhos });
+    });
+  }
   if (resultado.resposta.body && tipo.includes('text/event-stream')) {
     const liberar = a.entregarAoStream();
-    const corpo = comKeepAlive(resultado.resposta.body, {
+    const corpo = comKeepAlive(gemini ? desembrulharSseGemini(resultado.resposta.body) : resultado.resposta.body, {
       intervaloMs: ctx.servidor.configuracao.defaults.keepAliveS * 1000,
-      formato: ctx.endpoint === '/v1/messages' ? 'anthropic' : 'comentario',
+      formato: ctx.endpoint === '/v1/messages' ? 'anthropic' : gemini ? 'nenhum' : 'comentario',
       aoTerminar: (fim) => {
         liberar();
         // O uso chega no último evento do stream: espera a volta do laço para o motor terminar de anotar.
