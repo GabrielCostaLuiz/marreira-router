@@ -25,7 +25,8 @@ falha() {
   exit 1
 }
 [[ -f "$ENV_FILE" ]] || falha "falta $APP_DIR/$ENV_FILE (copie de .env.prod.example e preencha)."
-dc() { docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE" "$@"; }
+# shellcheck source=scripts/compose.sh
+source "$APP_DIR/scripts/compose.sh"
 porta="$(grep -E '^MR_PORTA=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
 APP_PORT="${APP_PORT:-${porta:-20140}}"
 
@@ -64,7 +65,7 @@ for _ in $(seq 1 45); do
     usuarios="$(dc exec -T postgres psql -U mrouter -d mrouter -At -c 'SELECT count(*) FROM "User"' 2>/dev/null || echo '?')"
     if [[ "$usuarios" == 0 ]]; then
       echo "Instância nova: abra /primeiro-acesso e use o token do log:"
-      echo "  docker compose -f docker-compose.prod.yml --env-file $ENV_FILE logs app | grep 'token de primeiro acesso'"
+      echo "  cd $APP_DIR && docker compose -f docker-compose.prod.yml --env-file $ENV_FILE logs app | grep 'token de primeiro acesso'"
     fi
     # Imagens antigas sem nome e cache de build de mais de 7 dias: o disco do VPS não cresce a cada deploy.
     docker image prune -f >/dev/null 2>&1 || true

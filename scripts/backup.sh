@@ -24,7 +24,8 @@ VALIDACAO=mrouter_validacao
 VOLATEIS='^(RequestLog|RequestAttempt|UsageDaily|AuditLog|Session|Verification)$'
 
 [[ -f "$ENV_FILE" ]] || { echo "Falta $APP_DIR/$ENV_FILE (copie de .env.prod.example)." >&2; exit 1; }
-dc() { docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE" "$@"; }
+# shellcheck source=scripts/compose.sh
+source "$APP_DIR/scripts/compose.sh"
 pg() { dc exec -T postgres "$@"; }
 # Contagem de linhas de todas as tabelas do schema public, uma consulta só: "tabela|linhas", em ordem.
 contagens() {
