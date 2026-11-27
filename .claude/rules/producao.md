@@ -23,6 +23,11 @@ Como subir, atualizar, fazer backup e restaurar: seção "Produção" do `README
 - Código pelo GitHub privado `marreiradigital/marreira-router`, com chave de deploy só de leitura (alias SSH
   `gh-marreira-router` no root do horus). Cópia do `.env.prod` (chave-mestra inclusa) no cofre do PC:
   `~/.secrets/marreira-router-prod.env`.
+- O Docker do horus esgotou os blocos de endereço padrão: a rede interna usa `MR_SUBREDE=10.90.20.0/24`
+  (`docker-compose.subrede.yml`). O `.env.prod` de lá liga os dois extras: `MR_COMPOSE_EXTRA="docker-compose.edge.yml
+  docker-compose.subrede.yml"`.
+- Backup diário: cron do root às 07:00 UTC (`scripts/backup.sh`), a ligar pelo Paulo (o modo automático barrou
+  mexer no `crontab`).
 - No mesmo horus roda o 9router `ia-router.marreira.dev` (infra): conta de assinatura que gira o refresh token (Codex)
   nunca fica nos dois ao mesmo tempo.
 
