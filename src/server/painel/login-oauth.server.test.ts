@@ -18,7 +18,7 @@ const motor = vi.hoisted(() => ({
 vi.mock('@/upstream', async (original) => ({ ...(await original<typeof import('@/upstream')>()), ...motor }));
 
 const { comecarLogin, concluirComEndereco, concluirPeloRetorno, consultarLogin, credencialDoLogin, lerRetorno } = await import('./login-oauth');
-const { retornoDoLogin } = await import('@/upstream');
+const { getExecutor, retornoDoLogin } = await import('@/upstream');
 
 let logins = 0;
 /** O state do último login começado (único por login, como o do motor). */
@@ -155,6 +155,11 @@ describe('credencial do login', () => {
   it('validade sai do expiresIn; identificação do e-mail ou do login do provedor', () => {
     const c = credencialDoLogin({ accessToken: 'a', expiresIn: 60, providerSpecificData: { login: 'gh-user' } }, 1_000);
     expect(c).toMatchObject({ identificacao: 'gh-user', expiraEm: new Date(61_000), metodo: 'oauth' });
-    expect(c.motor).toMatchObject({ accessToken: 'a', expiresAt: new Date(61_000).toISOString() });
+    expect(c.motor).toMatchObject({ accessToken: 'a', expiresAt: new Date(61_000).toISOString(), lastRefreshAt: new Date(1_000).toISOString() });
+  });
+
+  it('token recém-saído do login não é renovado na primeira requisição (o Codex olha a idade do refresh token)', () => {
+    const codex = credencialDoLogin({ accessToken: 'a', refreshToken: 'r', expiresIn: 10 * 86_400 });
+    expect(getExecutor('codex').needsRefresh(codex.motor)).toBe(false);
   });
 });

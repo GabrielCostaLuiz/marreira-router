@@ -187,7 +187,10 @@ export function credencialDoLogin(tokens: TokensDoLogin, agora = Date.now()): Cr
   const psd = (resto.providerSpecificData ?? {}) as Record<string, unknown>;
   const identificacao = [resto.email, resto.displayName, psd.email, psd.login, psd.username].find((v): v is string => typeof v === 'string' && v.length > 0) ?? null;
   const valida = expiraEm && !Number.isNaN(expiraEm.getTime()) ? expiraEm : null;
-  return { motor: { ...resto, ...(valida ? { expiresAt: valida.toISOString() } : {}), authType: 'oauth' }, identificacao, expiraEm: valida, metodo: 'oauth' };
+  // lastRefreshAt: o token acabou de sair do provedor. Sem ele, o Codex conta o refresh token como velho (mais de 8 dias)
+  // e gira na primeira requisição.
+  const motor = { ...resto, ...(valida ? { expiresAt: valida.toISOString() } : {}), lastRefreshAt: new Date(agora).toISOString(), authType: 'oauth' };
+  return { motor, identificacao, expiraEm: valida, metodo: 'oauth' };
 }
 
 /** Apelido livre no provedor: o informado, ou a parte antes do @ da conta, ou o prefixo; com -2, -3 se já existir. */
