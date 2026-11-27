@@ -169,3 +169,35 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
 /* Par dt/dd dentro de .kv embrulhado num div (a chave do React mora nele): o div some do grid. */
 .kv-par { display: contents; }
 .auditoria-paginas { padding: var(--sp-4) var(--sp-5); justify-content: flex-end; border-top: 1px solid var(--line); }
+
+/* Telas de entrada (login.css do protótipo): cabem na tela sem rolagem. Em tela baixa o respiro encolhe; no celular a
+   arte fica só com a marca e o formulário ganha a tela. Rola só quando o conteúdo não cabe mesmo (celular deitado).
+   Prefixo .auth: o login.css carrega depois e venceria o empate. */
+.auth .setup-token { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--fs-sm); color: var(--ink-2); }
+.auth .setup-token .link { margin-left: auto; white-space: nowrap; }
+@media (min-width: 961px) and (max-height: 880px) {
+  .auth .auth__main { padding-block: var(--sp-6); gap: var(--sp-4); }
+  .auth .auth__panel { gap: var(--sp-5); }
+  .auth .auth__panel .form { gap: var(--sp-4); }
+  .auth .auth__art { padding-block: var(--sp-8); }
+}
+@media (min-width: 961px) and (max-height: 740px) {
+  .auth .auth__main { padding-block: var(--sp-4); }
+  .auth .auth__panel { gap: var(--sp-4); }
+  .auth .auth__head h2 { font-size: var(--fs-xl); }
+}
+@media (max-width: 960px) {
+  .auth .auth__tracks, .auth .auth__copy { display: none; }
+  .auth .auth__art { padding: var(--sp-4) var(--sp-5); }
+  .auth .auth__main { padding: var(--sp-6) var(--sp-5); justify-content: center; }
+  .auth .auth__head h2 { font-size: var(--fs-xl); }
+  .auth .auth__panel { gap: var(--sp-5); }
+  .auth .auth__panel .form { gap: var(--sp-4); }
+}
+@media (max-width: 960px) and (max-height: 800px) {
+  .auth .auth__art { padding-block: var(--sp-3); }
+  .auth .auth__brand .brand-mark { width: 36px; height: 36px; padding: 7px; border-radius: 11px; }
+  .auth .auth__main { padding-block: var(--sp-4); }
+  .auth .auth__panel { gap: var(--sp-4); }
+  .auth .auth__panel .form { gap: var(--sp-3); }
+}
