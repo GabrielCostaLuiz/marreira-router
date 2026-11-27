@@ -167,7 +167,7 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
             <ol className="login-passos">
               <li>
                 <span>
-                  Abra <a href={inicio.url} target="_blank" rel="noopener noreferrer">{new URL(inicio.url).host}</a> e entre na sua conta de {nome}.
+                  Abra <a className="link" href={inicio.url} target="_blank" rel="noopener noreferrer">{new URL(inicio.url).host}</a> e entre na sua conta de {nome}.
                 </span>
               </li>
               {inicio.codigo ? (
@@ -210,7 +210,7 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
             <li>
               <span>
                 Entre na sua conta de {nome} na aba que abriu. Não abriu?{' '}
-                <a href={inicio.url} target="_blank" rel="noopener noreferrer">
+                <a className="link" href={inicio.url} target="_blank" rel="noopener noreferrer">
                   Abrir o login
                 </a>
                 .
