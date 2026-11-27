@@ -38,7 +38,7 @@ beforeEach(async () => {
   await descarregarRegistros();
   await estadoVivo().descarregar();
   await db().$executeRawUnsafe(
-    'TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "PoolMember", "Pool", "ComboStage", "Combo", "Rule", "QuotaWindow", "Account", "Provider", "ApiKey", "Model", "VirtualModel", "Settings" RESTART IDENTITY CASCADE',
+    'TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "PoolMember", "Pool", "ComboStage", "Combo", "Rule", "QuotaWindow", "Account", "Provider", "ApiKey", "Model", "VirtualModel", "Settings", "AuditLog" RESTART IDENTITY CASCADE',
   );
   await db().settings.create({ data: { id: 1, data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 } } } });
   await db().provider.create({
@@ -157,5 +157,38 @@ describe('sondagem de circuito aberto', () => {
     // a sonda foi mínima: uma palavra, sem stream
     const ultima = sondas().at(-1)!;
     expect(ultima.corpo).toMatchObject({ stream: false, messages: [{ role: 'user', content: 'ping' }] });
+  });
+});
+
+describe('Testar conta (a mesma sonda, por clique no painel)', () => {
+  const dono = { id: 'dono', nome: 'Paulo', email: 'dono@exemplo.com', papel: 'owner' as const, doisFatores: true, ip: '127.0.0.1' };
+
+  it('conta que responde: latência, sem cota quando o provedor não informa, e auditoria', async () => {
+    const { testarConta } = await import('@/server/painel/testar-conta');
+    const r = await testarConta('conta-boa', dono);
+    expect(r).toMatchObject({ ok: true, ref: 'fa@boa', modelo: 'modelo-a', semCota: 'O provedor não informa a cota por API.' });
+    expect(sondas()).toHaveLength(1);
+    expect(await db().auditLog.findFirst({ where: { action: 'conta.testada', target: 'fa@boa' } })).not.toBeNull();
+  });
+
+  it('429 no teste põe a conta em espera, como numa requisição', async () => {
+    const { testarConta } = await import('@/server/painel/testar-conta');
+    const r = await testarConta('conta-429', dono);
+    expect(r).toMatchObject({ ok: false, status: 429, pedeLogin: false });
+    expect(r.ok === false && r.esperaAte).toBeGreaterThan(Date.now());
+    expect(await contaAgora('conta-429')).toMatchObject({ status: 'cooldown' });
+  });
+
+  it('conta com credencial recusada que voltou: o teste a tira do erro; pausada continua pausada', async () => {
+    const { testarConta } = await import('@/server/painel/testar-conta');
+    await expect(testarConta('conta-401', dono)).resolves.toMatchObject({ ok: false, pedeLogin: true });
+    await gravarCredenciais('conta-401', { apiKey: 'chave-boa' });
+    await expect(testarConta('conta-401', dono)).resolves.toMatchObject({ ok: true });
+    expect(await contaAgora('conta-401')).toMatchObject({ status: 'ok', circuito: 'closed' });
+
+    await db().account.update({ where: { id: 'conta-boa' }, data: { status: 'paused' } });
+    invalidarFoto();
+    await expect(testarConta('conta-boa', dono)).resolves.toMatchObject({ ok: true });
+    expect(await contaAgora('conta-boa')).toMatchObject({ status: 'paused' });
   });
 });

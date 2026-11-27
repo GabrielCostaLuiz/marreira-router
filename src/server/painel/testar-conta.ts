@@ -1,0 +1,82 @@
+// "Testar conta" no menu da conta: o mesmo pedido mínimo da sondagem ("ping", 1 token), feito agora, com o resultado
+// aplicado à conta como numa requisição (voltou = sai da espera/erro; 429 = entra em espera). Se a conta respondeu,
+// lê também a cota no provedor (conta nova aparece com os medidores sem esperar o primeiro uso). Chama o provedor de
+// verdade: só quando alguém clica.
+import type { JanelaLida } from '@/upstream';
+import { itemDoCatalogo } from '@/upstream/catalogo';
+import { auditar } from '@/server/auditoria';
+import { atualizarCotaDaConta } from '@/server/cotas';
+import { db } from '@/server/db';
+import { estadoVivo } from '@/server/estado';
+import { invalidarFoto, obterFoto } from '@/server/foto';
+import { chamarConta } from '@/server/proxy/executor';
+import { aplicarResultadoDaSonda, corpoDaSonda, PRAZO_DA_SONDA_S } from '@/server/tarefas/sondagem';
+import { Recusa, type Ator } from './acao';
+
+export type TesteDaConta =
+  | { ok: true; ref: string; modelo: string; em: number; latenciaMs: number; cota: JanelaLida[] | null; semCota: string | null }
+  | { ok: false; ref: string; modelo: string; em: number; status: number; mensagem: string; esperaAte: number | null; pedeLogin: boolean };
+
+export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaConta> {
+  const linha = await db().account.findUnique({ where: { id: contaId }, select: { id: true, alias: true, provider: { select: { id: true, upstreamId: true, models: true } } } });
+  if (!linha) throw new Recusa('A conta não existe mais.', 'Conta não encontrada');
+  const { provider: p } = linha;
+  const ref = `${p.id}@${linha.alias}`;
+  const modelo = p.models[0] ?? itemDoCatalogo(p.upstreamId)?.modelos[0]?.id;
+  if (!modelo) throw new Recusa('Este provedor não tem nenhum modelo para testar. Ligue um modelo em "Modelos servidos".', 'Sem modelo para testar');
+
+  const servidor = await obterFoto();
+  const foto = estadoVivo().sobrepor(servidor.foto, Date.now());
+  const conta = foto.contas.find((c) => c.id === contaId);
+  if (!conta) throw new Recusa('A conta ainda não está na foto do roteador. Tente de novo em alguns segundos.', 'Conta não encontrada');
+
+  const resultado = await chamarConta({
+    id: `teste-${contaId}-${Date.now()}`,
+    conta: { contaId, upstreamId: p.upstreamId, provedorId: p.id },
+    modelo,
+    endpoint: '/v1/chat/completions',
+    corpo: corpoDaSonda(modelo),
+    formato: 'openai',
+    cabecalhos: {},
+    userAgent: '',
+    prazoS: PRAZO_DA_SONDA_S,
+    servidor,
+  });
+  const desfecho = aplicarResultadoDaSonda({ conta, modelo, resultado, servidor, fuso: foto.padroes.fuso });
+
+  let teste: TesteDaConta;
+  if (desfecho.voltou) {
+    let cota: JanelaLida[] | null = null;
+    let semCota: string | null = null;
+    try {
+      const lida = await atualizarCotaDaConta(contaId, p.upstreamId);
+      if ('semLeitura' in lida) semCota = 'O provedor não informa a cota por API.';
+      else cota = lida.janelas;
+    } catch (erro) {
+      semCota = `Não foi possível ler a cota: ${(erro as Error).message}`;
+    }
+    invalidarFoto();
+    teste = { ok: true, ref, modelo, em: Date.now(), latenciaMs: resultado.latenciaMs, cota, semCota };
+  } else {
+    const falha = resultado.ok ? { status: 0, mensagem: '' } : resultado;
+    teste = {
+      ok: false,
+      ref,
+      modelo,
+      em: Date.now(),
+      status: falha.status,
+      mensagem: falha.mensagem.slice(0, 300),
+      esperaAte: desfecho.efeito?.cooldownAte ?? null,
+      pedeLogin: desfecho.efeito?.status === 'error',
+    };
+  }
+  await auditar({
+    atorId: ator.id,
+    atorNome: ator.nome,
+    acao: 'conta.testada',
+    alvo: ref,
+    detalhe: teste.ok ? `respondeu em ${teste.latenciaMs} ms (${modelo})` : `${teste.status || 'sem resposta'} · ${teste.mensagem.slice(0, 120)}`,
+    ip: ator.ip,
+  });
+  return teste;
+}
