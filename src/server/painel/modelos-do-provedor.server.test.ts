@@ -10,9 +10,11 @@ import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerCredencial } from '@/server/proxy/credenciais';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
+import { itemDoCatalogo } from '@/upstream/catalogo';
 import { iniciarProvedorFalso, MODELO_SERVIDO, type ProvedorFalso } from '@/upstream/teste/provedor-falso';
 import { Recusa, type Ator } from './acao';
-import { acrescentarModelo, esquecerListasDeModelos, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from './modelos-do-provedor';
+import { acrescentarModelo, esquecerListasDeModelos, modelosDeTodosOsProvedores, modelosDoProvedor, removerModelo, restaurarModelo, testarModelo } from './modelos-do-provedor';
+import { detalheDoProvedor } from './provedores';
 
 process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
 
@@ -69,9 +71,9 @@ describe('lista de modelos', () => {
     expect(pedidosDeLista()[0]!.cabecalhos.authorization).toBe('Bearer chave-boa');
     // Servidos primeiro; o acrescentado à mão que ninguém lista também aparece (para dar para testar).
     expect(r.modelos).toEqual([
-      { id: 'manual-x', nome: null, contexto: null, origem: 'manual', servido: true },
-      { id: 'modelo-a', nome: 'Modelo A', contexto: 100_000, origem: 'ao-vivo', servido: true },
-      { id: 'modelo-novo', nome: 'Modelo Novo', contexto: 32_000, origem: 'ao-vivo', servido: false },
+      { id: 'manual-x', nome: null, contexto: null, origem: 'manual', servido: true, removido: false },
+      { id: 'modelo-a', nome: 'Modelo A', contexto: 100_000, origem: 'ao-vivo', servido: true, removido: false },
+      { id: 'modelo-novo', nome: 'Modelo Novo', contexto: 32_000, origem: 'ao-vivo', servido: false, removido: false },
     ]);
   });
 
@@ -150,5 +152,48 @@ describe('acrescentar um modelo', () => {
   it('recusa id com espaço e provedor que não existe', async () => {
     await expect(acrescentarModelo('fa', { modelo: 'a b' }, dono)).rejects.toThrow(ZodError);
     await expect(acrescentarModelo('nao-existe', { modelo: 'x' }, dono)).rejects.toThrow(Recusa);
+  });
+});
+
+describe('remover um modelo (lixeira do cartão)', () => {
+  // Um provedor do catálogo (DeepSeek): os modelos do motor aparecem no cartão mesmo desligados.
+  const [servido, desligado] = itemDoCatalogo('deepseek')!.modelos.map((m) => m.id);
+  const cartao = async () => (await detalheDoProvedor('ds'))!.modelos.map((m) => [m.id, m.ligado]);
+  const listas = async () => db().provider.findUniqueOrThrow({ where: { id: 'ds' }, select: { models: true, hiddenModels: true } });
+
+  beforeEach(async () => {
+    await db().provider.create({ data: { id: 'ds', upstreamId: 'deepseek', name: 'DeepSeek', kind: 'apikey', models: [servido!] } });
+  });
+
+  it('tira do provedor e some do cartão mesmo vindo do catálogo; desfazer devolve como estava', async () => {
+    expect(await cartao()).toContainEqual([servido, true]);
+    expect(await removerModelo('ds', { modelo: servido! }, dono)).toEqual({ modelo: servido, estavaServido: true });
+    expect(await listas()).toEqual({ models: [], hiddenModels: [servido] });
+    expect((await cartao()).map(([id]) => id)).not.toContain(servido);
+    // O buscador ainda acha, marcado como removido, para dar para acrescentar de novo.
+    expect((await modelosDoProvedor('ds')).modelos.find((m) => m.id === servido)).toMatchObject({ servido: false, removido: true });
+    await restaurarModelo('ds', { modelo: servido!, servir: true }, dono);
+    expect(await listas()).toEqual({ models: [servido], hiddenModels: [] });
+    expect(await cartao()).toContainEqual([servido, true]);
+    const auditoria = await db().auditLog.findMany({ orderBy: { at: 'asc' } });
+    expect(auditoria.map((a) => [a.action, a.detail])).toEqual([
+      ['provedor.modelo-removido', servido],
+      ['provedor.modelo-restaurado', servido],
+    ]);
+    expect(auditoria[0]).toMatchObject({ before: { modelos: [servido], removidos: [] }, after: { modelos: [], removidos: [servido] } });
+  });
+
+  it('remover o desligado só esconde (repetir não grava de novo); acrescentar tira dos removidos e volta a servir', async () => {
+    expect(await removerModelo('ds', { modelo: desligado! }, dono)).toEqual({ modelo: desligado, estavaServido: false });
+    expect(await removerModelo('ds', { modelo: desligado! }, dono)).toEqual({ modelo: desligado, estavaServido: false });
+    expect(await listas()).toEqual({ models: [servido], hiddenModels: [desligado] });
+    expect(await db().auditLog.count()).toBe(1);
+    // Desfazer de quem não era servido não passa a servir.
+    await restaurarModelo('ds', { modelo: desligado!, servir: false }, dono);
+    expect(await listas()).toEqual({ models: [servido], hiddenModels: [] });
+    await removerModelo('ds', { modelo: desligado! }, dono);
+    expect(await acrescentarModelo('ds', { modelo: desligado! }, dono)).toEqual({ modelo: desligado, jaServido: false });
+    expect(await listas()).toEqual({ models: [servido, desligado], hiddenModels: [] });
+    expect(await cartao()).toContainEqual([desligado, true]);
   });
 });

@@ -24,11 +24,13 @@ export type Resultado = {
 /** Confirmação nossa (nunca `confirm()`): diz o que vai acontecer; ação sem volta exige digitar a palavra. */
 export type Confirmacao = { titulo: string; mensagem: ReactNode; rotulo?: string; perigo?: boolean; digitar?: string };
 
-type Aviso = { id: number; texto: string; tipo: 'go' | 'stop' | 'info'; saindo: boolean };
+/** Ação do aviso ("Desfazer"): o aviso com ação fica mais tempo na tela e sai ao clicar. */
+export type AcaoDoAviso = { rotulo: string; fazer: () => void };
+type Aviso = { id: number; texto: string; tipo: 'go' | 'stop' | 'info'; saindo: boolean; acao?: AcaoDoAviso };
 
 type Api = {
   mostrar: (r: Resultado) => void;
-  avisar: (texto: string, tipo?: Aviso['tipo']) => void;
+  avisar: (texto: string, tipo?: Aviso['tipo'], acao?: AcaoDoAviso) => void;
   /** Confere os obrigatórios do formulário; se faltar algo, mostra a lista e devolve false. */
   conferir: (formulario: HTMLFormElement) => boolean;
   confirmar: (c: Confirmacao) => Promise<boolean>;
@@ -48,11 +50,13 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
     setVez((v) => v + 1);
   }, []);
 
-  const avisar = useCallback((texto: string, tipo: Aviso['tipo'] = 'go') => {
+  const avisar = useCallback((texto: string, tipo: Aviso['tipo'] = 'go', acao?: AcaoDoAviso) => {
     const id = proximoAviso.current++;
-    setAvisos((a) => [...a, { id, texto, tipo, saindo: false }]);
-    setTimeout(() => setAvisos((a) => a.map((x) => (x.id === id ? { ...x, saindo: true } : x))), 2600);
-    setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), 2800);
+    // Com ação, o aviso fica 6 s: dá tempo de ler e clicar em "Desfazer".
+    const fica = acao ? 6000 : 2800;
+    setAvisos((a) => [...a, { id, texto, tipo, saindo: false, acao }]);
+    setTimeout(() => setAvisos((a) => a.map((x) => (x.id === id ? { ...x, saindo: true } : x))), fica - 200);
+    setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), fica);
   }, []);
 
   const conferir = useCallback(
@@ -101,6 +105,18 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
         <div key={a.id} className={`toast toast--${a.tipo}${a.saindo ? ' is-leaving' : ''}`}>
           <Icone nome={a.tipo === 'stop' ? 'x-circle' : a.tipo === 'info' ? 'info' : 'check-circle'} />
           <span>{a.texto}</span>
+          {a.acao ? (
+            <button
+              type="button"
+              className="toast__acao"
+              onClick={() => {
+                setAvisos((lista) => lista.filter((x) => x.id !== a.id));
+                a.acao!.fazer();
+              }}
+            >
+              {a.acao.rotulo}
+            </button>
+          ) : null}
         </div>
       ))}
     </div>

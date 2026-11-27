@@ -1,7 +1,8 @@
 'use client';
 // Ajustes do provedor: como escolher a conta, quais modelos ele serve e quando desistir de uma conta. Um formulário só,
-// salvo de uma vez (resposta num modal), para nunca ficar metade gravada. A exceção é ACRESCENTAR um modelo (pelo campo
-// ou pelo buscador): grava na hora, como o buscador da tela Modelos. Ligar e desligar continuam valendo ao salvar.
+// salvo de uma vez (resposta num modal), para nunca ficar metade gravada. As exceções são ACRESCENTAR um modelo (pelo
+// campo ou pelo buscador) e REMOVER (lixeira, com "Desfazer" no aviso): gravam na hora, como o buscador da tela Modelos.
+// Ligar e desligar continuam valendo ao salvar.
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Icone } from '@/components/icone';
@@ -11,9 +12,11 @@ import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
 import { tokens } from '@/lib/formato';
 import { ESTRATEGIA } from '@/lib/rotulos';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
-import { acaoAcrescentarModelo, acaoAjustarProvedor } from '../acoes';
+import { acaoAcrescentarModelo, acaoAjustarProvedor, acaoRemoverModelo, acaoRestaurarModelo } from '../acoes';
 import { BotaoDeTestar, BuscadorDeModelos, ResultadoDoTeste, SeletorDeConta, useTestesDeModelo } from '../buscador-de-modelos';
 import { NOTA_DO_ACRESCENTAR } from './textos';
+
+type ModeloDoCartao = DetalheDoProvedor['modelos'][number];
 
 export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheDoProvedor; podeEditar: boolean }) {
   const roteador = useRouter();
@@ -23,6 +26,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   const [novo, setNovo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [acrescentando, setAcrescentando] = useState(false);
+  const [removendo, setRemovendo] = useState<string | null>(null);
   const ligados = modelos.filter((m) => m.ligado).length;
   const testes = useTestesDeModelo();
   // Por qual conta o teste passa: começa na mais saudável agora (a mesma regra do servidor).
@@ -46,6 +50,25 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
     servirNaLista(digitado);
     setNovo('');
     avisar(r.dados.jaServido ? `${digitado} já estava servido.` : `${digitado} acrescentado: já vale para as próximas requisições.`);
+  }
+
+  /** Lixeira: tira do provedor na hora e some do cartão; o aviso traz "Desfazer", que devolve como estava. */
+  async function remover(m: ModeloDoCartao) {
+    if (removendo) return;
+    const posicao = modelos.findIndex((x) => x.id === m.id);
+    setRemovendo(m.id);
+    const r = await acaoRemoverModelo(provedor.id, { modelo: m.id });
+    setRemovendo(null);
+    if (!r.ok) return avisar(r.mensagem, 'stop');
+    setModelos((atual) => atual.filter((x) => x.id !== m.id));
+    avisar(`${m.id} removido deste provedor.`, 'info', { rotulo: 'Desfazer', fazer: () => void desfazer(m, posicao, r.dados.estavaServido) });
+  }
+
+  async function desfazer(m: ModeloDoCartao, posicao: number, servir: boolean) {
+    const r = await acaoRestaurarModelo(provedor.id, { modelo: m.id, servir });
+    if (!r.ok) return avisar(r.mensagem, 'stop');
+    setModelos((atual) => (atual.some((x) => x.id === m.id) ? atual : [...atual.slice(0, posicao), m, ...atual.slice(posicao)]));
+    avisar(`${m.id} voltou para o provedor.`);
   }
 
   function testar(modelo: string) {
@@ -138,6 +161,16 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                           }} />
                           <span className="switch__track" />
                         </label>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--icon btn--sm"
+                          aria-label={`Remover ${m.id} deste provedor`}
+                          title="Remover deste provedor"
+                          disabled={removendo === m.id}
+                          onClick={() => void remover(m)}
+                        >
+                          <Icone nome="trash" />
+                        </button>
                       </span>
                       {teste ? <ResultadoDoTeste teste={teste} /> : null}
                     </li>

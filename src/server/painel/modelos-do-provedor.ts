@@ -4,7 +4,9 @@
 //     não pergunta ao provedor outra vez.
 //   - Teste: o pedido mínimo da sondagem ("ping", 1 token) àquele modelo, pela conta escolhida. Gasta 1 token. NÃO
 //     mexe no estado da conta (o "Testar conta" é quem faz isso): modelo inexistente não é defeito da conta.
-//   - Acrescentar: grava o modelo na lista servida do provedor, na hora, auditado.
+//   - Acrescentar: grava o modelo na lista servida do provedor, na hora, auditado (e o tira da lista de removidos).
+//   - Remover (lixeira do cartão): tira da lista servida E põe na de removidos (`hiddenModels`), para o modelo do
+//     catálogo do motor não voltar ao cartão como desligado. "Desfazer" (`restaurarModelo`) devolve como estava.
 import { z } from 'zod';
 import { mensagemLegivel } from '@/engine/falhas';
 import { auditar } from '@/server/auditoria';
@@ -30,7 +32,9 @@ export const esquemaIdDoModelo = z
 
 /** De onde o modelo veio: a lista ao vivo, o catálogo do motor, as duas, ou só a lista servida (acrescentado à mão). */
 export type OrigemDoModelo = 'ao-vivo' | 'catalogo' | 'ambos' | 'manual';
-export type ModeloEncontrado = { id: string; nome: string | null; contexto: number | null; origem: OrigemDoModelo; servido: boolean };
+/** `removido` = tirado pela lixeira do cartão (some de lá; aqui aparece para dar para acrescentar de novo). */
+export type ModeloEncontrado = { id: string; nome: string | null; contexto: number | null; origem: OrigemDoModelo; servido: boolean; removido: boolean };
+type Achado = Omit<ModeloEncontrado, 'removido'>;
 export type SituacaoAoVivo =
   | { tipo: 'ok'; total: number; conta: string }
   | { tipo: 'falhou'; conta: string; mensagem: string }
@@ -52,12 +56,12 @@ export type ModelosDoProvedor = {
 const VALIDADE_DA_LISTA_MS = 5 * 60_000;
 const listas = new Map<string, { em: number; lista: ListaAoVivo | null }>();
 
-type Linha = { id: string; name: string; upstreamId: string; models: string[]; config: unknown; accounts: { id: string; alias: string; status: string }[] };
+type Linha = { id: string; name: string; upstreamId: string; models: string[]; hiddenModels: string[]; config: unknown; accounts: { id: string; alias: string; status: string }[] };
 
 async function linhaDoProvedor(provedorId: string): Promise<Linha> {
   const p = await db().provider.findUnique({
     where: { id: provedorId },
-    select: { id: true, name: true, upstreamId: true, models: true, config: true, accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }], select: { id: true, alias: true, status: true } } },
+    select: { id: true, name: true, upstreamId: true, models: true, hiddenModels: true, config: true, accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }], select: { id: true, alias: true, status: true } } },
   });
   if (!p) throw new Recusa('Este provedor não existe mais.', 'Provedor não encontrado');
   // O estado vivo do proxy por cima do banco (espera e erro chegam ao banco com atraso).
@@ -115,7 +119,7 @@ export async function modelosDoProvedor(provedorId: string, opcoes: { contaId?: 
         ? { tipo: 'ok', total: lista.modelos.length, conta: refDaConta(p, conta) }
         : { tipo: 'falhou', conta: refDaConta(p, conta), mensagem: `${lista.status ? `${lista.status}: ` : ''}${mensagemLegivel(lista.mensagem).slice(0, 240)}` };
 
-  const porId = new Map<string, ModeloEncontrado>();
+  const porId = new Map<string, Achado>();
   const servidos = new Set(p.models);
   for (const m of lista?.ok ? lista.modelos : []) porId.set(m.id, { id: m.id, nome: m.nome, contexto: m.contexto, origem: 'ao-vivo', servido: servidos.has(m.id) });
   for (const m of item?.modelos ?? []) {
@@ -138,7 +142,9 @@ export async function modelosDoProvedor(provedorId: string, opcoes: { contaId?: 
     aoVivo,
     contaPadrao: conta ? { id: conta.id, ref: refDaConta(p, conta) } : null,
     contas: p.accounts.map((a) => ({ id: a.id, ref: refDaConta(p, a), status: a.status })),
-    modelos: [...porId.values()].sort((a, b) => Number(b.servido) - Number(a.servido) || a.id.localeCompare(b.id)),
+    modelos: [...porId.values()]
+      .map((m) => ({ ...m, removido: !m.servido && p.hiddenModels.includes(m.id) }))
+      .sort((a, b) => Number(b.servido) - Number(a.servido) || a.id.localeCompare(b.id)),
   };
 }
 
@@ -202,18 +208,51 @@ export async function testarModelo(provedorId: string, dados: { modelo: string; 
   return teste;
 }
 
-/** Põe o modelo na lista servida do provedor (na hora). Já servido = nada muda. */
+/** Põe o modelo na lista servida do provedor (na hora) e o tira da de removidos. Já servido = nada muda. */
 export async function acrescentarModelo(provedorId: string, dados: { modelo: string }, ator: Ator): Promise<{ modelo: string; jaServido: boolean }> {
   const modelo = esquemaIdDoModelo.parse(dados.modelo);
   const p = await linhaDoProvedor(provedorId);
-  if (p.models.includes(modelo)) return { modelo, jaServido: true };
-  if (p.models.length >= 500) throw new Recusa('Este provedor já serve 500 modelos, o teto. Desligue algum antes.', 'Lista cheia');
-  const depois = [...p.models, modelo];
-  await db().provider.update({ where: { id: p.id }, data: { models: depois } });
+  const servido = p.models.includes(modelo);
+  const oculto = p.hiddenModels.includes(modelo);
+  if (servido && !oculto) return { modelo, jaServido: true };
+  if (!servido && p.models.length >= 500) throw new Recusa('Este provedor já serve 500 modelos, o teto. Desligue algum antes.', 'Lista cheia');
+  const depois = { modelos: servido ? p.models : [...p.models, modelo], removidos: p.hiddenModels.filter((m) => m !== modelo) };
+  await gravarListas(p, depois);
+  if (!servido) await completarCatalogoSemFalhar();
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.modelo-acrescentado', alvo: p.name, detalhe: modelo, ip: ator.ip, antes: listasDe(p), depois });
+  return { modelo, jaServido: servido };
+}
+
+/** Lixeira do cartão: tira da lista servida e põe na de removidos (some do cartão, mesmo vindo do catálogo do motor). */
+export async function removerModelo(provedorId: string, dados: { modelo: string }, ator: Ator): Promise<{ modelo: string; estavaServido: boolean }> {
+  const modelo = esquemaIdDoModelo.parse(dados.modelo);
+  const p = await linhaDoProvedor(provedorId);
+  const estavaServido = p.models.includes(modelo);
+  if (!estavaServido && p.hiddenModels.includes(modelo)) return { modelo, estavaServido };
+  if (p.hiddenModels.length >= 2000) throw new Recusa('Este provedor já tem 2000 modelos removidos, o teto.', 'Lista cheia');
+  const depois = { modelos: p.models.filter((m) => m !== modelo), removidos: [...p.hiddenModels, modelo] };
+  await gravarListas(p, depois);
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.modelo-removido', alvo: p.name, detalhe: modelo, ip: ator.ip, antes: listasDe(p), depois });
+  return { modelo, estavaServido };
+}
+
+/** "Desfazer" da lixeira: tira da lista de removidos e, se estava servido antes, volta a servir. */
+export async function restaurarModelo(provedorId: string, dados: { modelo: string; servir: boolean }, ator: Ator): Promise<{ modelo: string }> {
+  const modelo = esquemaIdDoModelo.parse(dados.modelo);
+  const p = await linhaDoProvedor(provedorId);
+  const servir = dados.servir && !p.models.includes(modelo);
+  if (!servir && !p.hiddenModels.includes(modelo)) return { modelo };
+  const depois = { modelos: servir ? [...p.models, modelo] : p.models, removidos: p.hiddenModels.filter((m) => m !== modelo) };
+  await gravarListas(p, depois);
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.modelo-restaurado', alvo: p.name, detalhe: modelo, ip: ator.ip, antes: listasDe(p), depois });
+  return { modelo };
+}
+
+const listasDe = (p: Linha) => ({ modelos: p.models, removidos: p.hiddenModels });
+
+async function gravarListas(p: Linha, listas: { modelos: string[]; removidos: string[] }) {
+  await db().provider.update({ where: { id: p.id }, data: { models: listas.modelos, hiddenModels: listas.removidos } });
   invalidarFoto();
-  await completarCatalogoSemFalhar();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.modelo-acrescentado', alvo: p.name, detalhe: modelo, ip: ator.ip, antes: { modelos: p.models }, depois: { modelos: depois } });
-  return { modelo, jaServido: false };
 }
 
 /** Para os testes: esquece as listas guardadas. */
