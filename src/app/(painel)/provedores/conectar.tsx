@@ -348,6 +348,12 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
             {ordenados.length ? (
               ordenados.map((i) => (
                 <div key={i.upstreamId} className={`cat-item${i.pendente ? ' is-deprecated' : ''}`}>
+                  {i.conectado?.contas ? (
+                    <span className="cat-item__contas">
+                      <Icone nome="check" />
+                      {plural(i.conectado.contas, 'conectada', 'conectadas')}
+                    </span>
+                  ) : null}
                   <Selo selo={seloDoProvedor({ id: i.prefixo, nome: i.nome, cor: i.cor })} />
                   <div className="grow">
                     <strong>{i.nome}</strong>
@@ -356,20 +362,23 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
                       {i.modelos ? ` · ${plural(i.modelos, 'modelo', 'modelos')}` : i.repassaModelos ? ' · qualquer modelo pelo prefixo' : ''}
                     </p>
                     {i.pendente ? <p className="t-xs t-faint">{i.pendente}</p> : null}
-                    {i.conectado?.contas ? (
-                      <span className="badge badge--go">
-                        <Icone nome="check" />
-                        {plural(i.conectado.contas, 'conectada', 'conectadas')}
-                      </span>
-                    ) : null}
                   </div>
                   <button
                     type="button"
                     className={`btn btn--sm${i.conectado ? '' : ' btn--primary'}`}
                     disabled={Boolean(i.pendente)}
+                    title={i.conectado ? `Adicionar outra conta do ${i.nome}` : undefined}
+                    aria-label={i.conectado ? `Adicionar outra conta do ${i.nome}` : undefined}
                     onClick={() => aoEscolher({ modo: 'catalogo', upstreamId: i.upstreamId, nome: i.nome, prefixo: i.prefixo, tipo: i.tipo, metodos: i.metodos, aviso: i.aviso, cor: i.cor })}
                   >
-                    {i.conectado ? 'Adicionar conta' : 'Conectar'}
+                    {i.conectado ? (
+                      <>
+                        <Icone nome="plus" />
+                        Conta
+                      </>
+                    ) : (
+                      'Conectar'
+                    )}
                   </button>
                 </div>
               ))

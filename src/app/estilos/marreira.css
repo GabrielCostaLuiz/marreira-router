@@ -292,14 +292,38 @@ a.tab { text-decoration: none; }
 .toast__acao:hover { background: color-mix(in srgb, var(--ink-inverse) 24%, transparent); }
 .toast__acao:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
 
-/* Catálogo do "Conectar provedor": o texto do provedor nunca fica espremido. O selo "N conectada(s)" mora no bloco de
-   texto, e o botão desce para a linha de baixo (à direita) quando não sobra largura para o texto ao lado dele: sem
-   isso, "Adicionar conta" + selo deixavam ~60 px e "ag/ · Assinatura · 44 modelos" virava uma palavra por linha.
-   Especificidade maior que a do views.css (que carrega depois). */
-.catalog .cat-item { flex-wrap: wrap; row-gap: var(--sp-2); }
-.catalog .cat-item > .grow { flex: 1 1 120px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-.catalog .cat-item > .grow .badge { margin-top: 4px; }
+/* Catálogo do "Conectar provedor": cartão de uma linha (selo, texto, botão curto). O total de contas conectadas é um
+   selo pequeno pendurado na borda de cima, no canto direito; a grade ganha folga em cima e entre as linhas para ele.
+   Se ainda faltar largura, o botão desce para a linha de baixo em vez de espremer o texto (que virava uma palavra por
+   linha). Especificidade maior que a do views.css (que carrega depois). */
+.catalog { padding-top: 7px; row-gap: var(--sp-4); }
+.catalog .cat-item { position: relative; flex-wrap: wrap; row-gap: var(--sp-2); }
+.catalog .cat-item > .grow { flex: 1 1 100px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .catalog .cat-item > .btn { margin-left: auto; }
+/* No celular o espaço entre selo, texto e botão encolhe: a 360 px, com 12 px, o "+ Conta" passava 3 px do que cabia. */
+@media (max-width: 420px) {
+  .catalog .cat-item { column-gap: var(--sp-2); }
+}
+.cat-item__contas {
+  position: absolute;
+  top: 0;
+  right: var(--sp-3);
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--go) 32%, var(--line));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--go) 12%, var(--surface-2));
+  color: var(--go);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.cat-item__contas svg { width: 10px; height: 10px; }
 /* A coluna do catálogo pede 300 px (views.css); num celular de 360 px o modal só tem 279: a coluna encolhe até caber. */
 .dlg .catalog { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 /* Avisos leves: a região vai de margem a margem e o aviso cabe nela. O max-width do protótipo usa 100vw, que conta a
