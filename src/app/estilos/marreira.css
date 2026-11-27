@@ -302,3 +302,7 @@ a.tab { text-decoration: none; }
 .catalog .cat-item > .btn { margin-left: auto; }
 /* A coluna do catálogo pede 300 px (views.css); num celular de 360 px o modal só tem 279: a coluna encolhe até caber. */
 .dlg .catalog { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+/* Avisos leves: a região vai de margem a margem e o aviso cabe nela. O max-width do protótipo usa 100vw, que conta a
+   barra de rolagem: a 360 px o aviso encostava na borda esquerda (5 px). */
+.toasts { left: max(var(--sp-5), env(safe-area-inset-left)); align-items: flex-end; }
+.toast { max-width: min(420px, 100%); }
