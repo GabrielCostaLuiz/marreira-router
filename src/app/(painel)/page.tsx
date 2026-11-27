@@ -2,13 +2,15 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BarrasHorizontais, Faisca } from '@/components/graficos';
 import { Icone, type NomeDoIcone } from '@/components/icone';
-import { CabecalhoDaPagina, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
+import { MapaDeRotas } from '@/components/mapa-de-rotas';
+import { CabecalhoDaPagina, Lampada, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
 import { dec, dinheiro, ms, noFuso, num, pct, plural, tokens } from '@/lib/formato';
 import { ehBloqueioDaPolitica, ESTADO_DA_CONTA, motivoLegivel } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
 import { urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
+import { dadosDoMapa } from '@/server/painel/mapa-de-rotas';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { PERIODOS, periodoDaUrl, resumoDaVisaoGeral, type Periodo } from '@/server/painel/visao-geral';
 
@@ -36,7 +38,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const periodo: Periodo = periodoDaUrl((await searchParams).periodo);
-  const r = await resumoDaVisaoGeral(periodo, agora);
+  const [r, mapa] = await Promise.all([resumoDaVisaoGeral(periodo, agora), dadosDoMapa(agora)]);
   const datas = noFuso(r.fuso);
   const verRequisicoes = pode(usuario.papel, 'requisicoes.ver');
 
@@ -175,6 +177,36 @@ export default async function VisaoGeral({ searchParams }: Props) {
           </div>
         </aside>
       </div>
+
+      {mapa.contas.length ? (
+        <section className="card routemap-card">
+          <div className="card__head">
+            <div className="card__title">
+              <h2>Por onde o tráfego está indo</h2>
+              <p>Linha colorida: usada nas últimas 24 horas. Passe o mouse num item para ver só a rota dele; clique para abrir.</p>
+            </div>
+            <div className="legend" aria-label="Legenda">
+              {(['go', 'caution', 'hold', 'stop', 'off'] as const).map((l, i) => (
+                <span key={l}>
+                  <Lampada tipo={l} />
+                  {['Ativa', 'Cota alta', 'Em espera', 'Com erro', 'Pausada'][i]}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="card__body routemap-wrap">
+            <div id="routemap">
+              <MapaDeRotas dados={mapa} />
+            </div>
+          </div>
+          <div className="card__foot">
+            <Icone nome="info" />
+            <span>
+              Cada conta aparece como <code>provedor@apelido</code>, o mesmo nome que uma chave usa para escolher contas: <code>cc/claude-opus-5-5@principal</code>.
+            </span>
+          </div>
+        </section>
+      ) : null}
 
       <div className="grid-2">
         <section className="card">
