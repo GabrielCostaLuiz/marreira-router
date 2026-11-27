@@ -264,7 +264,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
               </div>
             ) : (
               <p className="t-sm t-muted">
-                Nenhum provedor conectado ainda. <Link href="/provedores">Conecte um provedor</Link> antes de criar a chave.
+                Nenhum provedor conectado ainda. <Link className="link" href="/provedores">Conecte um provedor</Link> antes de criar a chave.
               </p>
             )}
             {dados.pools.length > 0 && (
