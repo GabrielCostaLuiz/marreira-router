@@ -258,6 +258,41 @@ export function TabelaDeContas({
     roteador.refresh();
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível testar', mensagem: r.mensagem });
     const t = r.dados;
+    if (t.ok && t.vozes) {
+      // Provedor de fala (ElevenLabs): o teste é a lista de vozes, sem gastar crédito; o id vai em `voice`.
+      const vozes = t.vozes;
+      return mostrar({
+        ok: true,
+        titulo: `${t.ref} respondeu`,
+        mensagem: (
+          <div className="stack-3">
+            <p>
+              A chave foi aceita em {ms(t.latenciaMs)}, sem gastar crédito: {vozes.length === 1 ? '1 voz disponível' : `${vozes.length} vozes disponíveis`}. Se a conta estava em espera ou com erro,
+              voltou para a rota.
+            </p>
+            {vozes.length ? (
+              <>
+                <p className="t-muted">
+                  Em <code>/v1/audio/speech</code>, o id vai em <code>voice</code> (modelo <code>{t.ref.split('@')[0]}/eleven_v4</code>).
+                </p>
+                <dl className="kv">
+                  {vozes.slice(0, 8).map((v) => (
+                    <div key={v.id} className="kv-par">
+                      <dt>{v.nome}</dt>
+                      <dd>
+                        <code>{v.id}</code>
+                        {v.idioma ? ` · ${v.idioma}` : ''}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {vozes.length > 8 ? <p className="t-muted">E mais {vozes.length - 8}.</p> : null}
+              </>
+            ) : null}
+          </div>
+        ),
+      });
+    }
     if (t.ok) {
       return mostrar({
         ok: true,

@@ -22,10 +22,10 @@ describe('catálogo de provedores', () => {
     expect(itemDoCatalogo('glm')?.metodos).toEqual(['oauth', 'chave']); // chave de API ou login da z.ai
   });
 
-  it('prefixos únicos (viram o id do provedor) e nada de mídia', () => {
+  it('prefixos únicos (viram o id do provedor); de mídia, só os conferidos (hoje o ElevenLabs)', () => {
     const itens = catalogoDeProvedores();
     expect(new Set(itens.map((i) => i.prefixo)).size).toBe(itens.length);
-    expect(itens.find((i) => i.upstreamId === 'elevenlabs')).toBeUndefined();
+    expect(itens.filter((i) => i.soMidia).map((i) => i.upstreamId)).toEqual(['elevenlabs']);
   });
 });
 

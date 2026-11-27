@@ -27,8 +27,8 @@ export const ROTAS_DA_API: RotaDaApi[] = [
   { metodo: 'POST', caminho: '/v1/messages/count_tokens', formato: 'Anthropic', nota: 'Estimativa local, sem chamar provedor.', arquivo: 'v1/messages/count_tokens' },
   { metodo: 'POST', caminho: '/v1/embeddings', formato: 'OpenAI Embeddings', nota: 'Vetores de texto. O modelo leva o prefixo de um provedor que faça embeddings: openai/text-embedding-3-small.', arquivo: 'v1/embeddings' },
   { metodo: 'POST', caminho: '/v1/images/generations', formato: 'OpenAI Images', nota: 'Geração de imagem, pelo provedor que gera (prefixo/modelo).', arquivo: 'v1/images/generations' },
-  { metodo: 'POST', caminho: '/v1/audio/speech', formato: 'OpenAI Audio', nota: 'Texto em fala (TTS): devolve o áudio. A voz vai em voice.', arquivo: 'v1/audio/speech' },
-  { metodo: 'POST', caminho: '/v1/audio/transcriptions', formato: 'OpenAI Audio', nota: 'Áudio em texto (STT), em multipart/form-data: o arquivo em file.', arquivo: 'v1/audio/transcriptions' },
+  { metodo: 'POST', caminho: '/v1/audio/speech', formato: 'OpenAI Audio', nota: 'Texto em fala (TTS): devolve o áudio. ElevenLabs: el/eleven_v4, com o id da voz em voice (o Testar conta lista as vozes).', arquivo: 'v1/audio/speech' },
+  { metodo: 'POST', caminho: '/v1/audio/transcriptions', formato: 'OpenAI Audio', nota: 'Áudio em texto (STT), em multipart/form-data: o arquivo em file. ElevenLabs: el/scribe_v1.', arquivo: 'v1/audio/transcriptions' },
   {
     metodo: 'POST',
     caminho: '/v1beta/models/{modelo}:generateContent',

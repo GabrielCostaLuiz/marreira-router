@@ -42,6 +42,37 @@ export function serveOServico(upstreamId: string, servico: ServicoDeMidia): bool
 
 const registroDe = (upstreamId: string) => REGISTRY.find((e) => e.id === upstreamId);
 
+export type Voz = { id: string; nome: string; idioma: string | null };
+export type TesteSemCusto = { ok: true; vozes: Voz[] } | { ok: false; status: number; mensagem: string };
+
+/**
+ * Testa a chave de um provedor só de mídia SEM gastar crédito ("Testar conta" e a sondagem): no ElevenLabs, a lista de
+ * vozes (que ainda mostra ao painel os ids para usar em `voice`). Endereço e cabeçalho vêm do `ttsConfig` do registro.
+ * Sem cache, de propósito: o leitor de vozes do motor guarda 24 h por chave, e uma chave revogada passaria no teste.
+ * `null` = o provedor não tem teste sem custo.
+ */
+export async function testarSemCusto(upstreamId: string, credenciais: CredenciaisDoMotor, prazoMs = 20_000): Promise<TesteSemCusto | null> {
+  if (upstreamId !== 'elevenlabs') return null;
+  const config = registroDe(upstreamId)?.ttsConfig as { baseUrl?: string; authHeader?: string } | undefined;
+  if (!config?.baseUrl || !config.authHeader) return null;
+  const chave = typeof credenciais.apiKey === 'string' ? credenciais.apiKey : '';
+  if (!chave) return { ok: false, status: 401, mensagem: 'A conta não tem chave de API.' };
+  try {
+    const r = await fetch(`${new URL(config.baseUrl).origin}/v1/voices`, { headers: { [config.authHeader]: chave }, signal: AbortSignal.timeout(prazoMs) });
+    if (!r.ok) {
+      const corpo = (await r.json().catch(() => null)) as { detail?: { message?: string } | string } | null;
+      const detalhe = typeof corpo?.detail === 'string' ? corpo.detail : corpo?.detail?.message;
+      return { ok: false, status: r.status, mensagem: detalhe || `o provedor respondeu ${r.status}` };
+    }
+    const dados = (await r.json()) as { voices?: Array<{ voice_id?: string; name?: string; labels?: { language?: string } }> };
+    const vozes = (dados.voices ?? []).filter((v) => v.voice_id).map((v) => ({ id: v.voice_id as string, nome: v.name || (v.voice_id as string), idioma: v.labels?.language ?? null }));
+    return { ok: true, vozes };
+  } catch (erro) {
+    const e = erro as Error;
+    return { ok: false, status: e.name === 'TimeoutError' ? 504 : 0, mensagem: e.name === 'TimeoutError' ? `sem resposta em ${prazoMs / 1000} s` : e.message || 'falha de rede' };
+  }
+}
+
 export type ChamadaDeMidia = {
   servico: ServicoDeMidia;
   upstreamId: string;

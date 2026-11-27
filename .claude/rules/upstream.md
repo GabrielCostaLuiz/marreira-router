@@ -25,6 +25,9 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
 - **Catálogo de provedores do painel** = `src/upstream/catalogo.ts`, lido do registro do motor (fonte única: provedor
   novo chega pelo sync). O que o painel ainda não conecta (fluxo de login próprio, cookie, formulário de nuvem) fica no catálogo com o
   motivo em `pendente`. Provedor que só repassa (OpenRouter) não lista modelo de texto: serve pelo prefixo explícito.
+  Provedor SÓ de mídia (sem `llm` em `serviceKinds`) entra um a um em `MIDIA_CONFERIDA`, conferido de ponta a ponta
+  (rota, teste sem custo, sondagem): hoje só o ElevenLabs (`el`), testado pela lista de vozes (`testarSemCusto`, em
+  `src/upstream/midia.ts`, sem o cache de 24 h do motor). Os outros 38 (Deepgram, Voyage, Stability…) ficam fora até lá.
 - **Catálogo de MODELOS** (tabela `Model`) se completa pelo motor: `referenciaDoModelo` lê `getPricingForModel` e
   `getCapabilitiesForModel`; `src/server/catalogo.ts` cria só o que falta e só com preço conhecido (sem preço, o custo
   fica "sem preço", nunca zero inventado) e nunca sobrescreve. Roda ao conectar, criar compatível e ajustar provedor.

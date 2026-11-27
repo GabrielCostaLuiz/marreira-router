@@ -166,5 +166,6 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
 .auditoria-filtros .field { min-width: min(100%, 200px); }
 .auditoria-mudou summary { cursor: pointer; color: var(--ink-2); }
 .auditoria-mudou .kv { margin-top: var(--sp-2); gap: var(--sp-1) var(--sp-3); }
-.auditoria-campo { display: contents; }
+/* Par dt/dd dentro de .kv embrulhado num div (a chave do React mora nele): o div some do grid. */
+.kv-par { display: contents; }
 .auditoria-paginas { padding: var(--sp-4) var(--sp-5); justify-content: flex-end; border-top: 1px solid var(--line); }

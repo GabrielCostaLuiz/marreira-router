@@ -3,19 +3,18 @@
 // lê também a cota no provedor (conta nova aparece com os medidores sem esperar o primeiro uso). Chama o provedor de
 // verdade: só quando alguém clica.
 import { mensagemLegivel } from '@/engine/falhas';
-import type { JanelaLida } from '@/upstream';
+import type { JanelaLida, Voz } from '@/upstream';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import { auditar } from '@/server/auditoria';
 import { atualizarCotaDaConta } from '@/server/cotas';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
-import { chamarConta } from '@/server/proxy/executor';
-import { aplicarResultadoDaSonda, corpoDaSonda, PRAZO_DA_SONDA_S } from '@/server/tarefas/sondagem';
+import { aplicarResultadoDaSonda, sondarUmaConta } from '@/server/tarefas/sondagem';
 import { Recusa, type Ator } from './acao';
 
 export type TesteDaConta =
-  | { ok: true; ref: string; modelo: string; em: number; latenciaMs: number; cota: JanelaLida[] | null; semCota: string | null }
+  | { ok: true; ref: string; modelo: string; em: number; latenciaMs: number; cota: JanelaLida[] | null; semCota: string | null; vozes: Voz[] | null }
   | { ok: false; ref: string; modelo: string; em: number; status: number; mensagem: string; esperaAte: number | null; pedeLogin: boolean };
 
 export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaConta> {
@@ -31,18 +30,9 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
   const conta = foto.contas.find((c) => c.id === contaId);
   if (!conta) throw new Recusa('A conta ainda não está na foto do roteador. Tente de novo em alguns segundos.', 'Conta não encontrada');
 
-  const resultado = await chamarConta({
-    id: `teste-${contaId}-${Date.now()}`,
-    conta: { contaId, upstreamId: p.upstreamId, provedorId: p.id },
-    modelo,
-    endpoint: '/v1/chat/completions',
-    corpo: corpoDaSonda(modelo),
-    formato: 'openai',
-    cabecalhos: {},
-    userAgent: '',
-    prazoS: PRAZO_DA_SONDA_S,
-    servidor,
-  });
+  const sonda = await sondarUmaConta({ id: `teste-${contaId}-${Date.now()}`, conta: { contaId, upstreamId: p.upstreamId, provedorId: p.id }, modelo, servidor });
+  if (!sonda) throw new Recusa('Este provedor ainda não tem um teste que não gaste crédito. Use a conta numa requisição para conferir.', 'Sem teste sem custo');
+  const { resultado, vozes } = sonda;
   const desfecho = aplicarResultadoDaSonda({ conta, modelo, resultado, servidor, fuso: foto.padroes.fuso });
 
   let teste: TesteDaConta;
@@ -57,7 +47,7 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
       semCota = `Não foi possível ler a cota: ${(erro as Error).message}`;
     }
     invalidarFoto();
-    teste = { ok: true, ref, modelo, em: Date.now(), latenciaMs: resultado.latenciaMs, cota, semCota };
+    teste = { ok: true, ref, modelo, em: Date.now(), latenciaMs: resultado.latenciaMs, cota, semCota, vozes };
   } else {
     const falha = resultado.ok ? { status: 0, mensagem: '' } : resultado;
     teste = {

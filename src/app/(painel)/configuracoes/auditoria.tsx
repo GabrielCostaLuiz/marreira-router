@@ -93,7 +93,7 @@ export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosD
                             </summary>
                             <dl className="kv">
                               {mudou.map((m) => (
-                                <div key={m.campo} className="auditoria-campo">
+                                <div key={m.campo} className="kv-par">
                                   <dt className="t-mono">{m.campo}</dt>
                                   <dd>
                                     <span className="t-mono">{m.antes}</span> → <span className="t-mono">{m.depois}</span>
