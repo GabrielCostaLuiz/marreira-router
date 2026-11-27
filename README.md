@@ -115,7 +115,9 @@ repassa o stream sem bufferizar; no nginx, `proxy_buffering off` e `proxy_read_t
 proxy na frente, `MR_PROXIES_CONFIAVEIS=1`.
 
 Com **Traefik numa rede Docker externa `edge`** (o caso do servidor), ponha `MR_COMPOSE_EXTRA=docker-compose.edge.yml` no
-`.env.prod`: a app entra na rede com o nome `mrouter-app`, e a rota do Traefik aponta para `http://mrouter-app:20140`.
+`.env.prod`: a app entra na rede com o nome `mrouter-app`, e a rota do Traefik aponta para `http://mrouter-app:20140`. Docker sem
+bloco de endereço livre (`all predefined address pools have been fully subnetted`): acrescente
+`docker-compose.subrede.yml` ao `MR_COMPOSE_EXTRA` e escolha a sub-rede em `MR_SUBREDE`.
 
 **Backup:** o deploy faz um antes de migrar. Para o diário, um cron no servidor (o horário é o do servidor, quase sempre
 UTC: 07:00 UTC = 03:00 em Manaus):
