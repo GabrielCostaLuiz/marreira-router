@@ -5,12 +5,17 @@
 //   oscila-<tag>                   → o PRIMEIRO pedido de cada tag responde 500; os seguintes, sucesso (falha passageira)
 //   sem-uso                        → responde sem o campo `usage` (o motor precisa estimar)
 //   qualquer outro                 → sucesso, com o texto "Olá mundo"
+// GET /v1/models devolve MODELOS_LISTADOS no formato da OpenAI (o buscador de modelos do painel lê daqui).
 // O `model` da resposta é sempre MODELO_SERVIDO, para os testes verem o que o motor faz com ele.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export const MODELO_SERVIDO = 'modelo-servido-de-verdade';
 export const TEXTO = ['Olá', ' mundo'];
+export const MODELOS_LISTADOS = [
+  { id: 'modelo-a', object: 'model', owned_by: 'falso' },
+  { id: 'modelo-novo', object: 'model', owned_by: 'falso', name: 'Modelo Novo', context_length: 32_000 },
+];
 
 export type PedidoRecebido = { caminho: string; corpo: Record<string, unknown>; cabecalhos: IncomingMessage['headers'] };
 
@@ -130,6 +135,7 @@ export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
         return json(res, 500, { error: { message: 'Upstream hiccup', type: 'api_error', code: '500' } });
       }
       const atraso = Number(/lento-(\d+)/.exec(modelo)?.[1] ?? 0);
+      if (req.method === 'GET' && caminho.endsWith('/models')) return json(res, 200, { object: 'list', data: MODELOS_LISTADOS });
       if (caminho.endsWith('/chat/completions')) return await responderOpenAI(res, corpo, atraso);
       if (caminho.endsWith('/messages')) return await responderAnthropic(res, corpo, atraso);
       if (caminho.endsWith('/embeddings')) {

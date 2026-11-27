@@ -24,6 +24,7 @@ import {
   removerConta,
   trocarCredencial,
 } from '@/server/painel/provedores';
+import { acrescentarModelo, esquemaIdDoModelo, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
 
 const id = z.string().min(1).max(80);
@@ -112,6 +113,34 @@ export async function acaoMoverConta(contaId: string, direcao: unknown) {
   return executar('contas.operar', async (ator) => {
     await moverConta(id.parse(contaId), z.enum(['subir', 'descer']).parse(direcao), ator);
     atualizar();
+  });
+}
+
+// ─── Buscador e testador de modelos ──────────────────────────────────────────────────────────────────────────────
+// Listar e testar usam a credencial de uma conta (operação do dia a dia); acrescentar muda a configuração.
+
+const esquemaDaBusca = z.object({ contaId: id.nullish(), renovar: z.boolean().optional() }).optional();
+
+export async function acaoModelosDoProvedor(provedorId: string, opcoes?: unknown) {
+  return executar('contas.operar', async () => modelosDoProvedor(id.parse(provedorId), esquemaDaBusca.parse(opcoes) ?? {}));
+}
+
+export async function acaoModelosDeTodos() {
+  return executar('contas.operar', async () => modelosDeTodosOsProvedores());
+}
+
+export async function acaoTestarModelo(provedorId: string, dados: unknown) {
+  return executar('contas.operar', async (ator) =>
+    testarModelo(id.parse(provedorId), z.object({ modelo: esquemaIdDoModelo, contaId: id.nullish() }).parse(dados), ator),
+  );
+}
+
+export async function acaoAcrescentarModelo(provedorId: string, dados: unknown) {
+  return executar('roteamento.editar', async (ator) => {
+    const r = await acrescentarModelo(id.parse(provedorId), z.object({ modelo: esquemaIdDoModelo }).parse(dados), ator);
+    atualizar();
+    revalidatePath('/modelos');
+    return r;
   });
 }
 

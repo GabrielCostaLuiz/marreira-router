@@ -1,0 +1,222 @@
+// Buscador e testador de modelos de um provedor (cartão "Modelos servidos" e a busca geral da tela Modelos).
+//   - Lista: o que o provedor responde AO VIVO na rota de modelos dele (com a credencial de uma conta, sem custo)
+//     somado ao catálogo do motor. Cada modelo diz de onde veio. Guardada 5 min por conta: abrir o buscador de novo
+//     não pergunta ao provedor outra vez.
+//   - Teste: o pedido mínimo da sondagem ("ping", 1 token) àquele modelo, pela conta escolhida. Gasta 1 token. NÃO
+//     mexe no estado da conta (o "Testar conta" é quem faz isso): modelo inexistente não é defeito da conta.
+//   - Acrescentar: grava o modelo na lista servida do provedor, na hora, auditado.
+import { z } from 'zod';
+import { mensagemLegivel } from '@/engine/falhas';
+import { auditar } from '@/server/auditoria';
+import { completarCatalogoSemFalhar } from '@/server/catalogo';
+import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
+import { db } from '@/server/db';
+import { estadoVivo } from '@/server/estado';
+import { invalidarFoto, obterFoto } from '@/server/foto';
+import { CredencialIlegivel, garantirTokenValido, lerCredenciais } from '@/server/proxy/credenciais';
+import { chamarConta } from '@/server/proxy/executor';
+import { corpoDaSonda, PRAZO_DA_SONDA_S } from '@/server/tarefas/sondagem';
+import { listarModelosAoVivo, type ListaAoVivo } from '@/upstream';
+import { itemDoCatalogo } from '@/upstream/catalogo';
+import { Recusa, type Ator } from './acao';
+
+/** Id de modelo como o provedor escreve: sem espaço (pode ter `/`, `:`, `.`, `@`). Mesmo teto do "Ajustar provedor". */
+export const esquemaIdDoModelo = z
+  .string()
+  .trim()
+  .min(1, 'Informe o id do modelo.')
+  .max(160, 'Id de modelo com mais de 160 caracteres.')
+  .regex(/^\S+$/, 'Id de modelo não tem espaço.');
+
+/** De onde o modelo veio: a lista ao vivo, o catálogo do motor, as duas, ou só a lista servida (acrescentado à mão). */
+export type OrigemDoModelo = 'ao-vivo' | 'catalogo' | 'ambos' | 'manual';
+export type ModeloEncontrado = { id: string; nome: string | null; contexto: number | null; origem: OrigemDoModelo; servido: boolean };
+export type SituacaoAoVivo =
+  | { tipo: 'ok'; total: number; conta: string }
+  | { tipo: 'falhou'; conta: string; mensagem: string }
+  | { tipo: 'sem-conta' }
+  | { tipo: 'sem-lista' };
+export type ModelosDoProvedor = {
+  provedorId: string;
+  nome: string;
+  /** O provedor aceita qualquer id pelo prefixo (a lista é só sugestão). */
+  repassaModelos: boolean;
+  aoVivo: SituacaoAoVivo;
+  /** Conta pela qual o teste passa quando ninguém escolhe outra (a primeira ativa). */
+  contaPadrao: { id: string; ref: string } | null;
+  /** Contas do provedor, para escolher por qual o teste passa. */
+  contas: { id: string; ref: string; status: string }[];
+  modelos: ModeloEncontrado[];
+};
+
+const VALIDADE_DA_LISTA_MS = 5 * 60_000;
+const listas = new Map<string, { em: number; lista: ListaAoVivo | null }>();
+
+type Linha = { id: string; name: string; upstreamId: string; models: string[]; config: unknown; accounts: { id: string; alias: string; status: string }[] };
+
+async function linhaDoProvedor(provedorId: string): Promise<Linha> {
+  const p = await db().provider.findUnique({
+    where: { id: provedorId },
+    select: { id: true, name: true, upstreamId: true, models: true, config: true, accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }], select: { id: true, alias: true, status: true } } },
+  });
+  if (!p) throw new Recusa('Este provedor não existe mais.', 'Provedor não encontrado');
+  // O estado vivo do proxy por cima do banco (espera e erro chegam ao banco com atraso).
+  const vivo = estadoVivo().sobrepor((await obterFoto()).foto, Date.now());
+  const status = new Map(vivo.contas.map((c) => [c.id, c.status]));
+  return { ...p, accounts: p.accounts.map((a) => ({ ...a, status: status.get(a.id) ?? a.status })) };
+}
+
+/** A conta escolhida (tem de ser do provedor) ou a mais saudável agora (regra em `src/lib/conta-do-teste.ts`). */
+function contaDoProvedor(p: Linha, contaId?: string | null) {
+  if (contaId) {
+    const escolhida = p.accounts.find((a) => a.id === contaId);
+    if (!escolhida) throw new Recusa('Esta conta não é deste provedor (ou foi removida).', 'Conta não encontrada');
+    return escolhida;
+  }
+  return contaPadraoDoTeste(p.accounts);
+}
+
+async function credenciaisDaConta(p: Linha, contaId: string) {
+  const lidas = await garantirTokenValido(p.upstreamId, contaId, await lerCredenciais(contaId));
+  const baseUrl = (p.config as { baseUrl?: unknown } | null)?.baseUrl;
+  return { ...lidas, connectionId: contaId, providerSpecificData: { ...lidas.providerSpecificData, ...(typeof baseUrl === 'string' && baseUrl ? { baseUrl } : {}) } };
+}
+
+async function listaAoVivo(p: Linha, contaId: string, renovar: boolean): Promise<ListaAoVivo | null> {
+  const chave = `${p.id}:${contaId}`;
+  const guardada = listas.get(chave);
+  if (!renovar && guardada && Date.now() - guardada.em < VALIDADE_DA_LISTA_MS) return guardada.lista;
+  let lista: ListaAoVivo | null;
+  try {
+    lista = await listarModelosAoVivo(p.upstreamId, await credenciaisDaConta(p, contaId));
+  } catch (e) {
+    lista = { ok: false, url: '', status: e instanceof CredencialIlegivel ? 401 : 0, mensagem: (e as Error).message };
+  }
+  // Falha não fica guardada: a próxima abertura tenta de novo.
+  if (lista?.ok !== false) listas.set(chave, { em: Date.now(), lista });
+  return lista;
+}
+
+function refDaConta(p: Linha, conta: { alias: string }) {
+  return `${p.id}@${conta.alias}`;
+}
+
+/** Os modelos de um provedor: ao vivo (pela conta escolhida ou a primeira ativa) + catálogo do motor + os já servidos. */
+export async function modelosDoProvedor(provedorId: string, opcoes: { contaId?: string | null; renovar?: boolean } = {}): Promise<ModelosDoProvedor> {
+  const p = await linhaDoProvedor(provedorId);
+  const item = itemDoCatalogo(p.upstreamId);
+  const conta = contaDoProvedor(p, opcoes.contaId);
+  const lista = conta ? await listaAoVivo(p, conta.id, Boolean(opcoes.renovar)) : null;
+  const aoVivo: SituacaoAoVivo = !conta
+    ? { tipo: 'sem-conta' }
+    : !lista
+      ? { tipo: 'sem-lista' }
+      : lista.ok
+        ? { tipo: 'ok', total: lista.modelos.length, conta: refDaConta(p, conta) }
+        : { tipo: 'falhou', conta: refDaConta(p, conta), mensagem: `${lista.status ? `${lista.status}: ` : ''}${mensagemLegivel(lista.mensagem).slice(0, 240)}` };
+
+  const porId = new Map<string, ModeloEncontrado>();
+  const servidos = new Set(p.models);
+  for (const m of lista?.ok ? lista.modelos : []) porId.set(m.id, { id: m.id, nome: m.nome, contexto: m.contexto, origem: 'ao-vivo', servido: servidos.has(m.id) });
+  for (const m of item?.modelos ?? []) {
+    const ja = porId.get(m.id);
+    if (ja) porId.set(m.id, { ...ja, nome: ja.nome ?? (m.nome !== m.id ? m.nome : null), origem: 'ambos' });
+    else porId.set(m.id, { id: m.id, nome: m.nome !== m.id ? m.nome : null, contexto: null, origem: 'catalogo', servido: servidos.has(m.id) });
+  }
+  // Servido que nenhuma das duas fontes conhece (acrescentado à mão) também aparece, para dar para testar.
+  for (const m of p.models) if (!porId.has(m)) porId.set(m, { id: m, nome: null, contexto: null, origem: 'manual', servido: true });
+
+  const conhecidos = await db().model.findMany({ where: { id: { in: [...porId.keys()] } }, select: { id: true, name: true, contextTokens: true } });
+  for (const c of conhecidos) {
+    const m = porId.get(c.id)!;
+    porId.set(c.id, { ...m, nome: m.nome ?? (c.name !== c.id ? c.name : null), contexto: m.contexto ?? c.contextTokens ?? null });
+  }
+  return {
+    provedorId: p.id,
+    nome: p.name,
+    repassaModelos: item?.repassaModelos ?? !item,
+    aoVivo,
+    contaPadrao: conta ? { id: conta.id, ref: refDaConta(p, conta) } : null,
+    contas: p.accounts.map((a) => ({ id: a.id, ref: refDaConta(p, a), status: a.status })),
+    modelos: [...porId.values()].sort((a, b) => Number(b.servido) - Number(a.servido) || a.id.localeCompare(b.id)),
+  };
+}
+
+/** Os de todos os provedores, em paralelo (cada um com a sua conta padrão). Um provedor que falha não derruba os outros. */
+export async function modelosDeTodosOsProvedores(): Promise<ModelosDoProvedor[]> {
+  const provedores = await db().provider.findMany({ orderBy: { name: 'asc' }, select: { id: true, upstreamId: true } });
+  const comConversa = provedores.filter((p) => !itemDoCatalogo(p.upstreamId)?.soMidia);
+  const lidos = await Promise.allSettled(comConversa.map((p) => modelosDoProvedor(p.id)));
+  return lidos.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+}
+
+export type TesteDoModelo =
+  | { ok: true; modelo: string; conta: string; em: number; latenciaMs: number; modeloServido: string | null; resposta: string | null }
+  | { ok: false; modelo: string; conta: string; em: number; status: number; mensagem: string };
+
+/** O pedido mínimo àquele modelo pela conta escolhida (ou a primeira ativa). Chama o provedor de verdade: só no clique. */
+export async function testarModelo(provedorId: string, dados: { modelo: string; contaId?: string | null }, ator: Ator): Promise<TesteDoModelo> {
+  const modelo = esquemaIdDoModelo.parse(dados.modelo);
+  const p = await linhaDoProvedor(provedorId);
+  if (itemDoCatalogo(p.upstreamId)?.soMidia) throw new Recusa('Este provedor é só de mídia (fala, transcrição): o teste por modelo vale para conversa.', 'Sem teste de conversa');
+  const conta = contaDoProvedor(p, dados.contaId);
+  if (!conta) throw new Recusa('Este provedor não tem nenhuma conta para testar. Conecte uma conta primeiro.', 'Sem conta para testar');
+  const ref = refDaConta(p, conta);
+  const servidor = await obterFoto();
+  const resultado = await chamarConta({
+    id: `teste-modelo-${conta.id}-${Date.now()}`,
+    conta: { contaId: conta.id, upstreamId: p.upstreamId, provedorId: p.id },
+    modelo,
+    endpoint: '/v1/chat/completions',
+    corpo: corpoDaSonda(modelo),
+    formato: 'openai',
+    cabecalhos: {},
+    userAgent: '',
+    prazoS: PRAZO_DA_SONDA_S,
+    servidor,
+  });
+  let teste: TesteDoModelo;
+  if (resultado.ok) {
+    let modeloServido: string | null = null;
+    let resposta: string | null = null;
+    try {
+      const corpo = (await resultado.resposta.json()) as { model?: unknown; choices?: { message?: { content?: unknown } }[] };
+      modeloServido = typeof corpo.model === 'string' && corpo.model !== modelo ? corpo.model : null;
+      const texto = corpo.choices?.[0]?.message?.content;
+      resposta = typeof texto === 'string' && texto.trim() ? texto.trim().slice(0, 80) : null;
+    } catch {
+      // resposta sem corpo legível: o provedor atendeu, e é isso que o teste confere
+    }
+    teste = { ok: true, modelo, conta: ref, em: Date.now(), latenciaMs: resultado.latenciaMs, modeloServido, resposta };
+  } else {
+    teste = { ok: false, modelo, conta: ref, em: Date.now(), status: resultado.status, mensagem: mensagemLegivel(resultado.mensagem).slice(0, 300) };
+  }
+  await auditar({
+    atorId: ator.id,
+    atorNome: ator.nome,
+    acao: 'modelo.testado',
+    alvo: `${p.id}/${modelo}`,
+    detalhe: teste.ok ? `respondeu em ${teste.latenciaMs} ms pela conta ${ref}` : `${teste.status || 'sem resposta'} pela conta ${ref} · ${teste.mensagem.slice(0, 120)}`,
+    ip: ator.ip,
+  });
+  return teste;
+}
+
+/** Põe o modelo na lista servida do provedor (na hora). Já servido = nada muda. */
+export async function acrescentarModelo(provedorId: string, dados: { modelo: string }, ator: Ator): Promise<{ modelo: string; jaServido: boolean }> {
+  const modelo = esquemaIdDoModelo.parse(dados.modelo);
+  const p = await linhaDoProvedor(provedorId);
+  if (p.models.includes(modelo)) return { modelo, jaServido: true };
+  if (p.models.length >= 500) throw new Recusa('Este provedor já serve 500 modelos, o teto. Desligue algum antes.', 'Lista cheia');
+  const depois = [...p.models, modelo];
+  await db().provider.update({ where: { id: p.id }, data: { models: depois } });
+  invalidarFoto();
+  await completarCatalogoSemFalhar();
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.modelo-acrescentado', alvo: p.name, detalhe: modelo, ip: ator.ip, antes: { modelos: p.models }, depois: { modelos: depois } });
+  return { modelo, jaServido: false };
+}
+
+/** Para os testes: esquece as listas guardadas. */
+export function esquecerListasDeModelos() {
+  listas.clear();
+}
