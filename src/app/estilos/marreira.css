@@ -291,3 +291,14 @@ a.tab { text-decoration: none; }
 }
 .toast__acao:hover { background: color-mix(in srgb, var(--ink-inverse) 24%, transparent); }
 .toast__acao:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+
+/* Catálogo do "Conectar provedor": o texto do provedor nunca fica espremido. O selo "N conectada(s)" mora no bloco de
+   texto, e o botão desce para a linha de baixo (à direita) quando não sobra largura para o texto ao lado dele: sem
+   isso, "Adicionar conta" + selo deixavam ~60 px e "ag/ · Assinatura · 44 modelos" virava uma palavra por linha.
+   Especificidade maior que a do views.css (que carrega depois). */
+.catalog .cat-item { flex-wrap: wrap; row-gap: var(--sp-2); }
+.catalog .cat-item > .grow { flex: 1 1 120px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.catalog .cat-item > .grow .badge { margin-top: 4px; }
+.catalog .cat-item > .btn { margin-left: auto; }
+/* A coluna do catálogo pede 300 px (views.css); num celular de 360 px o modal só tem 279: a coluna encolhe até caber. */
+.dlg .catalog { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
