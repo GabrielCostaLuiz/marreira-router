@@ -146,3 +146,22 @@ declare module 'open-sse/services/provider.js' {
   /** Transporte do provedor que fala o formato do cliente, quando ele tem vários (DeepSeek: OpenAI e Claude). */
   export function resolveTransport(provider: string, sourceFormat: string): { format: string } | null;
 }
+
+declare module '@/lib/oauth/providers/index.js' {
+  /** Um provedor de login do 9router (só o que a fachada lê). */
+  export function getProvider(nome: string): { flowType: string };
+  export function getProviderNames(): string[];
+  export function generateAuthData(
+    nome: string,
+    redirectUri: string | null,
+    meta?: Record<string, unknown>,
+  ): Promise<{ authUrl: string | null; state: string; codeVerifier: string; codeChallenge: string; redirectUri: string | null; flowType: string }>;
+  export function exchangeTokens(nome: string, code: string, redirectUri: string, codeVerifier: string, state: string, meta?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  export function requestDeviceCode(nome: string, codeChallenge?: string, options?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  export function pollForToken(
+    nome: string,
+    deviceCode: string,
+    codeVerifier: string | null,
+    extraData?: Record<string, unknown>,
+  ): Promise<{ success: boolean; tokens?: Record<string, unknown>; error?: string; errorDescription?: string; pending?: boolean; fatal?: boolean }>;
+}

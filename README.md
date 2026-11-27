@@ -7,9 +7,8 @@ combos por estágios, chaves com escopo por conta e o rastro de cada decisão.
 Nasce do protótipo de interface (`Prototipos/marreira-router`) e reaproveita o motor de tradução e de provedores do
 [9router](https://github.com/decolua/9router) (MIT), corrigindo o que faltava nele.
 
-> **Status:** fase 1 em construção. Pronto até aqui: fundação (E0), motor do 9router integrado (E1), modelo de
-> dados com cofre (E2), motor de roteamento (E3), proxy `/v1` (E4), login + casca do painel (E5) e as telas com dados
-> reais (E6; falta só o login OAuth das assinaturas). Ver o [plano por etapas](#etapas-da-fase-1).
+> **Status:** fase 1 pronta e testada localmente (E0-E8), ainda sem servidor. O login das assinaturas pelo painel
+> está pronto e falta ser usado com uma conta de verdade. Ver o [plano por etapas](#etapas-da-fase-1).
 
 ## Stack
 
@@ -181,7 +180,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | pronto |
 | E4 | Proxy `/v1` (chat, messages, responses, models) | pronto, inclusive JSON schema no modo nativo de cada família (conta que não garante fica fora da rota) |
 | E5 | Login seguro + casca do painel | pronto (as telas com dados chegam na E6) |
-| E6 | Telas da fase 1 com dados reais | pronto: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota, Integrações, Endpoint, Pools, Modelos, Regras e Configurações (geral, padrões, equipe por convite). Conexão por chave, servidor local e compatível; falta o login OAuth das assinaturas (precisa de alguém entrar em cada conta) |
+| E6 | Telas da fase 1 com dados reais | pronto: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota, Integrações, Endpoint, Pools, Modelos, Regras e Configurações (geral, padrões, equipe por convite). Conexão por chave, servidor local, compatível e login da assinatura (navegador ou código de dispositivo; num servidor, cola-se o endereço de volta) |
 | E7 | Importar do 9router | pronto: Configurações → Importar (prévia, escolha das contas, combos e chave nova) e `pnpm importar:9router`. Credencial vai cifrada como veio; nenhum provedor é chamado |
 | E8 | Produção: Docker, compose, `scripts/deploy.sh` | pronto e testado local (deploy do zero, deploy repetido, migração quebrada, restauração, rotação, health 503); ainda não está em servidor nenhum |
 

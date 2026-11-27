@@ -147,3 +147,9 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
 
 /* Avatar de convite pendente: a pessoa ainda não entrou. */
 .avatar--pending { background: transparent; border: 1px dashed var(--line-strong, var(--line)); color: var(--ink-3); }
+
+/* Login pela conta da assinatura (Provedores): passos numerados e o código de dispositivo em destaque. Endereço longo
+   (o de volta, com o código) quebra em vez de estourar o modal. */
+.login-passos { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: var(--sp-3); overflow-wrap: anywhere; }
+.login-passos li { padding-left: 4px; }
+.login-codigo .inline-copy > span:first-child { font-family: var(--font-mono); font-size: 24px; font-weight: 600; letter-spacing: .12em; }

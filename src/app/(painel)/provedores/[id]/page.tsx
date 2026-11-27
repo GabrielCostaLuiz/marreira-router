@@ -30,7 +30,8 @@ export default async function DetalheDoProvedor({ params }: Props) {
   const permissoes = { editar: pode(usuario.papel, 'roteamento.editar'), operar: pode(usuario.papel, 'contas.operar') };
   // Credencial trocável pelo painel: a chave (ou o endereço do servidor local). OAuth e cookie só pela importação.
   const metodo = p.metodos.find((m) => m === 'chave' || m === 'servidor-local') ?? null;
-  const alvo = { modo: 'provedor' as const, provedorId: p.id, nome: p.nome, prefixo: p.id, tipo: p.tipo, metodos: p.metodos, aviso: p.aviso, cor: p.cor };
+  const login = p.metodos.includes('oauth') ? { upstreamId: p.upstreamId, nome: p.nome } : null;
+  const alvo = { modo: 'provedor' as const, provedorId: p.id, upstreamId: p.upstreamId, nome: p.nome, prefixo: p.id, tipo: p.tipo, metodos: p.metodos, aviso: p.aviso, cor: p.cor };
 
   return (
     <div className="stack-6">
@@ -89,7 +90,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
         </div>
         {p.contas.length ? (
           <div className="card__body card__body--flush table-wrap">
-            <TabelaDeContas contas={p.contas} prefixo={p.id} ponderada={p.estrategia === 'weighted'} cobraPorUso={p.tipo === 'apikey'} metodo={metodo} permissoes={permissoes} agora={agora} />
+            <TabelaDeContas contas={p.contas} prefixo={p.id} ponderada={p.estrategia === 'weighted'} cobraPorUso={p.tipo === 'apikey'} metodo={metodo} login={login} permissoes={permissoes} agora={agora} />
           </div>
         ) : (
           <div className="card__body">

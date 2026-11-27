@@ -14,11 +14,14 @@ import { seloDoProvedor } from '@/lib/selos';
 import type { ItemParaConectar } from '@/server/painel/provedores';
 import type { MetodoDeConexao, TipoDoProvedor } from '@/upstream/catalogo';
 import { acaoAdicionarConta, acaoConectarConta, acaoCriarProvedorCompativel } from './acoes';
+import { LoginDaConta } from './login';
+
+const ROTULO_DO_METODO: Partial<Record<MetodoDeConexao, string>> = { oauth: 'Entrar com a conta', chave: 'Chave de API' };
 
 /** Para quem a conta nova vai. */
 export type AlvoDaConta =
   | { modo: 'catalogo'; upstreamId: string; nome: string; prefixo: string; tipo: TipoDoProvedor; metodos: MetodoDeConexao[]; aviso: string | null; cor: string | null }
-  | { modo: 'provedor'; provedorId: string; nome: string; prefixo: string; tipo: TipoDoProvedor; metodos: MetodoDeConexao[]; aviso: string | null; cor: string | null }
+  | { modo: 'provedor'; provedorId: string; upstreamId: string; nome: string; prefixo: string; tipo: TipoDoProvedor; metodos: MetodoDeConexao[]; aviso: string | null; cor: string | null }
   | { modo: 'compativel' };
 
 const PADRAO_LOCAL = 'http://127.0.0.1:11434';
@@ -46,14 +49,32 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
   const [enviando, setEnviando] = useState(false);
   const [apelido, setApelido] = useState('');
   const [prefixo, setPrefixo] = useState('');
+  const [escolhido, setEscolhido] = useState<MetodoDeConexao | null>(null);
   const compativel = alvo?.modo === 'compativel';
-  const metodo: MetodoDeConexao = compativel ? 'chave' : (alvo?.metodos[0] ?? 'chave');
+  const metodos = alvo && alvo.modo !== 'compativel' ? alvo.metodos : [];
+  const metodo: MetodoDeConexao = compativel ? 'chave' : escolhido && metodos.includes(escolhido) ? escolhido : (metodos[0] ?? 'chave');
   const prefixoMostrado = compativel ? prefixo || 'prefixo' : (alvo?.prefixo ?? '');
 
   function fechar() {
     setApelido('');
     setPrefixo('');
+    setEscolhido(null);
     aoFechar();
+  }
+
+  function conectada(r: { ref: string; provedorId: string }) {
+    fechar();
+    mostrar({
+      ok: true,
+      titulo: 'Conta conectada',
+      mensagem: (
+        <>
+          <code>{r.ref}</code> já entra na rota pela estratégia do provedor. Chaves com “todas as contas” dele passam a usá-la; as com contas escolhidas, não: para essas, edite o escopo.
+        </>
+      ),
+    });
+    roteador.push(`/provedores/${r.provedorId}`);
+    roteador.refresh();
   }
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
@@ -92,18 +113,7 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
           : await acaoAdicionarConta(alvo.provedorId, conta);
     setEnviando(false);
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível conectar', mensagem: r.mensagem });
-    fechar();
-    mostrar({
-      ok: true,
-      titulo: 'Conta conectada',
-      mensagem: (
-        <>
-          <code>{r.dados.ref}</code> já entra na rota pela estratégia do provedor. Chaves com “todas as contas” dele passam a usá-la; as com contas escolhidas, não: para essas, edite o escopo.
-        </>
-      ),
-    });
-    roteador.push(`/provedores/${r.dados.provedorId}`);
-    roteador.refresh();
+    conectada(r.dados);
   }
 
   const titulo = !alvo ? '' : alvo.modo === 'compativel' ? 'Provedor compatível' : `Nova conta · ${alvo.nome}`;
@@ -113,157 +123,175 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
       ? 'Aponte para o servidor local. Cada conta é uma máquina.'
       : metodo === 'sem-credencial'
         ? 'Este provedor não pede credencial.'
+        : metodo === 'oauth'
+          ? 'Login pela conta da assinatura: sem copiar chave nenhuma.'
         : 'A chave vai direto para o cofre cifrado. Depois, só os 4 últimos caracteres ficam visíveis.';
 
   return (
     <Dialogo aberto={alvo !== null} aoFechar={fechar} rotuloId="dlg-conta">
-      <form noValidate onSubmit={enviar} className="dlg__form">
-        <header className="dlg__head">
-          <div className="grow">
+      <header className="dlg__head">
+        <div className="grow stack-3">
+          <div>
             <h2 id="dlg-conta">{titulo}</h2>
             <p>{descricao}</p>
           </div>
-          <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={fechar}>
-            <Icone nome="x" />
-          </button>
-        </header>
-        <div className="dlg__body">
-          <div className="stack-4">
-            {alvo && alvo.modo !== 'compativel' && alvo.aviso ? (
-              <div className="callout callout--caution">
-                <Icone nome="alert" />
-                <div className="callout__body">
-                  <span>{alvo.aviso}</span>
-                </div>
-              </div>
-            ) : null}
-            <div className="form-grid">
-              {compativel ? (
-                <>
-                  <div className="field">
-                    <label htmlFor="c-nome">
-                      Nome do provedor <span className="field__req">*</span>
-                    </label>
-                    <input className="input" id="c-nome" name="nome" required maxLength={60} placeholder="vLLM da empresa" />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="c-prefixo">
-                      Prefixo <span className="field__req">*</span>
-                    </label>
-                    <input
-                      className="input input--mono"
-                      id="c-prefixo"
-                      name="prefixo"
-                      required
-                      pattern="[a-z][a-z0-9\-]{1,15}"
-                      title="2 a 16 caracteres, começando por letra: letras minúsculas, números e hífen"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={prefixo}
-                      onChange={(e) => setPrefixo(e.currentTarget.value)}
-                      placeholder="vllm"
-                    />
-                    <span className="field__hint">
-                      O cliente chama <code>{prefixoMostrado}/modelo</code>.
-                    </span>
-                  </div>
-                  <div className="field">
-                    <label htmlFor="c-formato">Formato</label>
-                    <select className="select" id="c-formato" name="formato" defaultValue="openai-chat">
-                      {FORMATOS.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.rotulo}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label htmlFor="c-url">
-                      Endereço base <span className="field__req">*</span>
-                    </label>
-                    <input className="input input--mono" id="c-url" name="baseUrl" type="url" required placeholder="http://10.0.0.5:8000/v1" spellCheck={false} />
-                    <span className="field__hint">Sem o caminho final: o roteador acrescenta /chat/completions, /responses ou /messages.</span>
-                  </div>
-                  <div className="field span-2">
-                    <label htmlFor="c-modelos">
-                      Modelos <span className="field__req">*</span>
-                    </label>
-                    <textarea className="input input--mono" id="c-modelos" name="modelos" required rows={3} placeholder={'qwen3-coder-30b\nllama-4-scout'} spellCheck={false} />
-                    <span className="field__hint">Um por linha, como o endpoint os chama.</span>
-                  </div>
-                </>
-              ) : null}
-              <div className="field">
-                <label htmlFor="a-alias">
-                  Apelido da conta <span className="field__req">*</span>
+          {metodos.length > 1 ? (
+            <div className="seg" role="radiogroup" aria-label="Como conectar">
+              {metodos.map((m) => (
+                <label key={m}>
+                  <input type="radio" name="conta-metodo" checked={metodo === m} onChange={() => setEscolhido(m)} />
+                  {ROTULO_DO_METODO[m] ?? m}
                 </label>
-                <input
-                  className="input input--mono"
-                  id="a-alias"
-                  name="alias"
-                  required
-                  pattern="[a-z0-9][a-z0-9\-]{1,23}"
-                  title="2 a 24 caracteres: letras minúsculas, números e hífen"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={apelido}
-                  onChange={(e) => setApelido(e.currentTarget.value)}
-                  placeholder="trabalho"
-                />
-                <span className="field__hint">
-                  É o nome no seletor: <code>{`${prefixoMostrado}/modelo@${apelido || 'apelido'}`}</code>
-                </span>
-              </div>
-              <div className="field">
-                <label htmlFor="a-rotulo">Nome de exibição</label>
-                <input className="input" id="a-rotulo" name="rotulo" maxLength={60} placeholder="Conta do trabalho" />
-              </div>
-              <div className="field span-2">
-                <label htmlFor="a-tags">Etiquetas</label>
-                <input className="input input--mono" id="a-tags" name="etiquetas" placeholder="time, pesado" autoComplete="off" spellCheck={false} />
-                <span className="field__hint">
-                  Separadas por vírgula. Chaves e seletores escolhem por etiqueta: <code>@tag:time</code>.
-                </span>
-              </div>
-              {metodo === 'servidor-local' ? (
-                <div className="field span-2">
-                  <label htmlFor="a-url">
-                    Endereço do servidor <span className="field__req">*</span>
-                  </label>
-                  <input className="input input--mono" id="a-url" name="url" type="url" required defaultValue={PADRAO_LOCAL} spellCheck={false} />
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={fechar}>
+          <Icone nome="x" />
+        </button>
+      </header>
+      {alvo && alvo.modo !== 'compativel' && metodo === 'oauth' ? (
+        <LoginDaConta key={alvo.upstreamId} upstreamId={alvo.upstreamId} nome={alvo.nome} prefixo={alvo.prefixo} aviso={alvo.aviso} aoConcluir={conectada} aoCancelar={fechar} />
+      ) : (
+        <form noValidate onSubmit={enviar} className="dlg__form">
+          <div className="dlg__body">
+            <div className="stack-4">
+              {alvo && alvo.modo !== 'compativel' && alvo.aviso ? (
+                <div className="callout callout--caution">
+                  <Icone nome="alert" />
+                  <div className="callout__body">
+                    <span>{alvo.aviso}</span>
+                  </div>
                 </div>
               ) : null}
-              {metodo === 'chave' ? (
-                <div className="field span-2">
-                  <label htmlFor="a-chave">
-                    Chave de API {compativel ? null : <span className="field__req">*</span>}
+              <div className="form-grid">
+                {compativel ? (
+                  <>
+                    <div className="field">
+                      <label htmlFor="c-nome">
+                        Nome do provedor <span className="field__req">*</span>
+                      </label>
+                      <input className="input" id="c-nome" name="nome" required maxLength={60} placeholder="vLLM da empresa" />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="c-prefixo">
+                        Prefixo <span className="field__req">*</span>
+                      </label>
+                      <input
+                        className="input input--mono"
+                        id="c-prefixo"
+                        name="prefixo"
+                        required
+                        pattern="[a-z][a-z0-9\-]{1,15}"
+                        title="2 a 16 caracteres, começando por letra: letras minúsculas, números e hífen"
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={prefixo}
+                        onChange={(e) => setPrefixo(e.currentTarget.value)}
+                        placeholder="vllm"
+                      />
+                      <span className="field__hint">
+                        O cliente chama <code>{prefixoMostrado}/modelo</code>.
+                      </span>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="c-formato">Formato</label>
+                      <select className="select" id="c-formato" name="formato" defaultValue="openai-chat">
+                        {FORMATOS.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.rotulo}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="c-url">
+                        Endereço base <span className="field__req">*</span>
+                      </label>
+                      <input className="input input--mono" id="c-url" name="baseUrl" type="url" required placeholder="http://10.0.0.5:8000/v1" spellCheck={false} />
+                      <span className="field__hint">Sem o caminho final: o roteador acrescenta /chat/completions, /responses ou /messages.</span>
+                    </div>
+                    <div className="field span-2">
+                      <label htmlFor="c-modelos">
+                        Modelos <span className="field__req">*</span>
+                      </label>
+                      <textarea className="input input--mono" id="c-modelos" name="modelos" required rows={3} placeholder={'qwen3-coder-30b\nllama-4-scout'} spellCheck={false} />
+                      <span className="field__hint">Um por linha, como o endpoint os chama.</span>
+                    </div>
+                  </>
+                ) : null}
+                <div className="field">
+                  <label htmlFor="a-alias">
+                    Apelido da conta <span className="field__req">*</span>
                   </label>
-                  <input className="input input--mono" id="a-chave" name="chave" type="password" required={!compativel} minLength={8} autoComplete="off" spellCheck={false} placeholder="sk-…" />
+                  <input
+                    className="input input--mono"
+                    id="a-alias"
+                    name="alias"
+                    required
+                    pattern="[a-z0-9][a-z0-9\-]{1,23}"
+                    title="2 a 24 caracteres: letras minúsculas, números e hífen"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={apelido}
+                    onChange={(e) => setApelido(e.currentTarget.value)}
+                    placeholder="trabalho"
+                  />
                   <span className="field__hint">
-                    {compativel ? 'Deixe em branco se o endpoint não pede chave. ' : ''}Guardada com AES-256-GCM; nunca volta para a tela.
+                    É o nome no seletor: <code>{`${prefixoMostrado}/modelo@${apelido || 'apelido'}`}</code>
                   </span>
                 </div>
-              ) : null}
-              {compativel || alvo?.tipo === 'apikey' ? (
-                <div className="field span-2">
-                  <label htmlFor="a-teto">Teto de gasto por mês (US$)</label>
-                  <input className="input" id="a-teto" name="teto" type="number" min={0} step="1" inputMode="decimal" placeholder="Sem teto" />
-                  <span className="field__hint">Ao atingir, a conta sai da rota até o mês virar.</span>
+                <div className="field">
+                  <label htmlFor="a-rotulo">Nome de exibição</label>
+                  <input className="input" id="a-rotulo" name="rotulo" maxLength={60} placeholder="Conta do trabalho" />
                 </div>
-              ) : null}
+                <div className="field span-2">
+                  <label htmlFor="a-tags">Etiquetas</label>
+                  <input className="input input--mono" id="a-tags" name="etiquetas" placeholder="time, pesado" autoComplete="off" spellCheck={false} />
+                  <span className="field__hint">
+                    Separadas por vírgula. Chaves e seletores escolhem por etiqueta: <code>@tag:time</code>.
+                  </span>
+                </div>
+                {metodo === 'servidor-local' ? (
+                  <div className="field span-2">
+                    <label htmlFor="a-url">
+                      Endereço do servidor <span className="field__req">*</span>
+                    </label>
+                    <input className="input input--mono" id="a-url" name="url" type="url" required defaultValue={PADRAO_LOCAL} spellCheck={false} />
+                  </div>
+                ) : null}
+                {metodo === 'chave' ? (
+                  <div className="field span-2">
+                    <label htmlFor="a-chave">
+                      Chave de API {compativel ? null : <span className="field__req">*</span>}
+                    </label>
+                    <input className="input input--mono" id="a-chave" name="chave" type="password" required={!compativel} minLength={8} autoComplete="off" spellCheck={false} placeholder="sk-…" />
+                    <span className="field__hint">
+                      {compativel ? 'Deixe em branco se o endpoint não pede chave. ' : ''}Guardada com AES-256-GCM; nunca volta para a tela.
+                    </span>
+                  </div>
+                ) : null}
+                {compativel || alvo?.tipo === 'apikey' ? (
+                  <div className="field span-2">
+                    <label htmlFor="a-teto">Teto de gasto por mês (US$)</label>
+                    <input className="input" id="a-teto" name="teto" type="number" min={0} step="1" inputMode="decimal" placeholder="Sem teto" />
+                    <span className="field__hint">Ao atingir, a conta sai da rota até o mês virar.</span>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
-        <footer className="dlg__foot">
-          <button type="button" className="btn" onClick={fechar}>
-            Cancelar
-          </button>
-          <button type="submit" className="btn btn--primary" disabled={enviando}>
-            <Icone nome="plus" />
-            {enviando ? 'Conectando…' : compativel ? 'Criar provedor' : 'Conectar conta'}
-          </button>
-        </footer>
-      </form>
+          <footer className="dlg__foot">
+            <button type="button" className="btn" onClick={fechar}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn--primary" disabled={enviando}>
+              <Icone nome="plus" />
+              {enviando ? 'Conectando…' : compativel ? 'Criar provedor' : 'Conectar conta'}
+            </button>
+          </footer>
+        </form>
+      )}
     </Dialogo>
   );
 }

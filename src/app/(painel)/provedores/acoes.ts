@@ -1,10 +1,11 @@
 'use server';
 // Ações da tela de Provedores e contas. Sessão e permissão conferidas no servidor por `executar`; os dados passam
 // pelo mesmo esquema Zod da operação. Conectar, editar, trocar credencial, remover e ajustar o provedor mudam a
-// configuração (`roteamento.editar`); pausar, religar e mover a prioridade são operação do dia a dia (`contas.operar`).
+// configuração (`roteamento.editar`), e o login pela conta da assinatura também; pausar, religar e mover a prioridade são operação do dia a dia (`contas.operar`).
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { executar } from '@/server/painel/acao';
+import { cancelarLogin, comecarLogin, concluirComEndereco, consultarLogin } from '@/server/painel/login-oauth';
 import {
   adicionarConta,
   ajustarProvedor,
@@ -101,4 +102,36 @@ export async function acaoMoverConta(contaId: string, direcao: unknown) {
     await moverConta(id.parse(contaId), z.enum(['subir', 'descer']).parse(direcao), ator);
     atualizar();
   });
+}
+
+// ─── Login pela conta da assinatura (OAuth) ──────────────────────────────────────────────────────────────────────
+
+const esquemaDestino = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('nova'), alias: z.string().trim().max(24), rotulo: z.string().trim().max(60) }),
+  z.object({ tipo: z.literal('conta'), contaId: id }),
+]);
+
+export async function acaoComecarLogin(upstreamId: string, destino: unknown) {
+  return executar('roteamento.editar', (ator) => comecarLogin(id.parse(upstreamId), esquemaDestino.parse(destino), ator));
+}
+
+export async function acaoConcluirLogin(loginId: string, colado: string) {
+  return executar('roteamento.editar', async (ator) => {
+    const r = await concluirComEndereco(id.parse(loginId), z.string().max(8192).parse(colado), ator);
+    atualizar();
+    return r;
+  });
+}
+
+/** O modal chama a cada poucos segundos: código de dispositivo liberado, ou retorno concluído pela rota /callback. */
+export async function acaoConsultarLogin(loginId: string) {
+  return executar('roteamento.editar', async (ator) => {
+    const r = await consultarLogin(id.parse(loginId), ator);
+    if (r.estado === 'pronto') atualizar();
+    return r;
+  });
+}
+
+export async function acaoCancelarLogin(loginId: string) {
+  return executar('roteamento.editar', async (ator) => cancelarLogin(id.parse(loginId), ator));
 }
