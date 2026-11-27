@@ -1,6 +1,7 @@
 // Estado VIVO das contas, em memória: espera, circuito, falhas seguidas, rodízio, afinidade de sessão e estatística
 // (latência e tokens recentes). É o que muda a cada requisição; o banco recebe as mudanças de status de forma
 // assíncrona (o painel e um reinício leem de lá), sem segurar a resposta ao cliente.
+import { COTA_ALTA_PCT, pressao } from '@/engine/estrategias';
 import type { EfeitoNaConta } from '@/engine/falhas';
 import type { Conta, Estatistica, Foto } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
@@ -44,7 +45,10 @@ export class EstadoVivo {
     return v;
   }
 
-  /** A foto do banco com o estado vivo por cima. Circuito aberto cuja espera passou vira meio-aberto (sondagem). */
+  /**
+   * A foto do banco com o estado vivo por cima. Circuito aberto cuja espera passou vira meio-aberto (sondagem). Conta
+   * em dia com uma janela de cota a partir de 90% aparece como "Cota alta" (derivado da cota lida, nunca gravado).
+   */
   sobrepor(foto: Foto, agora: number): Foto {
     const contas = foto.contas.map((c) => {
       const v = this.contas.get(c.id);
@@ -57,10 +61,11 @@ export class EstadoVivo {
             ultimoErro: v.ultimoErro !== undefined ? v.ultimoErro : c.ultimoErro,
           }
         : c;
-      if (mesclada.circuito === 'open' && mesclada.status !== 'error' && mesclada.cooldownAte !== null && mesclada.cooldownAte <= agora) {
-        return { ...mesclada, circuito: 'half' as const };
+      const comCota: Conta = mesclada.status === 'ok' && pressao(mesclada) >= COTA_ALTA_PCT ? { ...mesclada, status: 'warn' } : mesclada;
+      if (comCota.circuito === 'open' && comCota.status !== 'error' && comCota.cooldownAte !== null && comCota.cooldownAte <= agora) {
+        return { ...comCota, circuito: 'half' as const };
       }
-      return mesclada;
+      return comCota;
     });
     const estatisticas: Record<string, Estatistica> = {};
     for (const [id, v] of this.contas) estatisticas[id] = this.estatistica(v, agora);

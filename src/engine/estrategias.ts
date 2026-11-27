@@ -18,6 +18,9 @@ type Contexto = {
 const porPrioridade = (a: Entrada, b: Entrada) => a.conta.prioridade - b.conta.prioridade || a.conta.alias.localeCompare(b.conta.alias);
 
 /** Pressão de cota: o maior uso entre as janelas da conta (0 quando o provedor não informa). */
+/** A partir daqui a conta aparece como "Cota alta" (só aviso: continua servindo, a estratégia de cota a deixa por último). */
+export const COTA_ALTA_PCT = 90;
+
 export function pressao(conta: Conta): number {
   return conta.cotas.length ? Math.max(...conta.cotas.map((c) => c.usadoPct)) : 0;
 }

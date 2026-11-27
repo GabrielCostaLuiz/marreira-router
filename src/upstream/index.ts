@@ -20,6 +20,7 @@ export type {
 } from 'open-sse/handlers/chatCore.js';
 export { comTentativa, lerUso, tentativaAtual } from './contexto';
 export { comoChegaOSchema, pedeJsonSchema, type ChegadaDoSchema } from './saida-estruturada';
+export { lerCotaNoProvedor, normalizarJanelas, type CotaLida, type JanelaLida } from './cotas';
 export {
   consultarDispositivo,
   fluxoDoLogin,

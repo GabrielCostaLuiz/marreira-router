@@ -13,6 +13,7 @@ execução; nunca duas execuções da mesma ao mesmo tempo, timers com `unref()`
 | Tarefa | O que faz |
 |---|---|
 | `faxina-do-registro` (`faxina.ts`, de hora em hora) | apaga `RequestLog` (e as tentativas, em cascata) mais velho que `security.retentionDays`, em lotes de 5 mil. `UsageDaily` (orçamentos) e `AuditLog` ficam |
+| `leitura-de-cota` (`cotas.ts`, a cada 10 min) | lê a cota das contas usadas nos últimos 7 dias pelo leitor do motor (`src/server/cotas.ts` → `lerCotaNoProvedor`) e grava `QuotaWindow` (janela que sumiu é apagada); provedor sem leitor no motor não é consultado de novo no processo |
 | `sondagem-de-contas` (`sondagem.ts`, a cada minuto) | quando vence a espera de conta MARCADA pelo executor (429 com renovação anunciada além do teto, ou circuito aberto), manda um pedido mínimo (`ping`, 1 token, sem stream) pelo `chamarConta` do proxy: voltou limpa como sucesso; falhou aplica o mesmo efeito de uma requisição |
 | `renovacao-de-tokens` (`renovacao.ts`, a cada 5 min) | renova o token de quem o executor do provedor diz que precisa (antecedência própria; Codex também pela idade do refresh token), uma conta por vez, com a MESMA trava por conta do proxy (`renovarSePreciso`) |
 

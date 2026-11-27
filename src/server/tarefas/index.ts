@@ -2,6 +2,7 @@
 // vez por processo (o registro fica no globalThis: o Next pode carregar o módulo mais de uma vez). Cada tarefa roda
 // com intervalo próprio, nunca duas execuções da mesma ao mesmo tempo, e erro vira linha de log, nunca queda.
 import { logDaArea } from '@/lib/log';
+import { lerCotas } from './cotas';
 import { faxinaDoRegistro } from './faxina';
 import { renovarTokens } from './renovacao';
 import { sondarContas } from './sondagem';
@@ -14,6 +15,8 @@ export const TAREFAS: Tarefa[] = [
   { nome: 'faxina-do-registro', intervaloMs: 3_600_000, primeiraEmMs: 60_000, rodar: () => faxinaDoRegistro() },
   // A cada 5 min: cabe na menor antecedência dos executores (5 min), então nenhum token vence entre duas rodadas.
   { nome: 'renovacao-de-tokens', intervaloMs: 300_000, primeiraEmMs: 120_000, rodar: () => renovarTokens() },
+  // A cada 10 min: a cota das contas em uso (a estratégia "Cliente de cota" e a Visão geral leem dela).
+  { nome: 'leitura-de-cota', intervaloMs: 600_000, primeiraEmMs: 180_000, rodar: () => lerCotas() },
   // A cada minuto: a conta marcada é sondada logo que a espera vence, antes de uma requisição de cliente pagar a tentativa.
   { nome: 'sondagem-de-contas', intervaloMs: 60_000, primeiraEmMs: 90_000, rodar: () => sondarContas() },
 ];
