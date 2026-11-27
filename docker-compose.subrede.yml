@@ -1,0 +1,8 @@
+# Servidor cujo Docker esgotou os blocos de endereço padrão ("all predefined address pools have been fully subnetted",
+# o caso do horus): a rede interna da app (app, Postgres e migrador) ganha uma sub-rede fixa, escolhida no .env.prod.
+# Liga pelo MR_COMPOSE_EXTRA (junto dos outros extras, separados por espaço) + MR_SUBREDE.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: "${MR_SUBREDE:?defina MR_SUBREDE no .env.prod, por exemplo 10.90.20.0/24, fora das redes do host}"
