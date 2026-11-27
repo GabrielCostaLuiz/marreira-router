@@ -36,6 +36,10 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
 - Aliases que o motor usa (`open-sse/*`, `@/lib/usageDb.js`, `@/lib/dataDir.js`, `open`, `ora`, `chalk`…) moram nos
   `paths` do `tsconfig.json` (fonte única). O Vitest os deriva de lá (`tools/aliases-do-tsconfig.ts`), porque o
   `tsconfigPaths` do Vite não vale para arquivos fora do `include` (o `vendor/` é excluído do typecheck).
+- **Logotipos dos provedores**: o sync copia `public/providers` do upstream para `public/logos/` (servido em `/logos/`, fora
+  do login no `src/proxy.ts`, levado à imagem pelo Dockerfile) e gera `src/lib/logos-dos-provedores.json` (prefixo do
+  provedor → arquivo; o prefixo de um nunca pega o logotipo de outro). Não editar nenhum dos dois à mão; o guarda é
+  `src/lib/selos.test.ts`.
 - Depois de qualquer sync: `pnpm test` (suíte de contrato `src/upstream/contrato.test.ts`, contra o provedor de mentira
   `src/upstream/teste/provedor-falso.ts`) **e** `pnpm build` (o bundler acha coisas que o Vitest não acha).
 

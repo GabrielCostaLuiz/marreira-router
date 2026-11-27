@@ -4,7 +4,7 @@
 #   deps      → pnpm install (lockfile congelado)
 #   build     → prisma generate + next build (webpack)
 #   migrador  → `prisma migrate deploy`: aplica só as migrações pendentes; com drift ou erro, FALHA (nunca reseta)
-#   app       → só o servidor standalone, os estáticos e o worker do DeepSeek (o motor o carrega do disco em runtime)
+#   app       → só o servidor standalone, os estáticos (.next/static e public/) e o worker do DeepSeek (o motor o carrega do disco em runtime)
 #
 # Uso: docker-compose.prod.yml + scripts/deploy.sh (ver README, "Produção").
 
@@ -48,6 +48,8 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
+# Estáticos servidos pela raiz (os logotipos dos provedores em /logos/): o standalone não leva o public/ sozinho.
+COPY --from=build --chown=node:node /app/public ./public
 # O motor do 9router abre o worker do DeepSeek pelo caminho no disco (src/upstream/shims/dataDir.ts), fora do bundle.
 COPY --from=build --chown=node:node /app/vendor/9router/open-sse/lib/deepseek-pow-worker.mjs /app/vendor/9router/open-sse/lib/deepseek-pow-hash.js ./vendor/9router/open-sse/lib/
 # "type": "module" SÓ nesta pasta da imagem (só tem o worker e o hash): sem ele o Node avisa no log a cada worker. O

@@ -9,11 +9,14 @@
 // e é candidato a PR no upstream). Patch que não encaixa mais faz o sync FALHAR: o upstream mudou aquele trecho, e é
 // preciso decidir se o patch ainda é necessário. O que é nosso dentro de `vendor/9router/` está em NOSSOS e nunca é
 // sobrescrito. Depois do sync: revisar o diff e rodar `pnpm test` (a suíte de contrato em `src/upstream/`).
+//
+// Os logotipos dos provedores (`public/providers` do upstream, um arquivo por id do motor) vão para o `public/logos/` do
+// app, e o mapa "id do provedor no Marreira Router → arquivo" é gerado em `src/lib/logos-dos-provedores.json`.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = 'https://github.com/decolua/9router.git';
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,6 +34,12 @@ export const COPIAR = [
   'src/shared/constants/providers.js',
   'src/shared/constants/providersDisplay.js',
 ];
+
+/** Logotipos: pasta do upstream → pasta do app servida em `/logos/` (fora de `vendor/`: o Next só serve o `public/`). */
+export const LOGOS = { de: 'public/providers', para: 'public/logos' };
+const MAPA_DE_LOGOS = join(RAIZ, 'src', 'lib', 'logos-dos-provedores.json');
+/** Ordem de preferência quando o mesmo id tem mais de um formato. */
+const FORMATOS_DE_LOGO = ['svg', 'png', 'webp', 'jpg'];
 
 /** Arquivos NOSSOS dentro de `vendor/9router/` (adaptadores que o upstream importa por caminho relativo). */
 export const NOSSOS = ['src/lib/db/helpers/kvStore.js', 'package.json', 'UPSTREAM.json', 'NOTICE.md'];
@@ -79,7 +88,44 @@ function aplicarPatches() {
   return arquivos;
 }
 
-function principal() {
+/**
+ * Copia os logotipos e gera o mapa. A chave principal é o PREFIXO (`uiAlias || alias`, o id do provedor no Marreira
+ * Router, como em `src/upstream/catalogo.ts`); os outros apelidos e os ids sem entrada no registro entram só onde a
+ * chave está livre, para o prefixo de um provedor nunca pegar o logotipo de outro.
+ */
+async function copiarLogos(origem) {
+  const de = join(origem, LOGOS.de);
+  if (!existsSync(de)) throw new Error(`O upstream não tem mais ${LOGOS.de}: revisar LOGOS.`);
+  const para = join(RAIZ, LOGOS.para);
+  rmSync(para, { recursive: true, force: true });
+  cpSync(de, para, { recursive: true });
+
+  const porId = new Map();
+  for (const nome of readdirSync(para).sort()) {
+    const m = /^(.+)\.([a-z]+)$/.exec(nome);
+    if (!m || !FORMATOS_DE_LOGO.includes(m[2])) continue;
+    const atual = porId.get(m[1]);
+    const formatoAtual = atual?.split('.').pop();
+    if (!atual || FORMATOS_DE_LOGO.indexOf(m[2]) < FORMATOS_DE_LOGO.indexOf(formatoAtual)) porId.set(m[1], nome);
+  }
+  const registro = join(DESTINO, 'open-sse', 'providers', 'registry', 'index.js');
+  const { default: REGISTRY } = await import(pathToFileURL(registro).href);
+  const mapa = {};
+  for (const e of REGISTRY) {
+    const prefixo = e.uiAlias || e.alias || e.id;
+    if (porId.has(e.id)) mapa[prefixo] = porId.get(e.id);
+  }
+  for (const e of REGISTRY) {
+    if (!porId.has(e.id)) continue;
+    for (const apelido of [e.id, e.alias, e.uiAlias]) if (apelido && !(apelido in mapa)) mapa[apelido] = porId.get(e.id);
+  }
+  for (const [id, nome] of porId) if (!(id in mapa)) mapa[id] = nome;
+  const ordenado = Object.fromEntries(Object.entries(mapa).sort(([a], [b]) => a.localeCompare(b)));
+  writeFileSync(MAPA_DE_LOGOS, `${JSON.stringify(ordenado, null, 2)}\n`);
+  return porId.size;
+}
+
+async function principal() {
   const ref = argumento('--ref');
   if (!ref) {
     console.error('Uso: node scripts/sync-9router.mjs --ref <tag ou commit> [--from <clone local>]');
@@ -122,6 +168,7 @@ function principal() {
   }
 
   const aplicados = aplicarPatches();
+  const logos = await copiarLogos(origem);
 
   // package.json da cópia: o `appConstants.js` lê `../../package.json` para saber a versão. SEM `type`, como no
   // upstream: quase tudo é ESM, mas `src/mitm/antigravityIdeVersion.js` é CommonJS, e `type: module` faria o bundler
@@ -137,7 +184,7 @@ function principal() {
 
   if (temporaria) rmSync(temporaria, { recursive: true, force: true });
 
-  console.log(`\n9router ${versao} (${ref}, ${commit.slice(0, 7)}) copiado em ${relative(RAIZ, DESTINO)}.`);
+  console.log(`\n9router ${versao} (${ref}, ${commit.slice(0, 7)}) copiado em ${relative(RAIZ, DESTINO)}; ${logos} logotipos em ${LOGOS.para}.`);
   try {
     console.log(git(RAIZ, 'diff', '--stat', '--', 'vendor/9router') || '(sem diferença no que já estava versionado)');
   } catch {
@@ -146,4 +193,4 @@ function principal() {
   console.log('\nPróximo passo: revisar o diff e rodar `pnpm test` (suíte de contrato em src/upstream/).');
 }
 
-principal();
+await principal();

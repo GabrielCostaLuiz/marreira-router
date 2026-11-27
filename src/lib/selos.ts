@@ -1,6 +1,9 @@
 // Selo visual de cada provedor (sigla e cor do `MR.reg.catalog` do protótipo). Chave = id do provedor no Marreira
 // Router (o alias do 9router). Provedor fora da lista (compatível criado pela pessoa) ganha sigla do id e cor neutra.
+// O logotipo vem do 9router: `public/logos/` e o mapa `logos-dos-provedores.json` são gerados pelo
+// `scripts/sync-9router.mjs` (não editar à mão). Sem logotipo, fica a sigla.
 import type { SeloDoProvedor } from '@/components/pecas';
+import LOGOS from './logos-dos-provedores.json';
 
 const CATALOGO: Record<string, [sigla: string, cor: string]> = {
   cc: ['CC', '#d97757'],
@@ -38,9 +41,18 @@ const CATALOGO: Record<string, [sigla: string, cor: string]> = {
   if: ['IF', '#5b8def'],
 };
 
+const ARQUIVOS: Record<string, string | undefined> = LOGOS;
+
+/** Caminho do logotipo de um provedor pelo id dele no Marreira Router (o prefixo do 9router), ou null. */
+export function logoDoProvedor(id: string): string | null {
+  const arquivo = Object.hasOwn(ARQUIVOS, id) ? ARQUIVOS[id] : undefined;
+  return arquivo ? `/logos/${arquivo}` : null;
+}
+
 export function seloDoProvedor(p: { id: string; nome: string; cor?: string | null }): SeloDoProvedor {
+  const logo = logoDoProvedor(p.id);
   const conhecido = CATALOGO[p.id];
-  if (conhecido) return { sigla: conhecido[0], cor: conhecido[1], nome: p.nome };
+  if (conhecido) return { sigla: conhecido[0], cor: conhecido[1], nome: p.nome, logo };
   const sigla = p.id.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || '{ }';
-  return { sigla, cor: p.cor ?? '#a2b4b1', nome: p.nome };
+  return { sigla, cor: p.cor ?? '#a2b4b1', nome: p.nome, logo };
 }

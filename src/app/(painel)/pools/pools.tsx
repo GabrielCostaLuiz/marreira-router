@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { MenuDeAcoes } from '@/components/menu-de-acoes';
-import { Interruptor, Lampada } from '@/components/pecas';
+import { Interruptor, Lampada, Selo } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
 import { pct, plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA } from '@/lib/rotulos';
@@ -98,9 +98,7 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
                 {grupos.map(([provedorId, nome]) => (
                   <div key={provedorId} className="acc-picker__group">
                     <div className="row-2">
-                      <span className="mono-badge mono-badge--sm" style={{ ['--h' as string]: seloDoProvedor({ id: provedorId, nome }).cor }} aria-hidden="true">
-                        {seloDoProvedor({ id: provedorId, nome }).sigla}
-                      </span>
+                      <Selo selo={seloDoProvedor({ id: provedorId, nome })} tamanho="sm" />
                       <strong>{nome}</strong>
                     </div>
                     {contas

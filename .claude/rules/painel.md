@@ -27,7 +27,7 @@ classes do protótipo.
 | `src/components/pecas.tsx` | as `MR.h.*` do protótipo: cabeçalho, leituras, lâmpada, selo, estado, medidor, vazio, interruptor, cartão |
 | `src/components/copiar.tsx`, `menu-de-acoes.tsx` | copiar com aviso leve; menu "…" da linha (flutua dentro de `.table-wrap`) |
 | `src/lib/formato.ts` | o `MR.fmt`: números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
-| `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla e cor de cada provedor |
+| `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla, cor e logotipo de cada provedor (`seloDoProvedor` → `<Selo>`; logotipo pelo id no Marreira Router, sem ele fica a sigla). Selo de provedor só pelo `<Selo>`, nunca `mono-badge` à mão |
 | `src/lib/regras-texto.ts` | como uma regra do motor se lê (campo, operador, ação, valor): fonte única do cartão e do editor de Regras |
 | `src/components/rastro.tsx` | rastro da decisão (detalhe da requisição e Simulador) |
 | `src/components/mapa-de-rotas.tsx` | o mapa "Por onde o tráfego está indo" da Visão geral (classes `rm-*` do protótipo): dados em `src/server/painel/mapa-de-rotas.ts` (trilhos da configuração + tráfego de 24 h), geometria pura em `src/lib/mapa-de-rotas.ts` |
