@@ -154,3 +154,8 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
 .login-passos li { padding-left: 4px; }
 .login-passos li::marker { color: var(--ink-3); font-weight: 600; }
 .login-codigo .inline-copy > span:first-child { font-family: var(--font-mono); font-size: 24px; font-weight: 600; letter-spacing: .12em; }
+
+/* Conversa de teste (Simulador): chave e modelo no topo do cartão, quebrando linha no celular. */
+.play__alvo { align-items: center; }
+.play__alvo .input { width: 220px; max-width: 100%; }
+.play__input .row { flex-shrink: 0; }

@@ -8,7 +8,7 @@
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
 import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar } from '@/engine/planejar';
-import type { Candidata, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
+import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
 import { estadoVivo, type EstadoVivo } from '@/server/estado';
 import { obterFoto, type FotoDoServidor } from '@/server/foto';
@@ -58,13 +58,19 @@ type Contexto = {
 
 const cortar = (texto: string, n: number) => (texto.length > n ? `${texto.slice(0, n - 1)}…` : texto);
 
-export async function atender(request: Request, endpoint: EndpointDoProxy): Promise<Response> {
+/**
+ * Quem chama de dentro (a conversa de teste do painel) passa a chave já resolvida pelo id e o IP de quem está no painel:
+ * o resto do caminho (escopo, limites, orçamento, rota, registro) é o mesmo de um pedido de fora.
+ */
+export type PedidoInterno = { chave: Chave; ip: string | null };
+
+export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno): Promise<Response> {
   const inicio = Date.now();
   const id = novoIdDeRequisicao();
   const erro = (http: number, mensagem: string, extra: Record<string, string> = {}, codigo?: string) =>
     respostaDeErro(endpoint, http, mensagem, { ...(codigo ? { codigo } : {}), cabecalhos: { 'X-MR-Request-Id': id, ...extra } });
 
-  const auth = await autenticar(request.headers);
+  const auth = interno ? { chave: interno.chave } : await autenticar(request.headers);
   if ('erro' in auth) {
     log.warn({ id, endpoint, motivo: auth.erro }, 'pedido sem chave válida');
     return erro(401, auth.erro === 'ausente' ? 'Falta a chave de API do Marreira Router (Authorization: Bearer mr_live_… ou x-api-key).' : 'Chave de API inválida.', {}, 'chave_invalida');
@@ -114,7 +120,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy): Prom
     // Paulo, 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
     garanteSchema: pedeSchema ? (p) => comoChegaOSchema(p.upstreamId, formato) === 'nativo' : null,
     sessao,
-    ip: ipDoCliente(request.headers, saltosDeProxy()),
+    ip: interno ? interno.ip : ipDoCliente(request.headers, saltosDeProxy()),
     gasto,
     agora,
     aleatorio: Math.random,

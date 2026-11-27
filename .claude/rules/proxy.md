@@ -16,7 +16,7 @@ lê, decifra só na tentativa e renova antes de expirar.
 
 | Arquivo | O que faz |
 |---|---|
-| `executor.ts` | autentica, planeja, percorre candidatas, decide o avanço, entrega, registra; `chamarConta` é UMA chamada a uma conta (a tentativa e a sondagem em segundo plano) |
+| `executor.ts` | autentica, planeja, percorre candidatas, decide o avanço, entrega, registra; `chamarConta` é UMA chamada a uma conta (a tentativa e a sondagem em segundo plano); `atender(..., interno)` recebe a chave já resolvida (conversa de teste do painel) |
 | `chave.ts` | chave em `Authorization`/`x-api-key`/`x-goog-api-key`, cache de 15 s, janela de troca, gasto do dia/mês |
 | `credenciais.ts` | cofre → credencial do motor; renovação antecipada COM TRAVA por conta (a mesma da renovação em segundo plano, em `src/server/tarefas/renovacao.ts`); grava o que o motor renovar |
 | `keepalive.ts` | `event: ping` (Anthropic) ou `: keep-alive` (OpenAI) a cada `keepAliveS` de silêncio, só entre eventos |
