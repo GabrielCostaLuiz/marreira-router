@@ -23,7 +23,7 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
 - Código do app importa o motor **só pela fachada** `@/upstream` (`src/upstream/index.ts`), que define a pasta de dados
   ANTES de o motor carregar. Sem isso o motor escreve em `~/.9router`, a pasta de um 9router instalado na máquina.
 - **Catálogo de provedores do painel** = `src/upstream/catalogo.ts`, lido do registro do motor (fonte única: provedor
-  novo chega pelo sync). O que o painel ainda não conecta (OAuth, cookie, formulário de nuvem) fica no catálogo com o
+  novo chega pelo sync). O que o painel ainda não conecta (fluxo de login próprio, cookie, formulário de nuvem) fica no catálogo com o
   motivo em `pendente`. Provedor que só repassa (OpenRouter) não lista modelo de texto: serve pelo prefixo explícito.
 - **Catálogo de MODELOS** (tabela `Model`) se completa pelo motor: `referenciaDoModelo` lê `getPricingForModel` e
   `getCapabilitiesForModel`; `src/server/catalogo.ts` cria só o que falta e só com preço conhecido (sem preço, o custo
@@ -41,6 +41,13 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   o arquivo mora em `vendor/`; com caminho variável, tenta empacotar o projeto inteiro.
 - `vendor/9router/package.json` **sem** `"type": "module"`: `src/mitm/antigravityIdeVersion.js` é CommonJS e, forçado
   como ESM, vira "módulo sem exports".
+- **Login das assinaturas** (`src/upstream/oauth.ts` + `src/server/painel/login-oauth.ts`): o motor monta a URL, troca o
+  código e conduz o código de dispositivo; o resto é nosso. Os client ids só aceitam retorno em `localhost`: o retorno é
+  `http://localhost:<porta de MR_URL_PUBLICA>/callback` (Codex: fixo em `localhost:1455/auth/callback`). Painel local =
+  a rota `/callback` conclui sozinha; num servidor, a pessoa cola o endereço que não abriu (igual ao 9router). Login em
+  andamento fica em memória 15 min, preso a quem começou, com o `state` conferido. Fluxos com peça própria (gitlab, trae,
+  windsurf, zed, xai, cursor, kimchi, xiaomi-mimo) ficam fora (`ESPECIAIS`). As listas de quem usa PKCE no código de
+  dispositivo vieram do `route.js` do 9router v0.5.123: rever no sync.
 - O motor alcança arquivos de login pela CLI (`oauth/services/*.js`, `oauth/utils/ui.js`): por isso `open`, `ora` e
   `chalk` têm adaptadores mudos. Servidor nunca abre navegador.
 - **Uso de tokens:** chega pelo `saveRequestUsage` (adaptador `shims/usageDb.ts`) ligado à tentativa por

@@ -98,6 +98,13 @@ function paraOMotor(c: Credencial): Record<string, unknown> {
   return {};
 }
 
+/** Credencial já no formato do motor (o login OAuth chega assim): o que o cofre guarda, o que aparece e quando expira. */
+export type CredencialPronta = { motor: Record<string, unknown>; identificacao: string | null; expiraEm: Date | null; metodo: string };
+
+function pronta(c: Credencial): CredencialPronta {
+  return { motor: paraOMotor(c), identificacao: identificacao(c), expiraEm: null, metodo: c.tipo };
+}
+
 function mudouOEstado(contaId: string): void {
   estadoVivo().redefinir(contaId);
   invalidarFoto();
@@ -115,11 +122,11 @@ async function contaOuRecusa(id: string) {
   return conta;
 }
 
-async function criarConta(provedorId: string, dados: NovaConta, ator: Ator, nomeDoProvedor: string) {
+async function criarConta(provedorId: string, dados: Omit<NovaConta, 'credencial'>, credencial: CredencialPronta, ator: Ator, nomeDoProvedor: string) {
   const existe = await db().account.findUnique({ where: { providerId_alias: { providerId: provedorId, alias: dados.alias } } });
   if (existe) throw new Recusa(`Já existe a conta ${refDaConta(provedorId, dados.alias)}. Escolha outro apelido.`, 'Apelido em uso');
   const id = randomUUID();
-  const { dados: credenciais, dataKeyId } = await cofre().cifrarCredencial(id, paraOMotor(dados.credencial));
+  const { dados: credenciais, dataKeyId } = await cofre().cifrarCredencial(id, credencial.motor);
   const prioridade = (await db().account.count({ where: { providerId: provedorId } })) + 1;
   const conta = await db().account.create({
     data: {
@@ -127,13 +134,14 @@ async function criarConta(provedorId: string, dados: NovaConta, ator: Ator, nome
       providerId: provedorId,
       alias: dados.alias,
       label: dados.rotulo || dados.alias,
-      email: identificacao(dados.credencial),
+      email: credencial.identificacao,
       tags: dados.etiquetas,
       weight: dados.peso,
       priority: prioridade,
       monthlyCapUsd: dados.tetoMensalUsd,
       credentials: Uint8Array.from(credenciais),
       dataKeyId,
+      tokenExpiresAt: credencial.expiraEm,
     },
   });
   invalidarFoto();
@@ -142,7 +150,7 @@ async function criarConta(provedorId: string, dados: NovaConta, ator: Ator, nome
     atorNome: ator.nome,
     acao: 'conta.conectada',
     alvo: refDaConta(provedorId, conta.alias),
-    detalhe: `Provedor ${nomeDoProvedor}`,
+    detalhe: `Provedor ${nomeDoProvedor}${credencial.metodo === 'oauth' ? ' · login pela conta' : ''}`,
     ip: ator.ip,
     depois: resumoDaConta(conta),
   });
@@ -189,7 +197,15 @@ export async function conectarConta(upstreamId: string, dados: NovaConta, ator: 
     throw new Recusa(item.pendente ?? `${item.nome} não conecta desse jeito.`, 'Ainda não dá para conectar assim');
   }
   const { provedor } = await garantirProvedorDoCatalogo(item, ator);
-  return criarConta(provedor.id, dados, ator, provedor.name);
+  return criarConta(provedor.id, dados, pronta(dados.credencial), ator, provedor.name);
+}
+
+/** Conta nova pelo login da assinatura (OAuth): a credencial vem pronta do motor; cria o provedor na primeira conta. */
+export async function conectarContaPorLogin(upstreamId: string, dados: Omit<NovaConta, 'credencial'>, credencial: CredencialPronta, ator: Ator) {
+  const item = itemDoCatalogo(upstreamId);
+  if (!item?.metodos.includes('oauth')) throw new Recusa('Este provedor não conecta pelo login da conta.', 'Ainda não dá para conectar assim');
+  const { provedor } = await garantirProvedorDoCatalogo(item, ator);
+  return criarConta(provedor.id, dados, credencial, ator, provedor.name);
 }
 
 /** Provedor próprio compatível com OpenAI ou Anthropic (endpoint que a pessoa informa), já com a primeira conta. */
@@ -217,7 +233,7 @@ export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: A
     depois: { prefixo: provedor.id, formato: dados.formato, baseUrl: dados.baseUrl, modelos: provedor.models },
   });
   await completarCatalogoSemFalhar();
-  return criarConta(provedor.id, dados.conta, ator, provedor.name);
+  return criarConta(provedor.id, dados.conta, pronta(dados.conta.credencial), ator, provedor.name);
 }
 
 /** Nova conta num provedor já conectado (o caminho do botão "Adicionar conta" do detalhe). */
@@ -228,7 +244,7 @@ export async function adicionarConta(provedorId: string, dados: NovaConta, ator:
   if (item) return conectarConta(provedor.upstreamId, dados, ator);
   // Provedor compatível (fora do catálogo): chave ou nenhuma credencial.
   if (dados.credencial.tipo === 'servidor-local') throw new Recusa('Provedor compatível usa o endereço do próprio provedor; a conta leva só a chave.', 'Credencial errada');
-  return criarConta(provedor.id, dados, ator, provedor.name);
+  return criarConta(provedor.id, dados, pronta(dados.credencial), ator, provedor.name);
 }
 
 export async function editarConta(id: string, dados: DadosDaConta, ator: Ator) {
@@ -286,14 +302,36 @@ export async function trocarCredencial(id: string, credencial: Credencial, ator:
   if (!(aceita as readonly string[]).includes(credencial.tipo)) {
     throw new Recusa(item?.pendente ?? 'Esta conta não usa esse tipo de credencial.', 'Credencial errada');
   }
-  const { dados, dataKeyId } = await cofre().cifrarCredencial(id, paraOMotor(credencial));
+  await gravarCredencialDaConta(conta, pronta(credencial), ator);
+}
+
+/** Entrar de novo na conta da assinatura (sessão expirada, conta pedindo login): troca o token, mantém tudo o mais. */
+export async function trocarCredencialPorLogin(id: string, credencial: CredencialPronta, ator: Ator) {
+  const conta = await contaOuRecusa(id);
+  if (!itemDoCatalogo(conta.provider.upstreamId)?.metodos.includes('oauth')) throw new Recusa('Esta conta não entra pelo login da assinatura.', 'Credencial errada');
+  await gravarCredencialDaConta(conta, credencial, ator);
+  return { contaId: conta.id, provedorId: conta.providerId, ref: refDaConta(conta.providerId, conta.alias) };
+}
+
+async function gravarCredencialDaConta(conta: Awaited<ReturnType<typeof contaOuRecusa>>, credencial: CredencialPronta, ator: Ator) {
+  const { id } = conta;
+  const { dados, dataKeyId } = await cofre().cifrarCredencial(id, credencial.motor);
   await db().account.update({
     where: { id },
-    data: { credentials: Uint8Array.from(dados), dataKeyId, email: identificacao(credencial), tokenExpiresAt: null, status: conta.status === 'paused' ? 'paused' : 'ok', circuit: 'closed', cooldownUntil: null, lastError: null },
+    data: {
+      credentials: Uint8Array.from(dados),
+      dataKeyId,
+      email: credencial.identificacao ?? conta.email,
+      tokenExpiresAt: credencial.expiraEm,
+      status: conta.status === 'paused' ? 'paused' : 'ok',
+      circuit: 'closed',
+      cooldownUntil: null,
+      lastError: null,
+    },
   });
   esquecerCredencial(id);
   mudouOEstado(id);
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.credencial-trocada', alvo: refDaConta(conta.providerId, conta.alias), detalhe: identificacao(credencial) ?? 'sem credencial', ip: ator.ip });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.credencial-trocada', alvo: refDaConta(conta.providerId, conta.alias), detalhe: credencial.metodo === 'oauth' ? 'login pela conta' : (credencial.identificacao ?? 'sem credencial'), ip: ator.ip });
 }
 
 /**

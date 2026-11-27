@@ -12,6 +12,47 @@ import { daqui, ha, ms, num, plural, tokens } from '@/lib/formato';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
 import type { MetodoDeConexao } from '@/upstream/catalogo';
 import { acaoEditarConta, acaoMoverConta, acaoPausarConta, acaoReligarConta, acaoRemoverConta, acaoTrocarCredencial } from '../acoes';
+import { LoginDaConta } from '../login';
+
+/** Provedor que entra pelo login da assinatura: a conta pode "entrar de novo" (sessão vencida, conta pedindo login). */
+export type LoginDoProvedor = { upstreamId: string; nome: string } | null;
+
+function DialogoDeLogin({ conta, prefixo, login, aoFechar }: { conta: Conta | null; prefixo: string; login: NonNullable<LoginDoProvedor>; aoFechar: () => void }) {
+  const roteador = useRouter();
+  const { mostrar } = useResultado();
+  return (
+    <Dialogo aberto={conta !== null} aoFechar={aoFechar} rotuloId="dlg-relogin">
+      {conta ? (
+        <>
+          <header className="dlg__head">
+            <div className="grow">
+              <h2 id="dlg-relogin">
+                Entrar de novo em <code>{`${prefixo}@${conta.alias}`}</code>
+              </h2>
+              <p>Para quando a sessão venceu ou o provedor pediu login de novo.</p>
+            </div>
+            <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={aoFechar}>
+              <Icone nome="x" />
+            </button>
+          </header>
+          <LoginDaConta
+            key={conta.id}
+            upstreamId={login.upstreamId}
+            nome={login.nome}
+            prefixo={prefixo}
+            contaId={conta.id}
+            aoCancelar={aoFechar}
+            aoConcluir={(r) => {
+              aoFechar();
+              mostrar({ ok: true, titulo: 'Login renovado', mensagem: <><code>{r.ref}</code> volta para a rota com o token novo. O anterior saiu do cofre.</> });
+              roteador.refresh();
+            }}
+          />
+        </>
+      ) : null}
+    </Dialogo>
+  );
+}
 
 type Conta = DetalheDoProvedor['contas'][number];
 export type Permissoes = { editar: boolean; operar: boolean };
@@ -182,6 +223,7 @@ export function TabelaDeContas({
   ponderada,
   cobraPorUso,
   metodo,
+  login,
   permissoes,
   agora,
 }: {
@@ -189,8 +231,9 @@ export function TabelaDeContas({
   prefixo: string;
   ponderada: boolean;
   cobraPorUso: boolean;
-  /** Como a credencial desta conta é trocada (null = não se troca pelo painel, ex.: OAuth). */
+  /** Troca de chave ou de endereço (null = o provedor não usa nenhum dos dois; o login da assinatura vai em `login`). */
   metodo: MetodoDeConexao | null;
+  login: LoginDoProvedor;
   permissoes: Permissoes;
   agora: number;
 }) {
@@ -198,6 +241,7 @@ export function TabelaDeContas({
   const { mostrar, avisar, confirmar } = useResultado();
   const [editando, setEditando] = useState<Conta | null>(null);
   const [trocando, setTrocando] = useState<Conta | null>(null);
+  const [entrando, setEntrando] = useState<Conta | null>(null);
   const ref = (c: Conta) => `${prefixo}@${c.alias}`;
 
   async function umToque(acao: Promise<{ ok: boolean; mensagem?: string }>, sucesso: string) {
@@ -246,6 +290,7 @@ export function TabelaDeContas({
     const editar: ItemDoMenu[] = permissoes.editar
       ? [
           { rotulo: 'Editar', icone: 'pencil', aoEscolher: () => setEditando(c) },
+          ...(login ? [{ rotulo: 'Entrar de novo', icone: 'refresh' as const, aoEscolher: () => setEntrando(c) }] : []),
           ...(metodo === 'chave' || metodo === 'servidor-local' ? [{ rotulo: metodo === 'chave' ? 'Trocar chave' : 'Trocar endereço', icone: 'key' as const, aoEscolher: () => setTrocando(c) }] : []),
           '-',
           { rotulo: 'Remover conta', icone: 'trash', perigo: true, aoEscolher: () => void remover(c) },
@@ -357,6 +402,7 @@ export function TabelaDeContas({
       </table>
       <DialogoDeEdicao conta={editando} prefixo={prefixo} cobraPorUso={cobraPorUso} aoFechar={() => setEditando(null)} />
       <DialogoDeCredencial conta={trocando} prefixo={prefixo} metodo={metodo} aoFechar={() => setTrocando(null)} />
+      {login ? <DialogoDeLogin conta={entrando} prefixo={prefixo} login={login} aoFechar={() => setEntrando(null)} /> : null}
     </>
   );
 }

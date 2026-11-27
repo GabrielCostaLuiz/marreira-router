@@ -9,9 +9,11 @@ import './shims/dataDir';
 import REGISTRY, { type EntradaDoRegistro } from 'open-sse/providers/registry/index.js';
 import { getCapabilitiesForModel } from 'open-sse/providers/capabilities.js';
 import { getPricingForModel } from 'open-sse/providers/pricing.js';
+import { fluxoDoLogin } from './oauth';
 
 export type TipoDoProvedor = 'oauth' | 'apikey' | 'free' | 'local' | 'webCookie';
-export type MetodoDeConexao = 'chave' | 'servidor-local' | 'sem-credencial';
+/** `oauth` = login pela conta da assinatura (navegador ou código de dispositivo), conduzido por `src/upstream/oauth.ts`. */
+export type MetodoDeConexao = 'chave' | 'servidor-local' | 'sem-credencial' | 'oauth';
 
 export type ItemDoCatalogo = {
   /** Id do provedor no motor (vai em `Provider.upstreamId`). */
@@ -56,8 +58,10 @@ function metodosDe(e: EntradaDoRegistro): { metodos: MetodoDeConexao[]; pendente
   if (FORMULARIO_PROPRIO.has(e.id) || e.credentialForm) return { metodos: [], pendente: 'Pede campos próprios (região, projeto ou credencial de nuvem); chega numa próxima versão.' };
   if (e.category === 'webCookie') return { metodos: [], pendente: 'Sessão por cookie ainda não está neste painel.' };
   const aceitaChave = e.authModes ? e.authModes.includes('apikey') : !e.oauth && e.authType !== 'oauth';
-  if (aceitaChave) return { metodos: ['chave'], pendente: null };
-  return { metodos: [], pendente: 'Login pela conta (OAuth) ainda não está neste painel. Por enquanto, entra pela importação do 9router.' };
+  const login = (e.oauth || e.authType === 'oauth' || e.authModes?.includes('oauth') || e.category === 'oauth') && fluxoDoLogin(e.id) !== null;
+  const metodos: MetodoDeConexao[] = [...(login ? (['oauth'] as const) : []), ...(aceitaChave ? (['chave'] as const) : [])];
+  if (metodos.length) return { metodos, pendente: null };
+  return { metodos: [], pendente: 'O login desta conta usa um fluxo próprio que ainda não está neste painel. Por enquanto, entra pela importação do 9router.' };
 }
 
 function modelosDe(e: EntradaDoRegistro): { id: string; nome: string }[] {
