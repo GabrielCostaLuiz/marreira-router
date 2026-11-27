@@ -12,6 +12,20 @@ paths:
 
 Como subir, atualizar, fazer backup e restaurar: seção "Produção" do `README.md`. Aqui ficam as decisões.
 
+## Onde roda (desde 27/11/2026)
+
+- **horus** (`ssh -p 2207 root@147.15.115.81`), em `/opt/stack/apps/marreira-router`, com o domínio
+  `https://roteador.marreira.dev`. Deploy: `ssh -p 2207 root@147.15.115.81 "bash /opt/stack/apps/marreira-router/scripts/deploy.sh"`.
+- Atrás do Traefik do repositório `marreiradigital/vps-stack-infra` (rota `traefik/dynamic/marreira-router.yml`,
+  apelido `mrouter-app` na rede `edge` pelo `docker-compose.edge.yml`). O TLS é da borda do provedor (openresty), não
+  do Traefik: `MR_PROXIES_CONFIAVEIS=2` (borda + Traefik). O deploy da infra testa cada domínio e reprova 5xx: rota nova
+  só depois de a app responder.
+- Código pelo GitHub privado `marreiradigital/marreira-router`, com chave de deploy só de leitura (alias SSH
+  `gh-marreira-router` no root do horus). Cópia do `.env.prod` (chave-mestra inclusa) no cofre do PC:
+  `~/.secrets/marreira-router-prod.env`.
+- No mesmo horus roda o 9router `ia-router.marreira.dev` (infra): conta de assinatura que gira o refresh token (Codex)
+  nunca fica nos dois ao mesmo tempo.
+
 ## Decidido
 
 - **Deploy só pelo `scripts/deploy.sh`**, código pelo git (`fetch` + `reset --hard origin/$BRANCH`); `SEM_GIT=1` só
