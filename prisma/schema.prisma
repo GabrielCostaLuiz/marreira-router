@@ -75,6 +75,9 @@ model Provider {
   retries    Int        @default(1)
   /// Modelos canônicos que este provedor serve (ids de `Model`).
   models     String[]
+  /// Modelos removidos pela lixeira do cartão "Modelos servidos": somem do cartão mesmo vindo do catálogo do motor.
+  /// Acrescentar o modelo de novo tira daqui.
+  hiddenModels String[] @default([])
   /// Configuração do provedor: baseUrl de compatível, cabeçalhos extras, modo de raciocínio. Ver esquemas.ts.
   config     Json       @default("{}")
   createdAt  DateTime   @default(now())
