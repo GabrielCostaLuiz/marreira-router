@@ -1,5 +1,6 @@
 // Esqueleto do detalhe do provedor: cabeçalho com selo, a tabela de contas (8 colunas) e os três cartões de ajustes.
 import { EsqueletoDeBotao, EsqueletoDeCampos, EsqueletoDeLinhas, EsqueletoDeTabela, Osso, TelaCarregando } from '@/components/esqueleto';
+import { NOTA_DO_ACRESCENTAR } from './textos';
 
 const DUAS_LINHAS = (
   <span className="cell-main">
@@ -84,10 +85,21 @@ export default function CarregandoProvedor() {
                 <Osso largura="70%" />
               </p>
             </div>
+            <EsqueletoDeBotao largura={102} pequeno />
           </div>
           <div className="card__body">
             <EsqueletoDeLinhas quantidade={5} />
-            <EsqueletoDeCampos campos={['Acrescentar modelo']} />
+            <div className="stack-2">
+              <div className="row row-wrap row-end">
+                <div className="field campo-largo">
+                  <span className="field__label">Acrescentar modelo</span>
+                  <span className="sk-campo" aria-hidden="true" />
+                </div>
+                <EsqueletoDeBotao largura={108} />
+                <EsqueletoDeBotao largura={148} />
+              </div>
+              <p className="t-xs t-faint">{NOTA_DO_ACRESCENTAR}</p>
+            </div>
           </div>
         </section>
         <section className="card">

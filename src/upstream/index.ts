@@ -22,6 +22,7 @@ export { comTentativa, lerUso, tentativaAtual } from './contexto';
 export { comoChegaOSchema, pedeJsonSchema, type ChegadaDoSchema } from './saida-estruturada';
 export { lerCotaNoProvedor, normalizarJanelas, type CotaLida, type JanelaLida } from './cotas';
 export { desembrulharSseGemini, juntarPedacosGemini, juntarSseGemini, type PedacoGemini } from './gemini';
+export { listarModelosAoVivo, lerListaDeModelos, urlDaListaDeModelos, type ListaAoVivo, type ModeloAoVivo } from './modelos-ao-vivo';
 export { chamarMidia, NOME_DO_SERVICO, serveOServico, SERVICO_DO_ENDPOINT, testarSemCusto, type ChamadaDeMidia, type EndpointDeMidia, type ResultadoDeMidia, type TesteSemCusto, type Voz, type ServicoDeMidia } from './midia';
 export {
   consultarDispositivo,

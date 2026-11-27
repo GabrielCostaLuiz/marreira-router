@@ -44,6 +44,11 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   o arquivo mora em `vendor/`; com caminho variável, tenta empacotar o projeto inteiro.
 - `vendor/9router/package.json` **sem** `"type": "module"`: `src/mitm/antigravityIdeVersion.js` é CommonJS e, forçado
   como ESM, vira "módulo sem exports".
+- **Lista ao vivo de modelos** (`src/upstream/modelos-ao-vivo.ts`): o motor não tem pronta. Endereço = `modelsUrl` do
+  registro, senão o `validateUrl` quando ele É a rota de modelos (o de saldo/uso não serve), senão derivado do endereço de
+  conversa do executor (`/chat/completions`, `/responses`, `/messages` → `/models`; Gemini → `/models`; Ollama → `/api/tags`).
+  Autenticação pelo `buildHeaders` do executor, nunca montada à mão. Em 27/11/2026: 77 dos 90 provedores de conversa têm
+  lista; Antigravity, Gemini CLI, Kiro, Cursor e outros 9 ficam só com o catálogo. O provedor de mentira responde `GET /v1/models`.
 - **Leitura de cota** (`src/upstream/cotas.ts`): `getUsageForProvider` do motor; cada leitor devolve um formato
   (percentual restante, usado/total, ilimitada) e `normalizarJanelas` reduz a percentual usado + renovação. Número de
   renovação abaixo de 1e12 é SEGUNDOS (regra do motor). Saldo em dólar e gasto do mês ficam de fora (não é cota).

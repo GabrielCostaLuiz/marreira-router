@@ -233,3 +233,44 @@ a.tab { text-decoration: none; }
 .sk-campo--area { min-height: 92px; }
 .sk-campo--pilula { border-radius: var(--radius-pill); }
 @keyframes sk-brilho { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* Buscador e testador de modelos (provedores/buscador-de-modelos.tsx): uma linha por modelo, id e detalhe à esquerda,
+   Testar e Acrescentar à direita. Abaixo de 560 px as ações descem para baixo do id (o id longo não espreme o botão). */
+.busca-modelos__opcoes { align-items: flex-end; gap: var(--sp-3); }
+/* Campo de busca e o botão de atualizar andam juntos (o botão não desce sozinho para outra linha). */
+.busca-modelos__campo { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 280px; min-width: 0; }
+.filters .busca-modelos__campo .input-affix { min-width: 0; }
+.busca-modelos__opcoes .field { min-width: min(100%, 240px); }
+.busca-grupo { display: flex; flex-direction: column; gap: var(--sp-2); }
+.busca-grupo__head { display: flex; flex-direction: column; gap: 4px; }
+.busca-grupo__head h3 { font-size: var(--fs-md); font-weight: 650; }
+.busca-grupo__head code { font-size: var(--fs-xs); color: var(--ink-3); font-weight: 400; }
+.busca-modelos { display: flex; flex-direction: column; }
+.busca-modelo { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.busca-modelo:first-child { border-top: 0; }
+.busca-modelo__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.busca-modelo__info strong { overflow-wrap: anywhere; font-weight: 500; }
+.busca-modelo__acoes { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.is-atualizando { opacity: .55; transition: opacity var(--dur) var(--ease); }
+@media (max-width: 560px) {
+  .busca-modelo { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
+  .busca-modelo__acoes { justify-content: flex-end; flex-wrap: wrap; }
+  /* O seletor de quais mostrar ocupa a largura: no celular os três cabem sem rolar. */
+  .busca-modelos__opcoes .seg { width: 100%; }
+  .busca-modelos__opcoes .seg label { flex: 1; padding: 0 var(--sp-2); }
+  .busca-modelos__opcoes .field { flex: 1 1 100%; }
+}
+/* Resultado do teste de um modelo, na linha dele (cartão "Modelos servidos" e o buscador). */
+.teste-modelo { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-xs); color: var(--ink-2); margin-top: 2px; }
+.teste-modelo svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.teste-modelo span { min-width: 0; overflow-wrap: anywhere; }
+.teste-modelo--ok svg { color: var(--go); }
+.teste-modelo--falha svg { color: var(--stop); }
+.teste-modelo--falha span { color: var(--ink); }
+/* Cartão "Modelos servidos": Testar ao lado do interruptor. */
+.model-toggles li { flex-wrap: wrap; }
+.model-toggles .model-toggles__acoes { display: flex; align-items: center; gap: var(--sp-3); flex: none; }
+/* O resultado do teste ocupa a linha inteira, abaixo do id e dos botões. */
+.model-toggles .teste-modelo { flex-basis: 100%; margin-top: 0; }
+.model-toggles .cell-main { flex: 1 1 0; min-width: 0; }
+.model-toggles .cell-main strong { overflow-wrap: anywhere; }

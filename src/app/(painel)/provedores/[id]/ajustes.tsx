@@ -1,30 +1,55 @@
 'use client';
 // Ajustes do provedor: como escolher a conta, quais modelos ele serve e quando desistir de uma conta. Um formulário só,
-// salvo de uma vez (resposta num modal), para nunca ficar metade gravada.
+// salvo de uma vez (resposta num modal), para nunca ficar metade gravada. A exceção é ACRESCENTAR um modelo (pelo campo
+// ou pelo buscador): grava na hora, como o buscador da tela Modelos. Ligar e desligar continuam valendo ao salvar.
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Icone } from '@/components/icone';
 import { Interruptor } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
+import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
 import { tokens } from '@/lib/formato';
 import { ESTRATEGIA } from '@/lib/rotulos';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
-import { acaoAjustarProvedor } from '../acoes';
+import { acaoAcrescentarModelo, acaoAjustarProvedor } from '../acoes';
+import { BotaoDeTestar, BuscadorDeModelos, ResultadoDoTeste, SeletorDeConta, useTestesDeModelo } from '../buscador-de-modelos';
+import { NOTA_DO_ACRESCENTAR } from './textos';
 
 export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheDoProvedor; podeEditar: boolean }) {
   const roteador = useRouter();
-  const { mostrar, conferir } = useResultado();
+  const { mostrar, conferir, avisar } = useResultado();
   const [estrategia, setEstrategia] = useState(provedor.estrategia);
   const [modelos, setModelos] = useState(provedor.modelos);
   const [novo, setNovo] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [acrescentando, setAcrescentando] = useState(false);
   const ligados = modelos.filter((m) => m.ligado).length;
+  const testes = useTestesDeModelo();
+  // Por qual conta o teste passa: começa na mais saudável agora (a mesma regra do servidor).
+  const contas = provedor.contas.map((c) => ({ id: c.id, ref: `${provedor.id}@${c.alias}`, status: c.status }));
+  const [contaDoTeste, setContaDoTeste] = useState(() => contaPadraoDoTeste(contas)?.id ?? '');
+  const digitado = novo.trim();
+  const testeDoDigitado = digitado ? testes.resultado(provedor.id, digitado) : null;
 
-  function acrescentar() {
-    const id = novo.trim();
-    if (!id) return;
-    setModelos((atual) => (atual.some((m) => m.id === id) ? atual.map((m) => (m.id === id ? { ...m, ligado: true } : m)) : [...atual, { id, nome: id, contexto: null, visao: false, ligado: true }]));
+  function servirNaLista(id: string, nome?: string | null, contexto?: number | null) {
+    setModelos((atual) =>
+      atual.some((m) => m.id === id) ? atual.map((m) => (m.id === id ? { ...m, ligado: true } : m)) : [...atual, { id, nome: nome ?? id, contexto: contexto ?? null, visao: false, ligado: true }],
+    );
+  }
+
+  async function acrescentar() {
+    if (!digitado || acrescentando) return;
+    setAcrescentando(true);
+    const r = await acaoAcrescentarModelo(provedor.id, { modelo: digitado });
+    setAcrescentando(false);
+    if (!r.ok) return avisar(r.mensagem, 'stop');
+    servirNaLista(digitado);
     setNovo('');
+    avisar(r.dados.jaServido ? `${digitado} já estava servido.` : `${digitado} acrescentado: já vale para as próximas requisições.`);
+  }
+
+  function testar(modelo: string) {
+    void testes.testar(provedor.id, modelo, contaDoTeste || null);
   }
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
@@ -83,52 +108,73 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
               <h2>Modelos servidos</h2>
               <p>{ligados ? `${ligados} de ${modelos.length} ligados. Desligue o que não quer expor.` : 'Nenhum ligado: o provedor só atende pedido com o prefixo explícito.'}</p>
             </div>
+            <BuscadorDeModelos
+              escopo={{ tipo: 'provedor', provedorId: provedor.id, nome: provedor.nome }}
+              podeAcrescentar={podeEditar}
+              aoAcrescentar={(_, m) => servirNaLista(m.id, m.nome, m.contexto)}
+              contaInicial={contaDoTeste || null}
+              rotulo="Buscar"
+              classeDoBotao="btn btn--sm"
+            />
           </div>
           <div className="card__body">
+            {contas.length > 1 ? <SeletorDeConta id="p-conta-teste" contas={contas} valor={contaDoTeste} aoMudar={setContaDoTeste} /> : null}
             {modelos.length ? (
               <ul className="model-toggles">
-                {modelos.map((m) => (
-                  <li key={m.id}>
-                    <span className="cell-main">
-                      <strong className="t-mono">{m.id}</strong>
-                      <span>{[m.nome !== m.id ? m.nome : null, m.contexto ? `${tokens(m.contexto)} de contexto` : null, m.visao ? 'visão' : null].filter(Boolean).join(' · ') || 'fora do catálogo de modelos'}</span>
-                    </span>
-                    <label className="switch">
-                      <input type="checkbox" checked={m.ligado} aria-label={`Servir ${m.id}`} onChange={(e) => {
-                        const ligado = e.currentTarget.checked;
-                        setModelos((atual) => atual.map((x) => (x.id === m.id ? { ...x, ligado } : x)));
-                      }} />
-                      <span className="switch__track" />
-                    </label>
-                  </li>
-                ))}
+                {modelos.map((m) => {
+                  const teste = testes.resultado(provedor.id, m.id);
+                  return (
+                    <li key={m.id}>
+                      <span className="cell-main">
+                        <strong className="t-mono">{m.id}</strong>
+                        <span>{[m.nome !== m.id ? m.nome : null, m.contexto ? `${tokens(m.contexto)} de contexto` : null, m.visao ? 'visão' : null].filter(Boolean).join(' · ') || 'fora do catálogo de modelos'}</span>
+                      </span>
+                      <span className="model-toggles__acoes">
+                        <BotaoDeTestar modelo={m.id} testando={testes.testando(provedor.id, m.id)} semConta={!contas.length} aoTestar={() => testar(m.id)} />
+                        <label className="switch">
+                          <input type="checkbox" checked={m.ligado} aria-label={`Servir ${m.id}`} onChange={(e) => {
+                            const ligado = e.currentTarget.checked;
+                            setModelos((atual) => atual.map((x) => (x.id === m.id ? { ...x, ligado } : x)));
+                          }} />
+                          <span className="switch__track" />
+                        </label>
+                      </span>
+                      {teste ? <ResultadoDoTeste teste={teste} /> : null}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
-              <p className="t-sm t-faint">Este provedor aceita qualquer modelo pelo prefixo. Acrescente os que devem entrar no automático.</p>
+              <p className="t-sm t-faint">Este provedor aceita qualquer modelo pelo prefixo. Busque ou digite os que devem entrar no automático.</p>
             )}
-            <div className="row row-wrap row-end">
-              <div className="field campo-largo">
-                <label htmlFor="p-novo">Acrescentar modelo</label>
-                <input
-                  className="input input--mono"
-                  id="p-novo"
-                  value={novo}
-                  onChange={(e) => setNovo(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      acrescentar();
-                    }
-                  }}
-                  placeholder="id do modelo no provedor"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
+            <div className="stack-2">
+              <div className="row row-wrap row-end">
+                <div className="field campo-largo">
+                  <label htmlFor="p-novo">Acrescentar modelo</label>
+                  <input
+                    className="input input--mono"
+                    id="p-novo"
+                    value={novo}
+                    onChange={(e) => setNovo(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void acrescentar();
+                      }
+                    }}
+                    placeholder="id do modelo no provedor"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </div>
+                <BotaoDeTestar modelo={digitado || 'o modelo digitado'} testando={digitado ? testes.testando(provedor.id, digitado) : false} semConta={!contas.length} desligado={!digitado || /\s/.test(digitado)} grande aoTestar={() => testar(digitado)} />
+                <button type="button" className="btn" onClick={() => void acrescentar()} disabled={!digitado || acrescentando}>
+                  <Icone nome="plus" />
+                  {acrescentando ? 'Acrescentando…' : 'Acrescentar'}
+                </button>
               </div>
-              <button type="button" className="btn" onClick={acrescentar} disabled={!novo.trim()}>
-                <Icone nome="plus" />
-                Acrescentar
-              </button>
+              {testeDoDigitado ? <ResultadoDoTeste teste={testeDoDigitado} /> : null}
+              <p className="t-xs t-faint">{NOTA_DO_ACRESCENTAR}</p>
             </div>
           </div>
         </section>

@@ -23,6 +23,7 @@ classes do protótipo.
 | `src/app/(painel)/[...tela]/page.tsx` + `o-que-vem.ts` | tela provisória de quem ainda não tem conteúdo (some tela a tela na E6) |
 | `src/app/(painel)/seguranca/` | 2FA (ligar com QR, desligar, códigos novos) e chaves de acesso |
 | `src/components/dialogo.tsx`, `resultado.tsx`, `formulario.ts` | modal nativo, contrato único de resultado (`mostrar`, `avisar`, `conferir`, `confirmar` com palavra digitada), conferência dos obrigatórios |
+| `src/app/(painel)/provedores/buscador-de-modelos.tsx` + `src/server/painel/modelos-do-provedor.ts` | buscador e testador de modelos: no cartão "Modelos servidos" do provedor e no "Buscar nos provedores" da tela Modelos. Lista = ao vivo do provedor (`listarModelosAoVivo`, guardada 5 min por conta) + catálogo do motor + os já servidos; Testar = a sonda mínima (1 token) pela conta escolhida (`contaPadraoDoTeste` quando ninguém escolhe); Acrescentar grava na hora |
 | `src/components/pecas.tsx` | as `MR.h.*` do protótipo: cabeçalho, leituras, lâmpada, selo, estado, medidor, vazio, interruptor, cartão |
 | `src/components/copiar.tsx`, `menu-de-acoes.tsx` | copiar com aviso leve; menu "…" da linha (flutua dentro de `.table-wrap`) |
 | `src/lib/formato.ts` | o `MR.fmt`: números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
@@ -76,6 +77,8 @@ classes do protótipo.
   abre um modal fica no cabeçalho ou num cartão: dentro do `.page-head`, a regra `.page-head p` mudava cor e tamanho de
   todo parágrafo do modal, e dentro de um `<form>` o modal virava parte dele. O aviso no documento ficava atrás do fundo
   do modal (top layer) e inerte para leitor de tela; `resultado.tsx` o desenha no diálogo do topo (`dialogoDoTopo`).
+- **Testar um modelo não mexe na conta** (`testarModelo`): modelo inexistente ou fora do plano não é defeito da conta.
+  Quem aplica o resultado à conta é o "Testar conta". Listar e testar = `contas.operar`; acrescentar = `roteamento.editar`.
 - **Passkey em dev exige `http://localhost`** (não `127.0.0.1`): o `rpID` vem do host de `MR_URL_PUBLICA`.
 
 ## Conferir antes de dar como pronto

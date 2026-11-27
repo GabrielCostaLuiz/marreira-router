@@ -6,6 +6,7 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { dadosDosModelosVirtuais, listarCatalogo } from '@/server/painel/modelos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { CABECALHOS } from '../cabecalhos';
+import { BuscadorDeModelos } from '../provedores/buscador-de-modelos';
 import { TabelaDoCatalogo } from './catalogo';
 import { BotaoNovoVirtual, ListaDeVirtuais } from './virtuais';
 import { ESQUELETOS_DE_MODELOS } from './esqueletos';
@@ -19,12 +20,20 @@ export default async function Modelos({ searchParams }: Props) {
   const aba = (await searchParams).aba === 'virtuais' ? 'virtuais' : 'catalogo';
   const [catalogo, virtuais] = await Promise.all([listarCatalogo(agoraDaRequisicao()), dadosDosModelosVirtuais()]);
   const podeEditar = pode(usuario.papel, 'roteamento.editar');
+  const podeBuscar = pode(usuario.papel, 'contas.operar');
 
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
         {...CABECALHOS.modelos}
-        acoes={podeEditar && aba === 'virtuais' ? <BotaoNovoVirtual opcoes={virtuais.opcoes} /> : null}
+        acoes={
+          podeBuscar || (podeEditar && aba === 'virtuais') ? (
+            <>
+              {podeBuscar ? <BuscadorDeModelos escopo={{ tipo: 'todos' }} podeAcrescentar={podeEditar} rotulo="Buscar nos provedores" /> : null}
+              {podeEditar && aba === 'virtuais' ? <BotaoNovoVirtual opcoes={virtuais.opcoes} /> : null}
+            </>
+          ) : null
+        }
       />
       <TrocaNaUrl ativo={aba}>
         <nav className="tabs" aria-label="Seções de modelos">

@@ -89,6 +89,10 @@ declare module 'open-sse/executors/index.js' {
 
   export type ExecutorDoMotor = {
     noAuth: boolean;
+    /** Endereço da conversa para o modelo (o compatível lê o endereço em `providerSpecificData.baseUrl`). */
+    buildUrl(model: string, stream: boolean, urlIndex?: number, credentials?: CredenciaisDoMotor | null): string | Promise<string>;
+    /** Cabeçalhos com a autenticação de cada provedor (Bearer, x-api-key, x-goog-api-key…). */
+    buildHeaders(credentials: CredenciaisDoMotor, stream?: boolean, url?: string, model?: string): Record<string, string> | Promise<Record<string, string>>;
     /** Token perto de expirar (pela antecedência de cada provedor). */
     needsRefresh(credentials: CredenciaisDoMotor): boolean;
     /** Renova o token; null quando o provedor não renova ou a renovação falhou. */
@@ -115,6 +119,8 @@ declare module 'open-sse/providers/registry/index.js' {
     oauth?: unknown;
     hasOAuth?: boolean;
     credentialForm?: unknown;
+    /** Transporte: `validateUrl` (confere a chave, quase sempre a rota de modelos) e `modelsUrl` (lista de modelos). */
+    transport?: { baseUrl?: string; validateUrl?: string; modelsUrl?: string; format?: string };
     passthroughModels?: boolean;
     regions?: unknown;
     /** Configuração de fala (TTS) e de transcrição (STT), para provedores de voz como o ElevenLabs. */
