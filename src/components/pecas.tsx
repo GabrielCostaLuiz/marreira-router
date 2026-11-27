@@ -1,5 +1,6 @@
 // Peças de tela sem estado (as `MR.h.*` do protótipo): cabeçalho de página, leituras, lâmpada, selo de provedor,
 // estado de conta, medidor, vazio, interruptor. Servem tanto a componente de servidor quanto de cliente.
+import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { pct } from '@/lib/formato';
 import { CIRCUITO, ESTADO_DA_CONTA, estadoDaRequisicao, type Lamp } from '@/lib/rotulos';
@@ -46,12 +47,18 @@ export function Estado({ lamp, children, pulsando }: { lamp: Lamp; children: Rea
   );
 }
 
-export type SeloDoProvedor = { sigla: string; cor: string; nome: string };
+/** `logo`: caminho do logotipo (de `logoDoProvedor`); sem ele, o selo mostra a sigla na cor do provedor. */
+export type SeloDoProvedor = { sigla: string; cor: string; nome: string; logo?: string | null };
+
+/** Logotipo de 128 px num selo de 24 a 48 px: arquivo estático pequeno, sem passar pelo otimizador de imagem. */
+const LADO_DO_LOGO = { sm: 24, lg: 48 } as const;
 
 export function Selo({ selo, tamanho }: { selo: SeloDoProvedor; tamanho?: 'sm' | 'lg' }) {
+  const classe = `mono-badge${tamanho ? ` mono-badge--${tamanho}` : ''}${selo.logo ? ' mono-badge--logo' : ''}`;
+  const lado = tamanho ? LADO_DO_LOGO[tamanho] : 34;
   return (
-    <span className={`mono-badge${tamanho ? ` mono-badge--${tamanho}` : ''}`} style={{ ['--h' as string]: selo.cor }} aria-hidden="true">
-      {selo.sigla}
+    <span className={classe} style={{ ['--h' as string]: selo.cor }} aria-hidden="true">
+      {selo.logo ? <Image src={selo.logo} alt="" width={lado} height={lado} unoptimized draggable={false} /> : selo.sigla}
     </span>
   );
 }

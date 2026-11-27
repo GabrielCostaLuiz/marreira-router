@@ -306,3 +306,11 @@ a.tab { text-decoration: none; }
    barra de rolagem: a 360 px o aviso encostava na borda esquerda (5 px). */
 .toasts { left: max(var(--sp-5), env(safe-area-inset-left)); align-items: flex-end; }
 .toast { max-width: min(420px, 100%); }
+
+/* Selo com o logotipo do provedor (de `public/logos/`, vindo do 9router): fundo branco nos dois temas, porque vários
+   logotipos são traço preto em fundo transparente e sumiriam no tema escuro; a borda fina separa o branco do cartão.
+   O logotipo cabe inteiro, com respiro proporcional ao tamanho do selo. */
+.mono-badge.mono-badge--logo { background: #fff; box-shadow: inset 0 0 0 1px var(--line); padding: 4px; overflow: hidden; }
+.mono-badge--sm.mono-badge--logo { padding: 2px; }
+.mono-badge--lg.mono-badge--logo { padding: 6px; }
+.mono-badge--logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
