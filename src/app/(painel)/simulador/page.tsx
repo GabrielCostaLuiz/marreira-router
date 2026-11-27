@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Selo, Vazio } from '@/components/pecas';
@@ -6,10 +7,12 @@ import { Rastro } from '@/components/rastro';
 import { dinheiro, ms, num } from '@/lib/formato';
 import { ESTRATEGIA, motivoLegivel } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
-import { linkPublico, urlDoSimulador } from '@/lib/url';
+import { linkPublico, urlDaConversaDeTeste, urlDoSimulador } from '@/lib/url';
+import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { CLIENTES_DE_EXEMPLO, dadosDoSimulador, simulacaoDaUrl, simularRota, type ResultadoDaSimulacao, type Simulacao } from '@/server/painel/simulador';
+import { ConversaDeTeste } from './conversa';
 import { FormularioDoSimulador } from './formulario';
 
 export const metadata: Metadata = { title: 'Simulador de rota' };
@@ -27,7 +30,7 @@ function curlDa(s: Simulacao): string {
   return linhas.join('\n');
 }
 
-function Resultado({ r, s }: { r: ResultadoDaSimulacao; s: Simulacao }) {
+function Resultado({ r, s, podeConversar }: { r: ResultadoDaSimulacao; s: Simulacao; podeConversar: boolean }) {
   const { plano, escolhida } = r;
   const bloqueio = plano.bloqueio;
   return (
@@ -130,19 +133,30 @@ function Resultado({ r, s }: { r: ResultadoDaSimulacao; s: Simulacao }) {
         <h3 className="t-label">A mesma chamada, de verdade</h3>
         <BlocoDeCodigo titulo="Terminal" codigo={curlDa(s)} terminal />
         <p className="t-xs t-faint">Sem o X-MR-Dry-Run, a chamada vai ao provedor. Com X-MR-Explain: 1, o rastro volta no cabeçalho X-MR-Trace.</p>
+        {podeConversar && !bloqueio ? (
+          <Link className="link t-sm" href={urlDaConversaDeTeste({ chave: s.chave, modelo: s.modelo })}>
+            Conversar com essa rota
+          </Link>
+        ) : null}
       </section>
     </div>
   );
 }
 
 export default async function Simulador({ searchParams }: Props) {
-  await exigirPermissao('painel.ver');
+  const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const params = await searchParams;
   const dados = await dadosDoSimulador();
+  // A conversa vai ao provedor e gasta do orçamento da chave: só para quem opera contas.
+  const podeConversar = pode(usuario.papel, 'contas.operar');
+  const aba = params.aba === 'conversa' && podeConversar ? 'conversa' : 'rota';
   const daUrl = simulacaoDaUrl(params);
   const s = daUrl ?? dados.padrao;
-  const resultado = s ? await simularRota(s, agora) : null;
+  const resultado = aba === 'rota' && s ? await simularRota(s, agora) : null;
+  const ativas = dados.chaves.filter((k) => k.status === 'active').map((k) => ({ id: k.id, nome: k.name }));
+  const umParam = (k: string) => (typeof params[k] === 'string' ? (params[k] as string) : '');
+  const chaveDaConversa = ativas.find((k) => k.id === umParam('chave'))?.id ?? ativas[0]?.id ?? '';
 
   return (
     <div className="stack-6">
@@ -150,11 +164,30 @@ export default async function Simulador({ searchParams }: Props) {
         sobretitulo="Operação"
         titulo="Simulador de rota"
         descricao={
-          <>
-            Monte uma requisição e veja, sem chamar nenhum provedor, qual conta atenderia e por quê. Na API, o mesmo resultado sai com o cabeçalho <code>X-MR-Dry-Run: 1</code>.
-          </>
+          aba === 'conversa' ? (
+            'Converse pelo roteador de verdade, com a chave escolhida, e veja qual conta respondeu, os tokens e o custo.'
+          ) : (
+            <>
+              Monte uma requisição e veja, sem chamar nenhum provedor, qual conta atenderia e por quê. Na API, o mesmo resultado sai com o cabeçalho <code>X-MR-Dry-Run: 1</code>.
+            </>
+          )
         }
       />
+      {podeConversar ? (
+        <nav className="tabs" aria-label="Seções do simulador">
+          <Link className="tab" href={s ? urlDoSimulador(s) : urlDoSimulador()} aria-current={aba === 'rota' ? 'page' : undefined}>
+            <Icone nome="route" />
+            Rota
+          </Link>
+          <Link className="tab" href={urlDaConversaDeTeste({ chave: s?.chave, modelo: s?.modelo })} aria-current={aba === 'conversa' ? 'page' : undefined}>
+            <Icone nome="message" />
+            Conversa de teste
+          </Link>
+        </nav>
+      ) : null}
+      {aba === 'conversa' ? (
+        <ConversaDeTeste chaves={ativas} sugestoes={dados.sugestoes} inicial={{ chave: chaveDaConversa, modelo: umParam('modelo') || (s?.modelo ?? '') }} />
+      ) : (
       <div className="sim-grid">
         <FormularioDoSimulador
           key={JSON.stringify(s)}
@@ -179,11 +212,12 @@ export default async function Simulador({ searchParams }: Props) {
             ) : !resultado ? (
               <Vazio icone="key" titulo="Chave não encontrada" texto="A chave da URL não existe mais. Escolha outra ao lado." />
             ) : (
-              <Resultado r={resultado} s={s} />
+              <Resultado r={resultado} s={s} podeConversar={podeConversar} />
             )}
           </div>
         </section>
       </div>
+      )}
     </div>
   );
 }

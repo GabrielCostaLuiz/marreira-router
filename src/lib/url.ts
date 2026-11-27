@@ -42,6 +42,14 @@ export function urlDasRequisicoes(f: FiltrosNaUrl = {}, base: '/requisicoes' | '
 /** Requisição de teste do Simulador, na URL (`?chave=&modelo=&cliente=&tokens=&contas=&sessao=&ip=&imagem=1`). */
 export type SimulacaoNaUrl = { chave?: string; modelo?: string; cliente?: string; tokens?: number; contas?: string; sessao?: string; ip?: string; imagem?: boolean; schema?: boolean };
 
+/** Aba "Conversa de teste" do Simulador, já com a chave e o modelo (vindos da simulação, por exemplo). */
+export function urlDaConversaDeTeste(c: { chave?: string; modelo?: string } = {}): string {
+  const p = new URLSearchParams({ aba: 'conversa' });
+  if (c.chave) p.set('chave', c.chave);
+  if (c.modelo) p.set('modelo', c.modelo);
+  return `/simulador?${p.toString()}`;
+}
+
 /** Caminho do Simulador com a requisição de teste: a fonte única desses links (formulário, exemplos, outras telas). */
 export function urlDoSimulador(s: SimulacaoNaUrl = {}): string {
   const p = new URLSearchParams();
