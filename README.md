@@ -150,13 +150,16 @@ dc up -d app
 | `POST /v1/messages/count_tokens` | estimativa local de tokens |
 | `POST /v1/responses` e `/v1/responses/compact` | Responses API (Codex) |
 | `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version` |
+| `POST /v1/embeddings`, `/v1/images/generations` | vetores e imagem, pelo provedor que faz o serviço (modelo com prefixo: `openai/text-embedding-3-small`) |
+| `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`) |
+| `POST /v1beta/models/{modelo}:generateContent` | formato Gemini (SDK do Google, Gemini CLI); também `:streamGenerateContent` e `:countTokens`. Chave em `x-goog-api-key` |
 
 Para apontar Claude Code, Codex ou OpenCode, a tela **Integrações** gera um perfil isolado (pasta própria em
 `~/.marreira/<ferramenta>`, aberta por `CLAUDE_CONFIG_DIR`, `CODEX_HOME` ou `OPENCODE_CONFIG`): a configuração global
 da ferramenta nunca é tocada.
 
-Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_…` ou `x-api-key`) e é reescrito para
-`/api/v1/*`. Pedido sem `stream` responde JSON.
+Todo `/v1/*` e `/v1beta/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_…`, `x-api-key` ou
+`x-goog-api-key`) e é reescrito para `/api/v1/*` e `/api/v1beta/*`. Pedido sem `stream` responde JSON.
 
 | Cabeçalho | Sentido | O que faz |
 |---|---|---|
@@ -178,7 +181,7 @@ Todo `/v1/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_�
 | E1 | Motor do 9router copiado + adaptadores + suíte de contrato | pronto |
 | E2 | Modelo de dados + cofre de credenciais | pronto |
 | E3 | Motor de roteamento (seletores, escopo, estágios, estratégias, rastro) | pronto |
-| E4 | Proxy `/v1` (chat, messages, responses, models) | pronto, inclusive JSON schema no modo nativo de cada família (conta que não garante fica fora da rota). Em segundo plano: renova o token das contas em uso e, ao fim da espera de um 429 longo ou de um circuito aberto, confirma a volta da conta com um pedido mínimo (só contas que falharam ou atenderam nesta instância) |
+| E4 | Proxy `/v1` (chat, messages, responses, models, embeddings, imagem, fala, transcrição) e `/v1beta` (Gemini) | pronto, inclusive JSON schema no modo nativo de cada família (conta que não garante fica fora da rota). Em segundo plano: renova o token das contas em uso e, ao fim da espera de um 429 longo ou de um circuito aberto, confirma a volta da conta com um pedido mínimo (só contas que falharam ou atenderam nesta instância) |
 | E5 | Login seguro + casca do painel | pronto (as telas com dados chegam na E6) |
 | E6 | Telas da fase 1 com dados reais | pronto: Visão geral, Chaves de API, Provedores e contas, Combos, Requisições (com rastro e CSV), Saúde, Simulador de rota, Integrações, Endpoint, Pools, Modelos, Regras e Configurações (geral, padrões, equipe por convite). Conexão por chave, servidor local, compatível e login da assinatura (navegador ou código de dispositivo; num servidor, cola-se o endereço de volta) |
 | E7 | Importar do 9router | pronto: Configurações → Importar (prévia, escolha das contas, combos e chave nova) e `pnpm importar:9router`. Credencial vai cifrada como veio; nenhum provedor é chamado |

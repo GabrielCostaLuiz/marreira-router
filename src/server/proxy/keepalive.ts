@@ -1,6 +1,7 @@
 // Keep-alive do stream SSE. Modelos de raciocínio passam minutos pensando sem emitir evento; o Claude Code derruba o
 // stream depois de 180 s de silêncio (e o 9router não manda nada nesse tempo). Aqui, a cada `intervaloMs` sem bytes,
-// entra um `event: ping` (formato Anthropic, que o SDK ignora) ou um comentário SSE (OpenAI/Responses).
+// entra um `event: ping` (formato Anthropic, que o SDK ignora) ou um comentário SSE (OpenAI/Responses). No formato
+// Gemini, nada: o SDK do Google lê o stream com `/^data: …/` e um comentário no começo do buffer travaria a leitura.
 //
 // Só entra ENTRE eventos: se o último pedaço não terminou numa fronteira de evento (`\n\n`), o ping espera, para
 // nunca cortar um evento ao meio. Cancelar o stream (cliente fechou) cancela a leitura do motor, que aborta o upstream.
@@ -11,7 +12,7 @@ export type FimDoStream = { motivo: 'fim' | 'cancelado' | 'erro'; bytes: number;
 
 export function comKeepAlive(
   corpo: ReadableStream<Uint8Array>,
-  opcoes: { intervaloMs: number; formato: 'anthropic' | 'comentario'; aoTerminar?: (fim: FimDoStream) => void; agora?: () => number },
+  opcoes: { intervaloMs: number; formato: 'anthropic' | 'comentario' | 'nenhum'; aoTerminar?: (fim: FimDoStream) => void; agora?: () => number },
 ): ReadableStream<Uint8Array> {
   const agora = opcoes.agora ?? Date.now;
   const ping = opcoes.formato === 'anthropic' ? PING_ANTHROPIC : PING_COMENTARIO;
@@ -36,6 +37,7 @@ export function comKeepAlive(
 
   return new ReadableStream<Uint8Array>({
     start(controle) {
+      if (opcoes.formato === 'nenhum') return;
       relogio = setInterval(() => {
         if (terminado || !naFronteira || agora() - ultimoEnvio < opcoes.intervaloMs) return;
         try {

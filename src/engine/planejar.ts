@@ -225,6 +225,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   // Alguma conta da rota passou pelos filtros de rota e garante o JSON schema? Sem nenhuma, a resposta é 400 (o pedido não
   // tem como ser atendido como veio), não 503 (esperar não resolve).
   let algumGaranteOSchema = false;
+  let algumFazOServico = false;
   const preferir: string[][] = [];
   let rotaTrocada = false;
   for (const regra of casaram) {
@@ -307,6 +308,13 @@ export function planejar(foto: Foto, req: Pedido): Plano {
       if (modelo && req.temImagem && !modelo.capacidades.includes('vision')) {
         fora(`${modelo.nome} não tem visão e o pedido traz imagem`);
         continue;
+      }
+      if (req.servico) {
+        if (!req.servico.serve(provedor)) {
+          fora(`${provedor.nome} não faz ${req.servico.nome}`);
+          continue;
+        }
+        algumFazOServico = true;
       }
       if (req.garanteSchema) {
         if (!req.garanteSchema(provedor)) {
@@ -398,6 +406,12 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   }
 
   if (!estagios.some((e) => e.candidatas.length)) {
+    if (req.servico && !algumFazOServico) {
+      return bloquear(
+        { http: 400, codigo: 'servico_sem_provedor', mensagem: `Nenhum provedor que esta chave alcança faz ${req.servico.nome} com o modelo pedido. Use prefixo/modelo de um provedor que faça (ex.: openai/text-embedding-3-small).` },
+        { pedido, comboId, regras: casaram.map((r) => r.id), estagios },
+      );
+    }
     if (req.garanteSchema && !algumGaranteOSchema) {
       return bloquear({ http: 400, codigo: 'schema_sem_garantia', mensagem: MENSAGEM_SEM_SCHEMA }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
     }

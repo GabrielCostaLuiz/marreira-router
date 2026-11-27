@@ -165,6 +165,30 @@ describe('capacidade e contexto (o 9router trocava calado)', () => {
     });
   });
 
+  describe('pedido de mídia (embeddings, imagem, fala, transcrição)', () => {
+    const soCodex = { nome: 'embeddings', serve: (p: { id: string }) => p.id === 'cx' };
+
+    it('provedor que não faz o serviço fica fora, com o motivo; os outros seguem', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', servico: soCodex }));
+      expect(refs(plano, 0)).toEqual([]);
+      expect(motivoDe(plano, 'cc@principal', 0)).toBe('Claude Code não faz embeddings');
+      expect(refs(plano, 1)).toEqual(['cx@principal', 'cx@secundaria']);
+      expect(plano.bloqueio).toBeNull();
+    });
+
+    it('ninguém na rota faz: 400 que diz por quê (esperar não resolve)', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato', servico: soCodex }));
+      expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'servico_sem_provedor' });
+    });
+
+    it('o inverso: quem faz existe mas está em espera → 503 de sempre, não 400', () => {
+      const foto = fotoDeExemplo();
+      foto.contas = foto.contas.map((c) => (c.provedorId === 'cx' ? { ...c, status: 'cooldown', cooldownAte: AGORA + 60_000 } : c));
+      const plano = planejar(foto, pedidoDeExemplo({ modelo: 'dev-pesado', servico: soCodex }));
+      expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    });
+  });
+
   it('pedido maior que o contexto do modelo: candidata sai antes de gastar uma tentativa', () => {
     const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', tokensDeEntrada: 300_000 }));
     expect(refs(plano, 0)).toEqual([]);

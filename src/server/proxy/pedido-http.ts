@@ -37,6 +37,11 @@ export function temImagem(corpo: unknown): boolean {
     const tipo = (no as { type?: unknown }).type;
     if (tipo === 'image_url' || tipo === 'image' || tipo === 'input_image') return true;
     const obj = no as Record<string, unknown>;
+    // Gemini: `{ inlineData: { mimeType: 'image/png', data } }` ou `{ fileData: { mimeType, fileUri } }` dentro de `parts`.
+    for (const campo of ['inlineData', 'fileData']) {
+      const mime = (obj[campo] as { mimeType?: unknown } | undefined)?.mimeType;
+      if (typeof mime === 'string' && mime.startsWith('image/')) return true;
+    }
     return ['messages', 'input', 'content', 'contents', 'parts'].some((campo) => campo in obj && visitar(obj[campo], profundidade + 1));
   };
   return visitar(corpo, 0);

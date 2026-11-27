@@ -23,11 +23,17 @@ export function pedeJsonSchema(corpo: unknown, formatoDeOrigem: string): boolean
   if (!c) return false;
   if (formatoDeOrigem === FORMATS.CLAUDE) return objeto(objeto(c.output_config)?.format)?.type === 'json_schema';
   if (formatoDeOrigem === FORMATS.OPENAI_RESPONSES) return objeto(objeto(c.text)?.format)?.type === 'json_schema';
+  if (formatoDeOrigem === FORMATS.ANTIGRAVITY || formatoDeOrigem === FORMATS.GEMINI) {
+    const config = objeto(c.generationConfig) ?? objeto(objeto(c.request)?.generationConfig);
+    return !!config && (config.responseSchema !== undefined || config.responseJsonSchema !== undefined);
+  }
   return objeto(c.response_format)?.type === 'json_schema';
 }
 
 /** Como o schema chega a `upstreamId` (id do provedor no motor) quando o cliente fala `formatoDeOrigem`. */
 export function comoChegaOSchema(upstreamId: string, formatoDeOrigem: string): ChegadaDoSchema {
+  // Pedido no formato Gemini passa pelo pivô OpenAI do motor, que não leva `responseSchema` adiante: nenhum garante.
+  if (formatoDeOrigem === FORMATS.ANTIGRAVITY || formatoDeOrigem === FORMATS.GEMINI) return 'ausente';
   const alvo = resolveTransport(upstreamId, formatoDeOrigem)?.format ?? getTargetFormat(upstreamId);
   if (alvo === FORMATS.CLAUDE) return PROVIDERS[upstreamId]?.quirks?.dropOutputConfig ? 'ausente' : 'nativo';
   if (alvo === FORMATS.OPENAI_RESPONSES) return 'nativo';

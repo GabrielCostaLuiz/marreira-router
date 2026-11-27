@@ -117,6 +117,9 @@ declare module 'open-sse/providers/registry/index.js' {
     credentialForm?: unknown;
     passthroughModels?: boolean;
     regions?: unknown;
+    /** Configuração de fala (TTS) e de transcrição (STT), para provedores de voz como o ElevenLabs. */
+    ttsConfig?: Record<string, unknown>;
+    sttConfig?: Record<string, unknown>;
   };
   const REGISTRY: EntradaDoRegistro[];
   export default REGISTRY;
@@ -175,4 +178,67 @@ declare module 'open-sse/services/usage.js' {
     proxyOptions?: unknown,
     options?: { force?: boolean },
   ): Promise<{ plan?: unknown; quotas?: Record<string, JanelaDoMotor>; message?: string } | null | undefined>;
+}
+
+// Serviços de mídia do motor: mesma forma de resultado do handleChatCore ({ success, response } ou o erro).
+declare module 'open-sse/handlers/embeddingsCore.js' {
+  import type { CredenciaisDoMotor, LogDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/chatCore.js';
+  /** O uso vem junto do resultado (o motor não o relata pelo usageDb nos embeddings). */
+  export type ResultadoDosEmbeddings = ResultadoDoChatCore & { usage?: { prompt_tokens?: number; total_tokens?: number } | null };
+  export function handleEmbeddingsCore(args: {
+    body: Record<string, unknown>;
+    modelInfo: { provider: string; model: string };
+    credentials: CredenciaisDoMotor;
+    log?: LogDoMotor;
+    onCredentialsRefreshed?: (novas: CredenciaisDoMotor) => Promise<void> | void;
+  }): Promise<ResultadoDosEmbeddings>;
+}
+
+declare module 'open-sse/handlers/imageGenerationCore.js' {
+  import type { CredenciaisDoMotor, LogDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/chatCore.js';
+  export function handleImageGenerationCore(args: {
+    body: Record<string, unknown>;
+    modelInfo: { provider: string; model: string };
+    credentials: CredenciaisDoMotor;
+    log?: LogDoMotor;
+    onCredentialsRefreshed?: (novas: CredenciaisDoMotor) => Promise<void> | void;
+  }): Promise<ResultadoDoChatCore>;
+}
+
+declare module 'open-sse/handlers/ttsCore.js' {
+  import type { CredenciaisDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/chatCore.js';
+  export function handleTtsCore(args: {
+    provider: string;
+    model: string;
+    input: string;
+    credentials: CredenciaisDoMotor;
+    responseFormat?: string;
+    language?: string;
+    style?: string;
+    options?: Record<string, unknown>;
+  }): Promise<ResultadoDoChatCore>;
+}
+
+declare module 'open-sse/handlers/sttCore.js' {
+  import type { CredenciaisDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/chatCore.js';
+  export function handleSttCore(args: {
+    provider: string;
+    model: string;
+    formData: FormData;
+    credentials: CredenciaisDoMotor;
+    sttConfig: Record<string, unknown> | undefined;
+    transport?: string;
+    signal?: AbortSignal;
+  }): Promise<ResultadoDoChatCore>;
+}
+
+// Quem faz cada serviço de mídia no motor (o mesmo teste que os handlers fazem antes de chamar).
+declare module 'open-sse/handlers/embeddingProviders/index.js' {
+  export function getEmbeddingAdapter(provider: string): unknown;
+}
+declare module 'open-sse/handlers/imageProviders/index.js' {
+  export function isImageProvider(provider: string): boolean;
+}
+declare module 'open-sse/handlers/ttsProviders/index.js' {
+  export function getTtsAdapter(provider: string): unknown;
 }

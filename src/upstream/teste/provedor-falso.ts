@@ -1,5 +1,5 @@
-// Provedor de mentira para os testes: um servidor HTTP local que fala o formato da OpenAI (`/v1/chat/completions`) e
-// o da Anthropic (`/v1/messages`), com e sem stream. O cenário vem no NOME do modelo pedido:
+// Provedor de mentira para os testes: um servidor HTTP local que fala o formato da OpenAI (`/v1/chat/completions` e
+// `/v1/embeddings`) e o da Anthropic (`/v1/messages`), com e sem stream. O cenário vem no NOME do modelo pedido:
 //   erro-429 · erro-500 · erro-401 → responde com esse status
 //   lento-<ms>                     → espera <ms> antes de responder (stream: espera entre o 1º e o 2º pedaço)
 //   oscila-<tag>                   → o PRIMEIRO pedido de cada tag responde 500; os seguintes, sucesso (falha passageira)
@@ -132,6 +132,10 @@ export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
       const atraso = Number(/lento-(\d+)/.exec(modelo)?.[1] ?? 0);
       if (caminho.endsWith('/chat/completions')) return await responderOpenAI(res, corpo, atraso);
       if (caminho.endsWith('/messages')) return await responderAnthropic(res, corpo, atraso);
+      if (caminho.endsWith('/embeddings')) {
+        const entradas = Array.isArray(corpo.input) ? corpo.input : [corpo.input];
+        return json(res, 200, { object: 'list', model: MODELO_SERVIDO, data: entradas.map((_, index) => ({ object: 'embedding', index, embedding: [0.1, 0.2, 0.3] })), usage: { prompt_tokens: 5, total_tokens: 5 } });
+      }
       return json(res, 404, { error: { message: `rota desconhecida ${caminho}` } });
     } catch (erro) {
       json(res, 500, { error: { message: String(erro) } });

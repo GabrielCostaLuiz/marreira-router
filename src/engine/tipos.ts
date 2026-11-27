@@ -130,6 +130,11 @@ export type Pedido = {
    * fica fora; null = o pedido não traz schema. Injetado: o formato de cada provedor mora no motor do 9router.
    */
   garanteSchema: ((provedor: Provedor) => boolean) | null;
+  /**
+   * Pedido de mídia (embeddings, imagem, fala, transcrição): o serviço e quem o faz. Provedor que não faz fica fora;
+   * ausente = conversa. Injetado: quem faz o quê mora no motor do 9router.
+   */
+  servico?: { nome: string; serve: (provedor: Provedor) => boolean } | null;
   /** Identidade da sessão (cache de prompt): `X-MR-Session` ou a que o motor do 9router deduz. */
   sessao: string | null;
   ip: string | null;

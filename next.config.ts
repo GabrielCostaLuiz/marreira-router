@@ -5,9 +5,13 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
-  // `/v1/*` é o endereço que as ferramentas (Claude Code, Codex, SDKs) usam; os handlers moram em `/api/v1/*`.
+  // `/v1/*` é o endereço que as ferramentas (Claude Code, Codex, SDKs) usam; `/v1beta/*`, o do SDK do Google e do
+  // Gemini CLI. Os handlers moram em `/api/v1/*` e `/api/v1beta/*`.
   async rewrites() {
-    return [{ source: '/v1/:path*', destination: '/api/v1/:path*' }];
+    return [
+      { source: '/v1/:path*', destination: '/api/v1/:path*' },
+      { source: '/v1beta/:path*', destination: '/api/v1beta/:path*' },
+    ];
   },
 };
 
