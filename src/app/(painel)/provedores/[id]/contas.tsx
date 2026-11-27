@@ -8,10 +8,10 @@ import { Icone } from '@/components/icone';
 import { MenuDeAcoes, type ItemDoMenu } from '@/components/menu-de-acoes';
 import { EstadoDaConta, EstadoDoCircuito, Medidor } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
-import { daqui, ha, ms, num, plural, tokens } from '@/lib/formato';
+import { daqui, ha, ms, num, pct, plural, tokens } from '@/lib/formato';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
 import type { MetodoDeConexao } from '@/upstream/catalogo';
-import { acaoEditarConta, acaoMoverConta, acaoPausarConta, acaoReligarConta, acaoRemoverConta, acaoTrocarCredencial } from '../acoes';
+import { acaoEditarConta, acaoMoverConta, acaoPausarConta, acaoReligarConta, acaoRemoverConta, acaoTestarConta, acaoTrocarCredencial } from '../acoes';
 import { LoginDaConta } from '../login';
 
 /** Provedor que entra pelo login da assinatura: a conta pode "entrar de novo" (sessão vencida, conta pedindo login). */
@@ -251,6 +251,51 @@ export function TabelaDeContas({
     roteador.refresh();
   }
 
+  /** Testar conta: chama o provedor de verdade (até 30 s), aplica o resultado à rota e lê a cota. */
+  async function testar(c: Conta) {
+    avisar(`Testando ${ref(c)}…`);
+    const r = await acaoTestarConta(c.id);
+    roteador.refresh();
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível testar', mensagem: r.mensagem });
+    const t = r.dados;
+    if (t.ok) {
+      return mostrar({
+        ok: true,
+        titulo: `${t.ref} respondeu`,
+        mensagem: (
+          <div className="stack-3">
+            <p>
+              Respondeu em {ms(t.latenciaMs)} com <code>{t.modelo}</code>. Se estava em espera ou com erro, voltou para a rota.
+            </p>
+            {t.cota?.length ? (
+              <ul className="stack-2">
+                {t.cota.map((q) => (
+                  <li key={q.rotulo}>
+                    <strong>{q.rotulo}</strong>: {pct(q.usadoPct)} usado{q.renovaEm ? `, renova ${daqui(q.renovaEm, t.em)}` : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="t-muted">{t.semCota ?? 'O provedor não informou nenhuma janela de cota.'}</p>
+            )}
+          </div>
+        ),
+      });
+    }
+    mostrar({
+      ok: false,
+      titulo: `${t.ref} não respondeu`,
+      mensagem: (
+        <div className="stack-3">
+          <p>
+            <code>{t.modelo}</code> · {t.status || 'sem resposta'} · {t.mensagem}
+          </p>
+          <p>{t.pedeLogin ? 'O provedor recusou a credencial: a conta saiu da rota até alguém entrar de novo nela.' : t.esperaAte ? `A conta ficou em espera e volta a ser tentada ${daqui(t.esperaAte, t.em)}.` : 'A falha foi registrada na conta.'}</p>
+        </div>
+      ),
+    });
+  }
+
   async function remover(c: Conta) {
     const sim = await confirmar({
       titulo: `Remover ${ref(c)}?`,
@@ -284,6 +329,7 @@ export function TabelaDeContas({
     const operar: ItemDoMenu[] = permissoes.operar
       ? [
           ...(religar ? [{ rotulo: religar, icone: 'play' as const, aoEscolher: () => void umToque(acaoReligarConta(c.id), `${ref(c)} de volta à rota`) }] : []),
+          { rotulo: 'Testar conta', icone: 'flask' as const, aoEscolher: () => void testar(c) },
           ...(c.status !== 'paused' ? [{ rotulo: 'Pausar', icone: 'pause' as const, aoEscolher: () => void umToque(acaoPausarConta(c.id), `${ref(c)} pausada: saiu da rota agora`) }] : []),
         ]
       : [];

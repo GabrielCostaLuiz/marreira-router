@@ -42,7 +42,9 @@ classes do protótipo.
   (testável sem HTTP), audita com antes/depois e invalida o cache do proxy (`invalidarFoto`, `esquecerChaves`).
   Escolhido no lugar do tRPC do plano: sem dependência nova, e as telas leem direto no servidor.
 - **Permissão por ação, não por tela:** em Provedores, conectar/editar/trocar credencial/remover/ajustar é
-  `roteamento.editar`; pausar, religar e mover a prioridade é `contas.operar` (o operador do dia a dia). A tela mostra
+  `roteamento.editar`; testar, pausar, religar e mover a prioridade é `contas.operar` (o operador do dia a dia).
+  "Testar conta" (`src/server/painel/testar-conta.ts`) chama o provedor de verdade com a sonda mínima e aplica o
+  resultado à rota (`aplicarResultadoDaSonda`), depois lê a cota: é como conta nova ganha medidores antes do 1º uso. A tela mostra
   só o que o papel pode; quem decide é o `executar` da ação.
 - **Tela nova** = entrada em `navegacao.ts` (com a permissão) + a página chamando `exigirPermissao(...)`. Esconder do
   menu não protege nada; a tela que o papel não alcança responde 404.

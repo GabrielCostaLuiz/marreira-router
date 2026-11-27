@@ -1,7 +1,8 @@
 'use server';
 // Ações da tela de Provedores e contas. Sessão e permissão conferidas no servidor por `executar`; os dados passam
 // pelo mesmo esquema Zod da operação. Conectar, editar, trocar credencial, remover e ajustar o provedor mudam a
-// configuração (`roteamento.editar`), e o login pela conta da assinatura também; pausar, religar e mover a prioridade são operação do dia a dia (`contas.operar`).
+// configuração (`roteamento.editar`), e o login pela conta da assinatura também; testar, pausar, religar e mover a
+// prioridade são operação do dia a dia (`contas.operar`).
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { executar } from '@/server/painel/acao';
@@ -23,6 +24,7 @@ import {
   removerConta,
   trocarCredencial,
 } from '@/server/painel/provedores';
+import { testarConta } from '@/server/painel/testar-conta';
 
 const id = z.string().min(1).max(80);
 
@@ -87,6 +89,15 @@ export async function acaoPausarConta(contaId: string) {
   return executar('contas.operar', async (ator) => {
     await pausarConta(id.parse(contaId), ator);
     atualizar();
+  });
+}
+
+/** Pedido mínimo à conta agora (chama o provedor de verdade) e leitura da cota; o resultado vale para a rota. */
+export async function acaoTestarConta(contaId: string) {
+  return executar('contas.operar', async (ator) => {
+    const r = await testarConta(id.parse(contaId), ator);
+    atualizar();
+    return r;
   });
 }
 
