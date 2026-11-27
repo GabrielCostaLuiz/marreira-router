@@ -233,7 +233,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
           falhasSeguidas: estado.falhasSeguidas(candidata.contaId) + (contaComoFalhaSeguida ? 1 : 0),
           fuso: foto.padroes.fuso,
         });
-        estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida);
+        estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida, estagio.modelo);
         if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
         log.info({ id: ctx.id, conta: candidata.ref, modelo: estagio.modelo, status: r.status, classe }, 'tentativa falhou');
 

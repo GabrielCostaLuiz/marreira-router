@@ -4,6 +4,7 @@
 import { logDaArea } from '@/lib/log';
 import { faxinaDoRegistro } from './faxina';
 import { renovarTokens } from './renovacao';
+import { sondarContas } from './sondagem';
 
 const log = logDaArea('tarefas');
 
@@ -13,6 +14,8 @@ export const TAREFAS: Tarefa[] = [
   { nome: 'faxina-do-registro', intervaloMs: 3_600_000, primeiraEmMs: 60_000, rodar: () => faxinaDoRegistro() },
   // A cada 5 min: cabe na menor antecedência dos executores (5 min), então nenhum token vence entre duas rodadas.
   { nome: 'renovacao-de-tokens', intervaloMs: 300_000, primeiraEmMs: 120_000, rodar: () => renovarTokens() },
+  // A cada minuto: a conta marcada é sondada logo que a espera vence, antes de uma requisição de cliente pagar a tentativa.
+  { nome: 'sondagem-de-contas', intervaloMs: 60_000, primeiraEmMs: 90_000, rodar: () => sondarContas() },
 ];
 
 const global = globalThis as typeof globalThis & { __mrTarefas?: boolean };

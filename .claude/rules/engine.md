@@ -42,6 +42,6 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
 - **Novas tentativas (`retries` do provedor)** repetem na MESMA conta só erro 5xx (`repeteNaMesmaConta`), com pausa de
   0,5 s × vez e parando se o circuito abrir; tempo esgotado, cota, credencial e contexto passam à próxima conta direto.
 - **429 nunca trava a conta por dias:** espera no máximo `cooldownMaxMin` e anota a renovação anunciada; a sondagem
-  confirma (o "Resets in 158h" do Antigravity voltou em 30 min).
+  ativa (`src/server/tarefas/sondagem.ts`) confirma ao fim da espera (o "Resets in 158h" do Antigravity voltou em 30 min).
 - 3 falhas seguidas de 5xx/tempo abrem o circuito. 401 (depois de o motor do 9router tentar renovar) = conta com erro
   e circuito aberto, pedindo login. 403 só põe em espera: Copilot devolve 403 para modelo fora do plano.

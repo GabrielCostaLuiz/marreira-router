@@ -13,6 +13,7 @@ execução; nunca duas execuções da mesma ao mesmo tempo, timers com `unref()`
 | Tarefa | O que faz |
 |---|---|
 | `faxina-do-registro` (`faxina.ts`, de hora em hora) | apaga `RequestLog` (e as tentativas, em cascata) mais velho que `security.retentionDays`, em lotes de 5 mil. `UsageDaily` (orçamentos) e `AuditLog` ficam |
+| `sondagem-de-contas` (`sondagem.ts`, a cada minuto) | quando vence a espera de conta MARCADA pelo executor (429 com renovação anunciada além do teto, ou circuito aberto), manda um pedido mínimo (`ping`, 1 token, sem stream) pelo `chamarConta` do proxy: voltou limpa como sucesso; falhou aplica o mesmo efeito de uma requisição |
 | `renovacao-de-tokens` (`renovacao.ts`, a cada 5 min) | renova o token de quem o executor do provedor diz que precisa (antecedência própria; Codex também pela idade do refresh token), uma conta por vez, com a MESMA trava por conta do proxy (`renovarSePreciso`) |
 
 ## Decidido
@@ -22,5 +23,8 @@ execução; nunca duas execuções da mesma ao mesmo tempo, timers com `unref()`
 - **A renovação só pega conta que ESTE roteador usou nos últimos 7 dias** (`lastUsedAt`, que o importador não traz).
   Conta importada e nunca usada aqui continua sendo do 9router de onde veio: renovar daqui giraria o refresh token e
   deslogaria o outro lado (é o que protege as contas reais do banco de dev). Conta parada renova na próxima requisição.
+- **Sondagem só de conta marcada, e a marca é da memória:** existe só para conta que falhou AQUI (tráfego deste
+  roteador), sai no primeiro sucesso ou quando o admin mexe na conta (`redefinir`). 429 curto não é sondado (o tráfego
+  volta sozinho); 401 vira "pede login" e sai. Erro do pedido de teste (400) conta como volta: o provedor atendeu.
 - **Falha adia a conta** 15 min, 30, 60 e então 2 h (na memória do processo), para um refresh token recusado não virar
   uma chamada ao provedor a cada rodada. O token atual fica de pé; o proxy segue tentando com ele e trata o 401.

@@ -16,7 +16,7 @@ lê, decifra só na tentativa e renova antes de expirar.
 
 | Arquivo | O que faz |
 |---|---|
-| `executor.ts` | autentica, planeja, percorre candidatas, decide o avanço, entrega, registra |
+| `executor.ts` | autentica, planeja, percorre candidatas, decide o avanço, entrega, registra; `chamarConta` é UMA chamada a uma conta (a tentativa e a sondagem em segundo plano) |
 | `chave.ts` | chave em `Authorization`/`x-api-key`/`x-goog-api-key`, cache de 15 s, janela de troca, gasto do dia/mês |
 | `credenciais.ts` | cofre → credencial do motor; renovação antecipada COM TRAVA por conta (a mesma da renovação em segundo plano, em `src/server/tarefas/renovacao.ts`); grava o que o motor renovar |
 | `keepalive.ts` | `event: ping` (Anthropic) ou `: keep-alive` (OpenAI) a cada `keepAliveS` de silêncio, só entre eventos |
@@ -60,7 +60,3 @@ lê, decifra só na tentativa e renova antes de expirar.
   `schema_sem_garantia`. Quem serve devolve `X-MR-Schema: nativo`. Quem garante: `src/upstream/saida-estruturada.ts`
   (compatível com OpenAI cadastrado à mão NÃO garante: o motor rebaixa para `json_object`). Ferramenta obrigatória foi
   descartada: Opus 5.5 e Sonnet 5.5 respondem 400 a `tool_choice` forçado.
-
-## Pendente
-
-- Sondagem ativa de circuito e de 429 longo (hoje é o tráfego real que sonda, depois da espera).
