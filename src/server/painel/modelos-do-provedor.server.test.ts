@@ -71,9 +71,9 @@ describe('lista de modelos', () => {
     expect(pedidosDeLista()[0]!.cabecalhos.authorization).toBe('Bearer chave-boa');
     // Servidos primeiro; o acrescentado à mão que ninguém lista também aparece (para dar para testar).
     expect(r.modelos).toEqual([
-      { id: 'manual-x', nome: null, contexto: null, origem: 'manual', servido: true, removido: false },
-      { id: 'modelo-a', nome: 'Modelo A', contexto: 100_000, origem: 'ao-vivo', servido: true, removido: false },
-      { id: 'modelo-novo', nome: 'Modelo Novo', contexto: 32_000, origem: 'ao-vivo', servido: false, removido: false },
+      { id: 'manual-x', nome: null, contexto: null, origem: 'manual', servido: true, removido: false, servico: null },
+      { id: 'modelo-a', nome: 'Modelo A', contexto: 100_000, origem: 'ao-vivo', servido: true, removido: false, servico: null },
+      { id: 'modelo-novo', nome: 'Modelo Novo', contexto: 32_000, origem: 'ao-vivo', servido: false, removido: false, servico: null },
     ]);
   });
 

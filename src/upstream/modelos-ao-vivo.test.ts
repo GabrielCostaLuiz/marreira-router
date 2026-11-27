@@ -3,7 +3,7 @@
 // `src/server/painel/modelos-do-provedor.server.test.ts`.
 import { describe, expect, it } from 'vitest';
 import REGISTRY from 'open-sse/providers/registry/index.js';
-import { lerListaDeModelos, urlDaListaDeModelos } from './modelos-ao-vivo';
+import { lerListaDeModelos, listaDeMidia, urlDaListaDeModelos } from './modelos-ao-vivo';
 
 describe('urlDaListaDeModelos', () => {
   it('usa o modelsUrl do registro antes de tudo', () => {
@@ -43,7 +43,30 @@ describe('urlDaListaDeModelos', () => {
   });
 });
 
+describe('listaDeMidia', () => {
+  it('ElevenLabs: /v1/models na raiz da API do ttsConfig, com o cabeçalho que ele declara', () => {
+    expect(listaDeMidia({ baseUrl: 'https://api.elevenlabs.io/v1/text-to-speech', authHeader: 'xi-api-key' })).toEqual({ url: 'https://api.elevenlabs.io/v1/models', cabecalho: 'xi-api-key' });
+    const el = REGISTRY.find((e) => e.id === 'elevenlabs')!;
+    expect(listaDeMidia(el.ttsConfig as { baseUrl?: string; authHeader?: string })?.url).toBe('https://api.elevenlabs.io/v1/models');
+  });
+
+  it('sem cabeçalho declarado ou endereço inválido, não inventa', () => {
+    expect(listaDeMidia({ baseUrl: 'https://api.exemplo.com/v1/tts' })).toBeNull();
+    expect(listaDeMidia({ baseUrl: 'nao é url', authHeader: 'x' })).toBeNull();
+    expect(listaDeMidia(undefined)).toBeNull();
+  });
+});
+
 describe('lerListaDeModelos', () => {
+  it('ElevenLabs: lista solta com model_id; o que só converte voz fica de fora', () => {
+    expect(
+      lerListaDeModelos([
+        { model_id: 'eleven_multilingual_v2', name: 'Eleven Multilingual v2', can_do_text_to_speech: true },
+        { model_id: 'eleven_english_sts_v2', name: "Eleven English v2 (STS)", can_do_text_to_speech: false, can_do_voice_conversion: true },
+      ]),
+    ).toEqual([{ id: 'eleven_multilingual_v2', nome: 'Eleven Multilingual v2', contexto: null }]);
+  });
+
   it('OpenAI e OpenRouter: data[] com contexto (direto ou no top_provider)', () => {
     expect(
       lerListaDeModelos({

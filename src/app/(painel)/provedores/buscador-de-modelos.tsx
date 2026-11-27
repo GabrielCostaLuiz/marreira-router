@@ -9,6 +9,7 @@ import { Osso } from '@/components/esqueleto';
 import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
+import { FRASE_DO_TESTE_DE_FALA, SEM_TESTE_DE_TRANSCRICAO } from '@/lib/conta-do-teste';
 import { ms, tokens } from '@/lib/formato';
 import type { ModeloEncontrado, ModelosDoProvedor, SituacaoAoVivo, TesteDoModelo } from '@/server/painel/modelos-do-provedor';
 import { acaoAcrescentarModelo, acaoModelosDeTodos, acaoModelosDoProvedor, acaoTestarModelo } from './acoes';
@@ -59,23 +60,52 @@ export function ResultadoDoTeste({ teste }: { teste: TesteDoModelo }) {
       <Icone nome={teste.ok ? 'check' : 'alert'} />
       <span>
         {teste.ok
-          ? `Respondeu em ${ms(teste.latenciaMs)}${conta}${teste.modeloServido ? ` · o provedor serviu ${teste.modeloServido}` : ''}`
+          ? `Respondeu em ${ms(teste.latenciaMs)}${conta}${teste.detalhe ? ` · ${teste.detalhe}` : ''}${teste.modeloServido ? ` · o provedor serviu ${teste.modeloServido}` : ''}`
           : `${teste.status ? `${teste.status} · ` : ''}${teste.mensagem}${conta}`}
       </span>
     </span>
   );
 }
 
-/** Botão "Testar" de um modelo. Pequeno na linha da lista; normal (`grande`) ao lado de um campo, na altura dele. */
-export function BotaoDeTestar({ modelo, testando, semConta, desligado, grande, aoTestar }: { modelo: string; testando: boolean; semConta?: boolean; desligado?: boolean; grande?: boolean; aoTestar: () => void }) {
+/** Como cada serviço aparece na linha do modelo (só em provedor só de mídia). */
+export const ROTULO_DO_SERVICO = { fala: 'fala', transcricao: 'transcrição' } as const;
+
+/**
+ * Botão "Testar" de um modelo. Pequeno na linha da lista; normal (`grande`) ao lado de um campo, na altura dele. O que o
+ * teste faz depende do serviço: conversa manda "ping" (1 token), fala gera uma frase curta, transcrição não testa daqui.
+ */
+export function BotaoDeTestar({
+  modelo,
+  testando,
+  semConta,
+  desligado,
+  grande,
+  servico = null,
+  aoTestar,
+}: {
+  modelo: string;
+  testando: boolean;
+  semConta?: boolean;
+  desligado?: boolean;
+  grande?: boolean;
+  servico?: keyof typeof ROTULO_DO_SERVICO | null;
+  aoTestar: () => void;
+}) {
+  const dica = semConta
+    ? 'Conecte uma conta para testar'
+    : servico === 'transcricao'
+      ? SEM_TESTE_DE_TRANSCRICAO
+      : servico === 'fala'
+        ? `Gera “${FRASE_DO_TESTE_DE_FALA}” com uma voz da conta (${FRASE_DO_TESTE_DE_FALA.length} caracteres do crédito)`
+        : 'Manda “ping” pedindo 1 token a este modelo';
   return (
     <button
       type="button"
       className={grande ? 'btn' : 'btn btn--sm'}
       onClick={aoTestar}
-      disabled={testando || semConta || desligado}
+      disabled={testando || semConta || desligado || servico === 'transcricao'}
       aria-label={`Testar ${modelo}`}
-      title={semConta ? 'Conecte uma conta para testar' : 'Manda “ping” pedindo 1 token a este modelo'}
+      title={dica}
     >
       <Icone nome="play" />
       {testando ? 'Testando…' : 'Testar'}
@@ -234,7 +264,9 @@ export function BuscadorDeModelos({
     const chave = chaveDoTeste(g.provedorId, m.id);
     const detalhe = digitado
       ? 'id digitado: teste antes de acrescentar'
-      : [m.nome, m.contexto ? `${tokens(m.contexto)} de contexto` : null, ORIGEM[m.origem], m.removido ? 'removido deste provedor' : null].filter(Boolean).join(' · ');
+      : [m.nome, m.servico ? ROTULO_DO_SERVICO[m.servico] : null, m.contexto ? `${tokens(m.contexto)} de contexto` : null, ORIGEM[m.origem], m.removido ? 'removido deste provedor' : null]
+          .filter(Boolean)
+          .join(' · ');
     return (
       <li key={`${digitado ? 'digitado:' : ''}${m.id}`} className="busca-modelo">
         <div className="busca-modelo__info">
@@ -243,7 +275,7 @@ export function BuscadorDeModelos({
           {teste ? <ResultadoDoTeste teste={teste} /> : null}
         </div>
         <div className="busca-modelo__acoes">
-          <BotaoDeTestar modelo={m.id} testando={testes.testando(g.provedorId, m.id)} semConta={!g.contaPadrao} aoTestar={() => void testes.testar(g.provedorId, m.id, contas[g.provedorId] ?? null)} />
+          <BotaoDeTestar modelo={m.id} servico={m.servico} testando={testes.testando(g.provedorId, m.id)} semConta={!g.contaPadrao} aoTestar={() => void testes.testar(g.provedorId, m.id, contas[g.provedorId] ?? null)} />
           {m.servido ? (
             <span className="badge badge--go">
               <Icone nome="check" />
@@ -362,7 +394,7 @@ export function BuscadorDeModelos({
                     </header>
                     {linhas.length || digitado ? (
                       <ul className="busca-modelos">
-                        {digitado ? linha(g, { id: digitado, nome: null, contexto: null, origem: 'manual', servido: false, removido: false }, true) : null}
+                        {digitado ? linha(g, { id: digitado, nome: null, contexto: null, origem: 'manual', servido: false, removido: false, servico: null }, true) : null}
                         {linhas.map((m) => linha(g, m))}
                       </ul>
                     ) : null}

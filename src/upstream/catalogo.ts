@@ -9,9 +9,11 @@ import './shims/dataDir';
 import REGISTRY, { type EntradaDoRegistro } from 'open-sse/providers/registry/index.js';
 import { getCapabilitiesForModel } from 'open-sse/providers/capabilities.js';
 import { getPricingForModel } from 'open-sse/providers/pricing.js';
+import { TTS_MODELS_CONFIG } from 'open-sse/config/ttsModels.js';
 import { fluxoDoLogin } from './oauth';
 
 export type TipoDoProvedor = 'oauth' | 'apikey' | 'free' | 'local' | 'webCookie';
+export type ServicoDoModeloDeMidia = 'fala' | 'transcricao';
 /** `oauth` = login pela conta da assinatura (navegador ou código de dispositivo), conduzido por `src/upstream/oauth.ts`. */
 export type MetodoDeConexao = 'chave' | 'servidor-local' | 'sem-credencial' | 'oauth';
 
@@ -32,7 +34,8 @@ export type ItemDoCatalogo = {
   metodos: MetodoDeConexao[];
   /** Por que ainda não conecta pelo painel (null quando conecta). */
   pendente: string | null;
-  modelos: { id: string; nome: string }[];
+  /** `servico` só em provedor só de mídia: o modelo é de fala (TTS) ou de transcrição (STT). */
+  modelos: { id: string; nome: string; servico?: ServicoDoModeloDeMidia }[];
   /** O provedor aceita qualquer id de modelo (a lista é só sugestão). */
   repassaModelos: boolean;
   /** Só mídia (fala, transcrição…): não conversa. O teste da conta e a sondagem usam o teste sem custo do serviço. */
@@ -72,15 +75,30 @@ function metodosDe(e: EntradaDoRegistro): { metodos: MetodoDeConexao[]; pendente
   return { metodos: [], pendente: 'O login desta conta usa um fluxo próprio que ainda não está neste painel. Por enquanto, entra pela importação do 9router.' };
 }
 
-function modelosDe(e: EntradaDoRegistro): { id: string; nome: string }[] {
-  // Provedor só de mídia: todos os modelos dele (transcrição na lista principal, fala no `ttsConfig`).
-  const midia = ehSoMidia(e);
-  const daFala = midia ? ((e.ttsConfig?.models as EntradaDoRegistro['models']) ?? []) : [];
-  return [...(e.models ?? []), ...daFala]
+function modelosDe(e: EntradaDoRegistro): ItemDoCatalogo['modelos'] {
+  if (ehSoMidia(e)) return modelosDeMidia(e);
+  return (e.models ?? [])
     .map((m) => (typeof m === 'string' ? { id: m } : m))
-    .filter((m) => midia || !('kind' in m) || !m.kind || m.kind === 'llm')
-    .filter((m) => midia || !('type' in m) || !m.type || m.type === 'llm')
+    .filter((m) => !('kind' in m) || !m.kind || m.kind === 'llm')
+    .filter((m) => !('type' in m) || !m.type || m.type === 'llm')
     .map((m) => ({ id: m.id, nome: ('name' in m && m.name) || m.id }));
+}
+
+/**
+ * Provedor só de mídia: os de transcrição da lista principal do registro e os de FALA da lista escolhível do motor
+ * (`TTS_MODELS_CONFIG`). O `ttsConfig.models` do registro traz só o padrão: no ElevenLabs, 1 dos 6 modelos de fala.
+ */
+function modelosDeMidia(e: EntradaDoRegistro): ItemDoCatalogo['modelos'] {
+  const tts = e.ttsConfig as { models?: EntradaDoRegistro['models'] } | undefined;
+  const fala = [...(TTS_MODELS_CONFIG[e.id]?.models ?? []), ...(tts?.models ?? [])];
+  const porId = new Map<string, ItemDoCatalogo['modelos'][number]>();
+  for (const bruto of [...(e.models ?? []), ...fala]) {
+    const m = typeof bruto === 'string' ? { id: bruto } : bruto;
+    const tipo = ('kind' in m && m.kind) || ('type' in m && m.type);
+    const servico: ServicoDoModeloDeMidia = tipo === 'stt' ? 'transcricao' : 'fala';
+    if (!porId.has(m.id)) porId.set(m.id, { id: m.id, nome: ('name' in m && m.name) || m.id, servico });
+  }
+  return [...porId.values()];
 }
 
 let cache: ItemDoCatalogo[] | null = null;
@@ -116,6 +134,16 @@ export function itemPeloApelido(apelido: string): ItemDoCatalogo | null {
 
 export function itemDoCatalogo(upstreamId: string): ItemDoCatalogo | null {
   return catalogoDeProvedores().find((i) => i.upstreamId === upstreamId) ?? null;
+}
+
+/**
+ * O serviço de um modelo de provedor só de mídia: o que o catálogo diz, senão fala (a lista ao vivo do ElevenLabs só
+ * traz modelos de fala). `null` = provedor de conversa.
+ */
+export function servicoDoModelo(upstreamId: string, modelo: string): ServicoDoModeloDeMidia | null {
+  const item = itemDoCatalogo(upstreamId);
+  if (!item?.soMidia) return null;
+  return item.modelos.find((m) => m.id === modelo)?.servico ?? (/^scribe/.test(modelo) ? 'transcricao' : 'fala');
 }
 
 /**

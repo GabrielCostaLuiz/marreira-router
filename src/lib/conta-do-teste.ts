@@ -7,3 +7,9 @@ export function contaPadraoDoTeste<T extends { status: string }>(contas: readonl
   for (const c of contas) if (!melhor || (ORDEM[c.status] ?? 5) < (ORDEM[melhor.status] ?? 5)) melhor = c;
   return melhor;
 }
+
+/** A frase do teste de fala: curta (6 caracteres do crédito) e longa o bastante para o áudio não vir vazio. */
+export const FRASE_DO_TESTE_DE_FALA = 'Teste.';
+/** Por que o teste de transcrição não roda pelo painel (o botão fica desligado com este motivo; o servidor recusa igual). */
+export const SEM_TESTE_DE_TRANSCRICAO =
+  'O teste de transcrição precisa de um áudio de verdade e gasta minutos do plano: use o modelo numa requisição a /v1/audio/transcriptions.';

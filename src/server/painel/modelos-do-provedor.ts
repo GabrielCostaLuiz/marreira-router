@@ -11,15 +11,15 @@ import { z } from 'zod';
 import { mensagemLegivel } from '@/engine/falhas';
 import { auditar } from '@/server/auditoria';
 import { completarCatalogoSemFalhar } from '@/server/catalogo';
-import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
+import { contaPadraoDoTeste, FRASE_DO_TESTE_DE_FALA, SEM_TESTE_DE_TRANSCRICAO } from '@/lib/conta-do-teste';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
 import { CredencialIlegivel, garantirTokenValido, lerCredenciais } from '@/server/proxy/credenciais';
 import { chamarConta } from '@/server/proxy/executor';
 import { corpoDaSonda, PRAZO_DA_SONDA_S } from '@/server/tarefas/sondagem';
-import { listarModelosAoVivo, type ListaAoVivo } from '@/upstream';
-import { itemDoCatalogo } from '@/upstream/catalogo';
+import { listarModelosAoVivo, testarSemCusto, type ListaAoVivo } from '@/upstream';
+import { itemDoCatalogo, servicoDoModelo, type ServicoDoModeloDeMidia } from '@/upstream/catalogo';
 import { Recusa, type Ator } from './acao';
 
 /** Id de modelo como o provedor escreve: sem espaço (pode ter `/`, `:`, `.`, `@`). Mesmo teto do "Ajustar provedor". */
@@ -33,8 +33,9 @@ export const esquemaIdDoModelo = z
 /** De onde o modelo veio: a lista ao vivo, o catálogo do motor, as duas, ou só a lista servida (acrescentado à mão). */
 export type OrigemDoModelo = 'ao-vivo' | 'catalogo' | 'ambos' | 'manual';
 /** `removido` = tirado pela lixeira do cartão (some de lá; aqui aparece para dar para acrescentar de novo). */
-export type ModeloEncontrado = { id: string; nome: string | null; contexto: number | null; origem: OrigemDoModelo; servido: boolean; removido: boolean };
-type Achado = Omit<ModeloEncontrado, 'removido'>;
+/** `servico` só em provedor só de mídia (fala ou transcrição); `null` = conversa. */
+export type ModeloEncontrado = { id: string; nome: string | null; contexto: number | null; origem: OrigemDoModelo; servido: boolean; removido: boolean; servico: ServicoDoModeloDeMidia | null };
+type Achado = Omit<ModeloEncontrado, 'removido' | 'servico'>;
 export type SituacaoAoVivo =
   | { tipo: 'ok'; total: number; conta: string }
   | { tipo: 'falhou'; conta: string; mensagem: string }
@@ -143,31 +144,32 @@ export async function modelosDoProvedor(provedorId: string, opcoes: { contaId?: 
     contaPadrao: conta ? { id: conta.id, ref: refDaConta(p, conta) } : null,
     contas: p.accounts.map((a) => ({ id: a.id, ref: refDaConta(p, a), status: a.status })),
     modelos: [...porId.values()]
-      .map((m) => ({ ...m, removido: !m.servido && p.hiddenModels.includes(m.id) }))
+      .map((m) => ({ ...m, removido: !m.servido && p.hiddenModels.includes(m.id), servico: servicoDoModelo(p.upstreamId, m.id) }))
       .sort((a, b) => Number(b.servido) - Number(a.servido) || a.id.localeCompare(b.id)),
   };
 }
 
-/** Os de todos os provedores, em paralelo (cada um com a sua conta padrão). Um provedor que falha não derruba os outros. */
+/** Os de todos os provedores (os só de mídia também), em paralelo, cada um com a sua conta padrão. Um que falha não derruba os outros. */
 export async function modelosDeTodosOsProvedores(): Promise<ModelosDoProvedor[]> {
-  const provedores = await db().provider.findMany({ orderBy: { name: 'asc' }, select: { id: true, upstreamId: true } });
-  const comConversa = provedores.filter((p) => !itemDoCatalogo(p.upstreamId)?.soMidia);
-  const lidos = await Promise.allSettled(comConversa.map((p) => modelosDoProvedor(p.id)));
+  const provedores = await db().provider.findMany({ orderBy: { name: 'asc' }, select: { id: true } });
+  const lidos = await Promise.allSettled(provedores.map((p) => modelosDoProvedor(p.id)));
   return lidos.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
 }
 
 export type TesteDoModelo =
-  | { ok: true; modelo: string; conta: string; em: number; latenciaMs: number; modeloServido: string | null; resposta: string | null }
+  | { ok: true; modelo: string; conta: string; em: number; latenciaMs: number; modeloServido: string | null; resposta: string | null; detalhe: string | null }
   | { ok: false; modelo: string; conta: string; em: number; status: number; mensagem: string };
 
 /** O pedido mínimo àquele modelo pela conta escolhida (ou a primeira ativa). Chama o provedor de verdade: só no clique. */
 export async function testarModelo(provedorId: string, dados: { modelo: string; contaId?: string | null }, ator: Ator): Promise<TesteDoModelo> {
   const modelo = esquemaIdDoModelo.parse(dados.modelo);
   const p = await linhaDoProvedor(provedorId);
-  if (itemDoCatalogo(p.upstreamId)?.soMidia) throw new Recusa('Este provedor é só de mídia (fala, transcrição): o teste por modelo vale para conversa.', 'Sem teste de conversa');
+  const servico = servicoDoModelo(p.upstreamId, modelo);
+  if (servico === 'transcricao') throw new Recusa(SEM_TESTE_DE_TRANSCRICAO, 'Sem teste de transcrição');
   const conta = contaDoProvedor(p, dados.contaId);
   if (!conta) throw new Recusa('Este provedor não tem nenhuma conta para testar. Conecte uma conta primeiro.', 'Sem conta para testar');
   const ref = refDaConta(p, conta);
+  if (servico === 'fala') return auditarTeste(p, await testarFala(p, conta.id, ref, modelo), ator);
   const servidor = await obterFoto();
   const resultado = await chamarConta({
     id: `teste-modelo-${conta.id}-${Date.now()}`,
@@ -193,10 +195,48 @@ export async function testarModelo(provedorId: string, dados: { modelo: string; 
     } catch {
       // resposta sem corpo legível: o provedor atendeu, e é isso que o teste confere
     }
-    teste = { ok: true, modelo, conta: ref, em: Date.now(), latenciaMs: resultado.latenciaMs, modeloServido, resposta };
+    teste = { ok: true, modelo, conta: ref, em: Date.now(), latenciaMs: resultado.latenciaMs, modeloServido, resposta, detalhe: null };
   } else {
     teste = { ok: false, modelo, conta: ref, em: Date.now(), status: resultado.status, mensagem: mensagemLegivel(resultado.mensagem).slice(0, 300) };
   }
+  return auditarTeste(p, teste, ator);
+}
+
+/**
+ * Teste de um modelo de FALA (ElevenLabs): gera a frase curta com a primeira voz da conta. A lista de vozes não gasta
+ * crédito e já confere a chave; a fala gasta os caracteres da frase. Mesma rota do proxy (`/v1/audio/speech`).
+ */
+async function testarFala(p: Linha, contaId: string, ref: string, modelo: string): Promise<TesteDoModelo> {
+  const falhou = (status: number, mensagem: string): TesteDoModelo => ({ ok: false, modelo, conta: ref, em: Date.now(), status, mensagem: mensagemLegivel(mensagem).slice(0, 300) });
+  let vozes;
+  try {
+    vozes = await testarSemCusto(p.upstreamId, await credenciaisDaConta(p, contaId));
+  } catch (e) {
+    return falhou(e instanceof CredencialIlegivel ? 401 : 0, (e as Error).message);
+  }
+  if (!vozes) throw new Recusa('Este provedor ainda não tem como escolher uma voz para o teste de fala.', 'Sem teste de fala');
+  if (!vozes.ok) return falhou(vozes.status, vozes.mensagem);
+  const voz = vozes.vozes[0];
+  if (!voz) return falhou(0, 'a conta não tem nenhuma voz: adicione uma voz no ElevenLabs para testar a fala');
+  const resultado = await chamarConta({
+    id: `teste-modelo-${contaId}-${Date.now()}`,
+    conta: { contaId, upstreamId: p.upstreamId, provedorId: p.id },
+    modelo,
+    endpoint: '/v1/audio/speech',
+    corpo: { model: modelo, input: FRASE_DO_TESTE_DE_FALA, voice: voz.id },
+    formato: 'openai',
+    cabecalhos: {},
+    userAgent: '',
+    prazoS: PRAZO_DA_SONDA_S,
+    servidor: await obterFoto(),
+  });
+  if (!resultado.ok) return falhou(resultado.status, resultado.mensagem);
+  void resultado.resposta.body?.cancel().catch(() => undefined);
+  return { ok: true, modelo, conta: ref, em: Date.now(), latenciaMs: resultado.latenciaMs, modeloServido: null, resposta: null, detalhe: `gerou “${FRASE_DO_TESTE_DE_FALA}” com a voz ${voz.nome}` };
+}
+
+async function auditarTeste(p: Linha, teste: TesteDoModelo, ator: Ator): Promise<TesteDoModelo> {
+  const { modelo, conta: ref } = teste;
   await auditar({
     atorId: ator.id,
     atorNome: ator.nome,
