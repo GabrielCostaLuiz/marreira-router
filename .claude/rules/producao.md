@@ -26,8 +26,9 @@ Como subir, atualizar, fazer backup e restaurar: seção "Produção" do `README
 - O Docker do horus esgotou os blocos de endereço padrão: a rede interna usa `MR_SUBREDE=10.90.20.0/24`
   (`docker-compose.subrede.yml`). O `.env.prod` de lá liga os dois extras: `MR_COMPOSE_EXTRA="docker-compose.edge.yml
   docker-compose.subrede.yml"`.
-- Backup diário: cron do root às 07:00 UTC (`scripts/backup.sh`), a ligar pelo Paulo (o modo automático barrou
-  mexer no `crontab`).
+- Backup diário: cron do root no horus às 07:00 UTC (03:00 em Manaus), ligado em 27/11/2026, log em
+  `backups/backup.log`. Antes de ligar, o `scripts/backup.sh` rodou com o ambiente mínimo do cron (`env -i`,
+  `PATH=/usr/bin:/bin`) e validou. O crontab do root tem também uma linha do prospecta: mexer só por acréscimo.
 - No mesmo horus roda o 9router `ia-router.marreira.dev` (infra): conta de assinatura que gira o refresh token (Codex)
   nunca fica nos dois ao mesmo tempo.
 
