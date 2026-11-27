@@ -105,7 +105,7 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
       atencao.push({ lamp: 'caution', titulo: `${e.ref} com ${pct(e.cota.usadoPct)} da cota`, texto: `${e.cota.rotulo}${e.cota.renovaEm ? `, renova ${daqui(e.cota.renovaEm, agora)}` : ''}. A estratégia ciente de cota está poupando esta conta.`, href, acao: 'Ver conta' });
     }
     if (e.tokenExpiraEm && e.tokenExpiraEm > agora && e.tokenExpiraEm - agora < 3 * 86_400_000) {
-      atencao.push({ lamp: 'caution', titulo: `Token de ${e.ref} expira ${daqui(e.tokenExpiraEm, agora)}`, texto: 'O roteador renova antes de expirar, na primeira requisição que usar a conta.', href, acao: 'Ver conta' });
+      atencao.push({ lamp: 'caution', titulo: `Token de ${e.ref} expira ${daqui(e.tokenExpiraEm, agora)}`, texto: 'O roteador renova sozinho antes de vencer: em segundo plano se a conta atendeu aqui na última semana; senão, na próxima requisição que a usar.', href, acao: 'Ver conta' });
     }
   }
   for (const k of chaves) {

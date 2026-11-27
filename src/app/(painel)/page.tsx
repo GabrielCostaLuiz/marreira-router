@@ -157,7 +157,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
           </div>
           <div className="shortcuts">
             {[
-              { href: '/provedores', icone: 'plug' as const, titulo: 'Conectar uma conta', texto: 'Chave de API, servidor local ou compatível', c: undefined },
+              { href: '/provedores', icone: 'plug' as const, titulo: 'Conectar uma conta', texto: 'Login da assinatura, chave de API ou servidor local', c: undefined },
               { href: '/chaves/nova', icone: 'key' as const, titulo: 'Criar uma chave', texto: 'Escolha quais contas ela usa', c: 'var(--info)' },
               { href: '/combos/novo', icone: 'workflow' as const, titulo: 'Montar um combo', texto: 'Ordem de modelos e contas', c: 'var(--hold)' },
               { href: '/simulador', icone: 'flask' as const, titulo: 'Testar uma rota', texto: 'Veja por onde o pedido iria', c: 'var(--go)' },
