@@ -3,7 +3,7 @@
 // para criar o proprietário: alguém que chegue antes pela rede não consegue tomar a instância.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { logDaArea } from '@/lib/log';
-import { linkPublico } from '@/lib/url';
+import { linkDePrimeiroAcesso, linkPublico } from '@/lib/url';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 import { criarUsuarioComSenha, DadoRecusado } from './usuarios';
@@ -23,7 +23,7 @@ export function tokenDePrimeiroAcesso(): string {
     global.__mrTokenDePrimeiroAcesso = randomBytes(18).toString('base64url');
     log.warn(
       { url: linkPublico('/primeiro-acesso') },
-      `Instância sem nenhum usuário. Abra ${linkPublico('/primeiro-acesso')} e informe o token de primeiro acesso: ${global.__mrTokenDePrimeiroAcesso} (vale até criar o proprietário; um reinício gera outro).`,
+      `Instância sem nenhum usuário. Para criar o proprietário, abra o link de primeiro acesso (o token já vai nele): ${linkDePrimeiroAcesso(global.__mrTokenDePrimeiroAcesso)} . Token de primeiro acesso, se preferir digitar: ${global.__mrTokenDePrimeiroAcesso}. Vale até criar o proprietário; um reinício gera outro.`,
     );
   }
   return global.__mrTokenDePrimeiroAcesso;
@@ -47,7 +47,7 @@ function tokenConfere(informado: string): boolean {
 }
 
 export async function criarProprietario(dados: { token: string; nome: string; email: string; senha: string; ip?: string | null }): Promise<{ id: string }> {
-  if (!tokenConfere(dados.token)) throw new DadoRecusado('Token de primeiro acesso inválido. Confira o log do servidor (um reinício gera outro token).');
+  if (!tokenConfere(dados.token)) throw new DadoRecusado('Token de primeiro acesso inválido. Se a app reiniciou, ele mudou: pegue o link novo no fim do deploy ou no log da app.');
   const criado = await criarUsuarioComSenha({ nome: dados.nome, email: dados.email, senha: dados.senha, papel: 'owner' }, async (tx) => {
     // Trava da transação: dois envios ao mesmo tempo não criam dois proprietários.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7311)`;

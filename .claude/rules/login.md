@@ -25,6 +25,9 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
 ## Decidido
 
 - **Sem senha padrão.** A primeira conta nasce em `/primeiro-acesso` com o token impresso no log. Reinício gera outro.
+  O log e o fim do deploy trazem o **link pronto** (`linkDePrimeiroAcesso`: o token vai no `#fragmento`, que não chega ao
+  servidor nem a log de proxy); a tela lê o fragmento (`tokenDoFragmento`) e esconde o campo, com "Digitar outro" para
+  link vencido.
 - **Segredo do login** = HKDF da `MR_MASTER_KEY` (`cofre().segredoDoLogin()`): nada novo para guardar. Trocar a
   chave-mestra derruba as sessões e invalida o TOTP de todo mundo (o segredo TOTP é cifrado com ele).
 - **Trava por conta, não por IP:** forjar `X-Forwarded-For` não ajuda a adivinhar senha. A passkey continua entrando

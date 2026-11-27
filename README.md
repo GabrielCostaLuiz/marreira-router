@@ -89,7 +89,7 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 ```bash
 git clone <remoto> /srv/marreira-router && cd /srv/marreira-router
 cp .env.prod.example .env.prod && chmod 600 .env.prod   # preencher: POSTGRES_PASSWORD, MR_MASTER_KEY, MR_URL_PUBLICA
-bash scripts/deploy.sh                                  # no fim, mostra como pegar o token do primeiro acesso
+bash scripts/deploy.sh                                  # no fim, mostra o link de primeiro acesso (o token já vai nele)
 ```
 
 **Atualizar** (um comando, do seu PC):

@@ -65,8 +65,11 @@ for _ in $(seq 1 45); do
     printf '\nDeploy concluído: %s no ar.\n' "$(git rev-parse --short HEAD 2>/dev/null || echo 'versão atual')"
     usuarios="$(dc exec -T postgres psql -U mrouter -d mrouter -At -c 'SELECT count(*) FROM "User"' 2>/dev/null || echo '?')"
     if [[ "$usuarios" == 0 ]]; then
-      echo "Instância nova: abra /primeiro-acesso e use o token do log:"
-      echo "  cd $APP_DIR && docker compose -f docker-compose.prod.yml --env-file $ENV_FILE logs app | grep 'token de primeiro acesso'"
+      # O link pronto (com o token no #fragmento) sai do log da app; se ainda não saiu, o comando para buscá-lo.
+      link="$(dc logs --no-log-prefix app 2>/dev/null | grep -o 'https://[^ ]*/primeiro-acesso#token=[A-Za-z0-9_-]*' | tail -1 || true)"
+      echo "Instância nova, sem proprietário. Abra o link de primeiro acesso (o token já vai nele):"
+      echo "  ${link:-(ainda não está no log: cd $APP_DIR && docker compose -f docker-compose.prod.yml --env-file $ENV_FILE logs app | grep 'primeiro acesso')}"
+      echo "  Vale até criar o proprietário; um reinício da app gera outro."
     fi
     # Imagens antigas sem nome e cache de build de mais de 7 dias: o disco do VPS não cresce a cada deploy.
     docker image prune -f >/dev/null 2>&1 || true

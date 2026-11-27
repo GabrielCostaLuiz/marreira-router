@@ -1,14 +1,28 @@
 'use client';
-// Primeiro acesso em três passos: proprietário (com o token do log) → códigos de recuperação → app autenticador.
+// Primeiro acesso em três passos: proprietário (com o token do link ou do log) → códigos de recuperação → app
+// autenticador. O link pronto traz o token no fragmento (`#token=…`, que não vai ao servidor): o campo some sozinho.
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { CodigosDeRecuperacao, ConfirmarAutenticador } from '@/components/autenticador';
+import { Lampada } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 import { NIVEIS, nivelDaSenha, problemaDaSenha, TAMANHO_MINIMO } from '@/lib/senha';
+import { tokenDoFragmento } from '@/lib/url';
 import { criarInstancia } from './acoes';
 
 type Protecao = { totpURI: string; codigos: string[] };
+
+// O fragmento só existe no navegador: no servidor o campo aparece, e some na hidratação se o link trouxe o token.
+const assinarFragmento = (aviso: () => void) => {
+  window.addEventListener('hashchange', aviso);
+  return () => window.removeEventListener('hashchange', aviso);
+};
+/** Link vencido (a app reiniciou): tira o token da barra de endereço e o campo volta para digitar. */
+function esquecerTokenDoLink() {
+  history.replaceState(null, '', window.location.pathname);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
 
 export function MedidorDeSenha({ senha, email }: { senha: string; email: string }) {
   const nivel = nivelDaSenha(senha, email);
@@ -35,6 +49,7 @@ export function FormularioDePrimeiroAcesso() {
   const [senha, setSenha] = useState('');
   const [email, setEmail] = useState('');
   const [protecao, setProtecao] = useState<Protecao | null>(null);
+  const tokenDoLink = tokenDoFragmento(useSyncExternalStore(assinarFragmento, () => window.location.hash, () => ''));
 
   async function criar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -112,56 +127,53 @@ export function FormularioDePrimeiroAcesso() {
     <>
       <header className="auth__head">
         <span className="t-label">Primeira execução</span>
-        <h2>Configurar a instância</h2>
-        <p>Não existe senha padrão: você cria a conta de proprietário agora.</p>
+        <h2>Criar a conta do proprietário</h2>
+        <p>Não existe senha padrão: a primeira conta é sua.</p>
       </header>
       <form className="form" noValidate onSubmit={criar}>
-        <ol className="setup-steps">
-          <li>
-            <span className="t-label">1 · Prova de que a instância é sua</span>
-            <div className="field">
-              <label htmlFor="s-token">Token de primeiro acesso</label>
-              <input className="input input--mono" id="s-token" name="token" required autoComplete="off" spellCheck={false} />
-              <span className="field__hint">
-                Está no log do servidor (<code>docker logs</code> ou o terminal do <code>pnpm dev</code>). Um reinício gera outro.
-              </span>
-            </div>
-          </li>
-          <li>
-            <span className="t-label">2 · Proprietário</span>
-            <div className="field">
-              <label htmlFor="s-name">Seu nome</label>
-              <input className="input" id="s-name" name="name" required minLength={2} autoComplete="name" />
-            </div>
-            <div className="field">
-              <label htmlFor="s-email">E-mail</label>
-              <input className="input" id="s-email" name="email" type="email" required autoComplete="email" onChange={(e) => setEmail(e.currentTarget.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="s-pass">Senha do painel</label>
-              <input
-                className="input"
-                id="s-pass"
-                name="password"
-                type="password"
-                required
-                minLength={TAMANHO_MINIMO}
-                autoComplete="new-password"
-                onChange={(e) => {
-                  setSenha(e.currentTarget.value);
-                  e.currentTarget.setCustomValidity('');
-                }}
-              />
-              <MedidorDeSenha senha={senha} email={email} />
-            </div>
-          </li>
-          <li>
-            <span className="t-label">3 · Cofre</span>
-            <p className="t-sm t-muted">
-              As credenciais das contas ficam cifradas com a chave-mestra do ambiente (<code>MR_MASTER_KEY</code>). Guarde uma cópia dela fora deste servidor: sem ela, o cofre não abre.
-            </p>
-          </li>
-        </ol>
+        {tokenDoLink ? (
+          <p className="setup-token">
+            <Lampada tipo="go" />
+            <span>Token de primeiro acesso veio no link.</span>
+            <input type="hidden" name="token" value={tokenDoLink} />
+            <button type="button" className="link" onClick={esquecerTokenDoLink}>
+              Digitar outro
+            </button>
+          </p>
+        ) : (
+          <div className="field">
+            <label htmlFor="s-token">Token de primeiro acesso</label>
+            <input className="input input--mono" id="s-token" name="token" required autoComplete="off" spellCheck={false} />
+            <span className="field__hint">
+              Prova que você tem acesso ao servidor. Sai pronto, num link, no fim do deploy e no log da app.
+            </span>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="s-name">Seu nome</label>
+          <input className="input" id="s-name" name="name" required minLength={2} autoComplete="name" />
+        </div>
+        <div className="field">
+          <label htmlFor="s-email">E-mail</label>
+          <input className="input" id="s-email" name="email" type="email" required autoComplete="email" onChange={(e) => setEmail(e.currentTarget.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="s-pass">Senha do painel</label>
+          <input
+            className="input"
+            id="s-pass"
+            name="password"
+            type="password"
+            required
+            minLength={TAMANHO_MINIMO}
+            autoComplete="new-password"
+            onChange={(e) => {
+              setSenha(e.currentTarget.value);
+              e.currentTarget.setCustomValidity('');
+            }}
+          />
+          <MedidorDeSenha senha={senha} email={email} />
+        </div>
         <button className="btn btn--primary btn--block btn--lg" type="submit" disabled={enviando}>
           {enviando ? (
             <>
@@ -169,9 +181,12 @@ export function FormularioDePrimeiroAcesso() {
               Criando…
             </>
           ) : (
-            'Criar instância'
+            'Criar conta e continuar'
           )}
         </button>
+        <p className="field__hint">
+          Depois: códigos de recuperação e app autenticador. Guarde uma cópia da <code>MR_MASTER_KEY</code> fora do servidor: sem ela, o cofre não abre.
+        </p>
       </form>
     </>
   );

@@ -16,6 +16,20 @@ export function linkPublico(caminho: string): string {
 }
 
 /**
+ * Link pronto do primeiro acesso: o token vai no FRAGMENTO (`#token=…`), que o navegador nunca manda ao servidor
+ * (não cai em log de proxy). A tela lê o fragmento e preenche o campo sozinha.
+ */
+export function linkDePrimeiroAcesso(token: string): string {
+  return `${linkPublico('/primeiro-acesso')}#token=${encodeURIComponent(token)}`;
+}
+
+/** O token do fragmento de um link de primeiro acesso (`#token=…`), ou null. */
+export function tokenDoFragmento(fragmento: string): string | null {
+  const valor = new URLSearchParams(fragmento.replace(/^#/, '')).get('token')?.trim();
+  return valor && /^[A-Za-z0-9_-]{16,64}$/.test(valor) ? valor : null;
+}
+
+/**
  * Para onde voltar depois de entrar: só caminho interno do painel. `//host`, `/\host`, esquema e a API ficam de fora
  * (redirecionamento aberto é o jeito clássico de mandar a pessoa logada para um site falso).
  */
