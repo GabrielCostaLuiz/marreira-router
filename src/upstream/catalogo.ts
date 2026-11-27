@@ -35,9 +35,17 @@ export type ItemDoCatalogo = {
   modelos: { id: string; nome: string }[];
   /** O provedor aceita qualquer id de modelo (a lista é só sugestão). */
   repassaModelos: boolean;
+  /** Só mídia (fala, transcrição…): não conversa. O teste da conta e a sondagem usam o teste sem custo do serviço. */
+  soMidia: boolean;
 };
 
 const LOCAIS = new Set(['ollama-local', 'local-device']);
+/**
+ * Provedores SÓ de mídia que o painel conecta. Entram um a um, conferidos de ponta a ponta (rota, teste da conta,
+ * sondagem): o motor tem dezenas (Deepgram, Voyage, Stability…), e cada um traz o próprio jeito de testar a chave.
+ */
+const MIDIA_CONFERIDA = new Set(['elevenlabs']);
+const ehSoMidia = (e: EntradaDoRegistro) => !!e.serviceKinds && !e.serviceKinds.includes('llm');
 const FORMULARIO_PROPRIO = new Set(['azure', 'bedrock', 'bedrock-xai', 'vertex', 'vertex-partner']);
 
 const AVISO_DE_RISCO =
@@ -65,18 +73,21 @@ function metodosDe(e: EntradaDoRegistro): { metodos: MetodoDeConexao[]; pendente
 }
 
 function modelosDe(e: EntradaDoRegistro): { id: string; nome: string }[] {
-  return (e.models ?? [])
+  // Provedor só de mídia: todos os modelos dele (transcrição na lista principal, fala no `ttsConfig`).
+  const midia = ehSoMidia(e);
+  const daFala = midia ? ((e.ttsConfig?.models as EntradaDoRegistro['models']) ?? []) : [];
+  return [...(e.models ?? []), ...daFala]
     .map((m) => (typeof m === 'string' ? { id: m } : m))
-    .filter((m) => !('kind' in m) || !m.kind || m.kind === 'llm')
-    .filter((m) => !('type' in m) || !m.type || m.type === 'llm')
+    .filter((m) => midia || !('kind' in m) || !m.kind || m.kind === 'llm')
+    .filter((m) => midia || !('type' in m) || !m.type || m.type === 'llm')
     .map((m) => ({ id: m.id, nome: ('name' in m && m.name) || m.id }));
 }
 
 let cache: ItemDoCatalogo[] | null = null;
 
-/** Provedores de modelo de linguagem do registro, em ordem alfabética. Ignora os só de mídia e os escondidos. */
+/** Provedores do registro, em ordem alfabética: os de modelo de linguagem e os só de mídia conferidos. Sem os escondidos. */
 export function catalogoDeProvedores(): ItemDoCatalogo[] {
-  cache ??= REGISTRY.filter((e) => !e.hidden && (!e.serviceKinds || e.serviceKinds.includes('llm')))
+  cache ??= REGISTRY.filter((e) => !e.hidden && (!ehSoMidia(e) || MIDIA_CONFERIDA.has(e.id)))
     .map((e): ItemDoCatalogo => {
       const risco = e.display?.deprecationNotice === 'RISK_NOTICE';
       return {
@@ -91,6 +102,7 @@ export function catalogoDeProvedores(): ItemDoCatalogo[] {
         ...metodosDe(e),
         modelos: modelosDe(e),
         repassaModelos: Boolean(e.passthroughModels),
+        soMidia: ehSoMidia(e),
       };
     })
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));

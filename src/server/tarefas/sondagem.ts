@@ -14,7 +14,10 @@ import type { Conta } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
 import { estadoVivo } from '@/server/estado';
 import { obterFoto, type FotoDoServidor } from '@/server/foto';
+import { CredencialIlegivel, lerCredenciais } from '@/server/proxy/credenciais';
 import { chamarConta, type Resultado } from '@/server/proxy/executor';
+import { testarSemCusto, type Voz } from '@/upstream';
+import { itemDoCatalogo } from '@/upstream/catalogo';
 
 const log = logDaArea('tarefas');
 /** A sonda é curta: quem não responde em 30 s está com problema, e a tarefa não pode ficar presa. */
@@ -25,6 +28,28 @@ export type ResultadoDaSondagem = { sondadas: number; voltaram: number; continua
 /** O pedido mínimo: uma palavra, um token de volta, sem stream. O motor traduz para o formato de cada provedor. */
 export function corpoDaSonda(modelo: string): Record<string, unknown> {
   return { model: modelo, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1, stream: false };
+}
+
+/**
+ * A sonda de UMA conta: o pedido mínimo de conversa ou, em provedor só de mídia (ElevenLabs), o teste sem custo dele
+ * (que devolve as vozes). `null` = provedor só de mídia sem teste sem custo: não há como sondar sem gastar.
+ */
+export async function sondarUmaConta(a: { id: string; conta: { contaId: string; upstreamId: string; provedorId: string }; modelo: string; servidor: FotoDoServidor }): Promise<{ resultado: Resultado; vozes: Voz[] | null } | null> {
+  if (!itemDoCatalogo(a.conta.upstreamId)?.soMidia) {
+    const resultado = await chamarConta({ id: a.id, conta: a.conta, modelo: a.modelo, endpoint: '/v1/chat/completions', corpo: corpoDaSonda(a.modelo), formato: 'openai', cabecalhos: {}, userAgent: '', prazoS: PRAZO_DA_SONDA_S, servidor: a.servidor });
+    return { resultado, vozes: null };
+  }
+  const t0 = Date.now();
+  const falhou = (status: number, mensagem: string): Resultado => ({ ok: false, status, mensagem, estourouTempo: status === 504, renovaEm: null, latenciaMs: Date.now() - t0 });
+  let teste;
+  try {
+    teste = await testarSemCusto(a.conta.upstreamId, await lerCredenciais(a.conta.contaId), PRAZO_DA_SONDA_S * 1000);
+  } catch (e) {
+    return { resultado: falhou(e instanceof CredencialIlegivel ? 401 : 0, (e as Error).message), vozes: null };
+  }
+  if (!teste) return null;
+  if (!teste.ok) return { resultado: falhou(teste.status, teste.mensagem), vozes: null };
+  return { resultado: { ok: true, resposta: new Response(null), latenciaMs: Date.now() - t0, uso: () => null }, vozes: teste.vozes };
 }
 
 export type DesfechoDaSonda = { voltou: true } | { voltou: false; classe: ClasseDeFalha; efeito: EfeitoNaConta | null };
@@ -71,19 +96,10 @@ export async function sondarContas(agora = Date.now()): Promise<ResultadoDaSonda
     const conta = foto.contas.find((c) => c.id === alvo.contaId);
     const provedor = conta && foto.provedores.find((p) => p.id === conta.provedorId);
     if (!conta || !provedor) continue;
+    const sonda = await sondarUmaConta({ id: `sonda-${conta.id}-${agora}`, conta: { contaId: conta.id, upstreamId: provedor.upstreamId, provedorId: provedor.id }, modelo: alvo.modelo, servidor });
+    if (!sonda) continue; // só mídia, sem teste sem custo: a espera acaba sozinha e a próxima requisição confirma
     r.sondadas++;
-    const resultado = await chamarConta({
-      id: `sonda-${conta.id}-${agora}`,
-      conta: { contaId: conta.id, upstreamId: provedor.upstreamId, provedorId: provedor.id },
-      modelo: alvo.modelo,
-      endpoint: '/v1/chat/completions',
-      corpo: corpoDaSonda(alvo.modelo),
-      formato: 'openai',
-      cabecalhos: {},
-      userAgent: '',
-      prazoS: PRAZO_DA_SONDA_S,
-      servidor,
-    });
+    const { resultado } = sonda;
     const ref = `${provedor.id}@${conta.alias}`;
     const desfecho = aplicarResultadoDaSonda({ conta, modelo: alvo.modelo, resultado, servidor, fuso: foto.padroes.fuso });
     if (desfecho.voltou) r.voltaram++;

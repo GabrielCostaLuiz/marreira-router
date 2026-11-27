@@ -151,7 +151,7 @@ dc up -d app
 | `POST /v1/responses` e `/v1/responses/compact` | Responses API (Codex) |
 | `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version` |
 | `POST /v1/embeddings`, `/v1/images/generations` | vetores e imagem, pelo provedor que faz o serviço (modelo com prefixo: `openai/text-embedding-3-small`) |
-| `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`) |
+| `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`). ElevenLabs (conecta por chave): `el/eleven_v4` com o id da voz em `voice`, `el/scribe_v1` |
 | `POST /v1beta/models/{modelo}:generateContent` | formato Gemini (SDK do Google, Gemini CLI); também `:streamGenerateContent` e `:countTokens`. Chave em `x-goog-api-key` |
 
 Para apontar Claude Code, Codex ou OpenCode, a tela **Integrações** gera um perfil isolado (pasta própria em
