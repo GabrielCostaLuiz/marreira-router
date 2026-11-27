@@ -25,8 +25,6 @@ falha() {
   exit 1
 }
 [[ -f "$ENV_FILE" ]] || falha "falta $APP_DIR/$ENV_FILE (copie de .env.prod.example e preencha)."
-# shellcheck source=scripts/compose.sh
-source "$APP_DIR/scripts/compose.sh"
 porta="$(grep -E '^MR_PORTA=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
 APP_PORT="${APP_PORT:-${porta:-20140}}"
 
@@ -42,6 +40,9 @@ if [[ "${SEM_GIT:-0}" != 1 ]]; then
   git reset --hard "origin/$BRANCH"
 fi
 passo "Versão $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
+# Só depois do git: o .env.prod pode citar arquivo de compose que acabou de chegar com esta versão.
+# shellcheck source=scripts/compose.sh
+source "$APP_DIR/scripts/compose.sh"
 
 passo "Imagens (a versão no ar segue atendendo)"
 dc --profile ferramentas build app migrar
