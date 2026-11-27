@@ -29,6 +29,8 @@ classes do protótipo.
 | `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla e cor de cada provedor |
 | `src/lib/regras-texto.ts` | como uma regra do motor se lê (campo, operador, ação, valor): fonte única do cartão e do editor de Regras |
 | `src/components/rastro.tsx` | rastro da decisão (detalhe da requisição e Simulador) |
+| `src/components/mapa-de-rotas.tsx` | o mapa "Por onde o tráfego está indo" da Visão geral (classes `rm-*` do protótipo): dados em `src/server/painel/mapa-de-rotas.ts` (trilhos da configuração + tráfego de 24 h), geometria pura em `src/lib/mapa-de-rotas.ts` |
+| `src/lib/auditoria-texto.ts` | rótulo em pt-BR de cada ação da auditoria e os assuntos do filtro (aba Auditoria das Configurações). O guard `auditoria-texto.test.ts` reprova ação gravada pelo servidor sem rótulo |
 | `src/components/graficos.tsx` | gráficos do protótipo em SVG de servidor: faísca, barras, faixa de disponibilidade, linhas (hover pelo `<title>`, cor do token, texto na cor de texto) |
 | `urlDasRequisicoes` (`src/lib/url.ts`) | fonte única dos links da tela de Requisições (filtros na URL, `?id=` abre o detalhe) |
 | `urlDoSimulador` (`src/lib/url.ts`) | fonte única dos links do Simulador (a requisição de teste viaja na URL; o servidor simula com o `planejar` do proxy) |
