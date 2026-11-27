@@ -59,7 +59,8 @@ describe('visão geral', () => {
       ['caution', 'cc@principal com 92% da cota'],
     ]);
     expect(r.cotas.map((c) => c.ref)).toEqual(['cc@principal']);
-    expect(r.contas.contagem).toMatchObject({ ok: 2, error: 1 });
+    // 92% de cota: a conta segue atendendo, mas conta como "Cota alta"
+    expect(r.contas.contagem).toMatchObject({ ok: 1, warn: 1, error: 1 });
   });
 
   it('1 h só vê a última hora; período estranho na URL vira 24 h', async () => {

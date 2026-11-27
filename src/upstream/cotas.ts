@@ -1,0 +1,39 @@
+// Leitura da cota das contas pelo motor do 9router (`getUsageForProvider`): Claude (janela de 5 h e semanal), Codex,
+// Antigravity e Gemini CLI (por modelo), Copilot, Kiro, GLM, Kimi e outros. Cada leitor devolve as janelas num formato
+// próprio; aqui elas viram percentual usado + hora da renovação, o que o motor de roteamento entende.
+import { getUsageForProvider, type JanelaDoMotor } from 'open-sse/services/usage.js';
+import type { CredenciaisDoMotor } from './index';
+
+export type JanelaLida = { rotulo: string; usadoPct: number; renovaEm: Date | null };
+export type CotaLida = { janelas: JanelaLida[]; plano: string | null } | { semLeitura: string };
+
+/** Janela sem percentual calculável (saldo em dólar, gasto do mês) fica de fora: não é cota que acaba. */
+export function normalizarJanelas(quotas: Record<string, JanelaDoMotor>): JanelaLida[] {
+  const numero = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+  const janelas: JanelaLida[] = [];
+  for (const [rotulo, q] of Object.entries(quotas)) {
+    if (!q || typeof q !== 'object') continue;
+    const restante = numero(q.remainingPercentage);
+    const usado = numero(q.used);
+    const total = numero(q.total);
+    const pct = q.unlimited === true ? 0 : restante !== null ? 100 - restante : usado !== null && total !== null && total > 0 ? (usado / total) * 100 : null;
+    if (pct === null) continue;
+    // Número abaixo de 1e12 é segundos, como no parseResetTime do motor.
+    const renova = typeof q.resetAt === 'number' ? new Date(q.resetAt < 1e12 ? q.resetAt * 1000 : q.resetAt) : typeof q.resetAt === 'string' ? new Date(q.resetAt) : null;
+    janelas.push({ rotulo: rotuloDaJanela(rotulo), usadoPct: Math.round(Math.min(100, Math.max(0, pct)) * 10) / 10, renovaEm: renova && !Number.isNaN(renova.getTime()) ? renova : null });
+  }
+  return janelas;
+}
+
+/** Os rótulos comuns em pt-BR; o resto (modelos do Antigravity, "Premium") fica como o provedor chama. */
+export function rotuloDaJanela(rotulo: string): string {
+  if (/^session( \(5h\))?$/i.test(rotulo)) return 'Janela de 5 h';
+  if (/^weekly( \(7d\))?$/i.test(rotulo)) return 'Semanal';
+  return rotulo;
+}
+
+export async function lerCotaNoProvedor(upstreamId: string, credenciais: CredenciaisDoMotor): Promise<CotaLida> {
+  const r = await getUsageForProvider({ ...credenciais, provider: upstreamId });
+  if (!r || !r.quotas || typeof r.quotas !== 'object') return { semLeitura: r?.message ?? 'o provedor não informou a cota' };
+  return { janelas: normalizarJanelas(r.quotas), plano: typeof r.plan === 'string' ? r.plan : null };
+}

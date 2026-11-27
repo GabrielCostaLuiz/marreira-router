@@ -165,3 +165,14 @@ declare module '@/lib/oauth/providers/index.js' {
     extraData?: Record<string, unknown>,
   ): Promise<{ success: boolean; tokens?: Record<string, unknown>; error?: string; errorDescription?: string; pending?: boolean; fatal?: boolean }>;
 }
+
+declare module 'open-sse/services/usage.js' {
+  /** Uma janela de cota como cada leitor do motor devolve (os campos variam: percentual, usado/total ou ilimitada). */
+  export type JanelaDoMotor = { used?: unknown; total?: unknown; remaining?: unknown; remainingPercentage?: unknown; resetAt?: unknown; unlimited?: unknown };
+  /** Lê a cota da conta na API do provedor. Sem leitor para o provedor (ou sem dado), devolve só `message`. */
+  export function getUsageForProvider(
+    connection: Record<string, unknown> & { provider: string },
+    proxyOptions?: unknown,
+    options?: { force?: boolean },
+  ): Promise<{ plan?: unknown; quotas?: Record<string, JanelaDoMotor>; message?: string } | null | undefined>;
+}
