@@ -14,7 +14,7 @@ const log = logDaArea('credenciais');
 const VALIDADE_MS = 30_000;
 
 const cache = new Map<string, { dados: Uint8Array; dataKeyId: number; ate: number }>();
-const renovando = new Map<string, Promise<CredenciaisDoMotor>>();
+const renovando = new Map<string, Promise<Renovacao>>();
 
 export class CredencialIlegivel extends Error {}
 
@@ -64,30 +64,38 @@ export async function gravarCredenciais(contaId: string, credenciais: Credenciai
   cache.set(contaId, { dados, dataKeyId, ate: Date.now() + VALIDADE_MS });
 }
 
+/** O que aconteceu na conferência: token em dia (ou sem renovação), renovado agora, ou renovação que falhou. */
+export type Renovacao = { credenciais: CredenciaisDoMotor; resultado: 'em-dia' | 'renovado' | 'falhou' };
+
 /** Renova o token se estiver perto de expirar. Falha na renovação não impede a tentativa: o motor tenta de novo no 401. */
 export async function garantirTokenValido(upstreamId: string, contaId: string, credenciais: CredenciaisDoMotor): Promise<CredenciaisDoMotor> {
+  return (await renovarSePreciso(upstreamId, contaId, credenciais)).credenciais;
+}
+
+/** O mesmo, dizendo o desfecho (a renovação em segundo plano conta e adia quem falha). Divide a trava com o proxy. */
+export async function renovarSePreciso(upstreamId: string, contaId: string, credenciais: CredenciaisDoMotor): Promise<Renovacao> {
   const executor = getExecutor(upstreamId);
-  if (executor.noAuth || !credenciais.refreshToken || !executor.needsRefresh(credenciais)) return credenciais;
+  if (executor.noAuth || !credenciais.refreshToken || !executor.needsRefresh(credenciais)) return { credenciais, resultado: 'em-dia' };
   const emCurso = renovando.get(contaId);
   if (emCurso) return emCurso;
-  const tarefa = (async () => {
+  const tarefa = (async (): Promise<Renovacao> => {
     try {
       // Relê do banco dentro da trava: outro processo (ou a tarefa de fundo) pode ter renovado agora há pouco.
       cache.delete(contaId);
       const atual = await lerCredenciais(contaId);
-      if (!executor.needsRefresh(atual)) return atual;
+      if (!executor.needsRefresh(atual)) return { credenciais: atual, resultado: 'em-dia' };
       const nova = await executor.refreshCredentials(atual, logParaOMotor);
       if (!nova || !(nova.accessToken || nova.apiKey || nova.copilotToken)) {
         log.warn({ contaId, upstreamId }, 'renovação antecipada do token não devolveu credencial: segue com a atual');
-        return atual;
+        return { credenciais: atual, resultado: 'falhou' };
       }
       const mesclada = mesclarRenovacao(atual, nova);
       await gravarCredenciais(contaId, mesclada);
       log.info({ contaId, upstreamId }, 'token renovado antes de expirar');
-      return mesclada;
+      return { credenciais: mesclada, resultado: 'renovado' };
     } catch (erro) {
       log.warn({ contaId, upstreamId, erro: (erro as Error).message }, 'renovação antecipada do token falhou: segue com a atual');
-      return credenciais;
+      return { credenciais, resultado: 'falhou' };
     } finally {
       renovando.delete(contaId);
     }
