@@ -12,12 +12,16 @@ const AMOSTRAS_DE_LATENCIA = 50;
 const JANELA_DE_TOKENS_MS = 5 * 3_600_000;
 const VALIDADE_DA_AFINIDADE_MS = 3_600_000;
 
+/** Conta que a sondagem confirma quando a espera acaba: 429 com renovação anunciada longe, ou circuito aberto. */
+export type Sondar = { modelo: string; motivo: 'renovacao' | 'circuito' };
+
 type Viva = {
   status?: Conta['status'];
   cooldownAte?: number | null;
   circuito?: Conta['circuito'];
   ultimoErro?: string | null;
   falhasSeguidas: number;
+  sondar?: Sondar;
   latencias: number[];
   tokens: Array<{ em: number; n: number }>;
 };
@@ -94,11 +98,17 @@ export class EstadoVivo {
     return this.viva(contaId).falhasSeguidas;
   }
 
-  /** Falha numa tentativa: conta a falha (5xx/tempo) e aplica o efeito que o motor decidiu. */
-  registrarFalha(contaId: string, efeito: EfeitoNaConta | null, contaComoFalhaSeguida: boolean): void {
+  /**
+   * Falha numa tentativa: conta a falha (5xx/tempo) e aplica o efeito que o motor decidiu. Com o modelo, marca a conta
+   * para a sondagem quando o efeito pede confirmação (renovação anunciada longe, circuito aberto); a marca só sai num
+   * sucesso, então um 429 seguinte sem a hora anunciada não a apaga.
+   */
+  registrarFalha(contaId: string, efeito: EfeitoNaConta | null, contaComoFalhaSeguida: boolean, modelo?: string): void {
     const v = this.viva(contaId);
     if (contaComoFalhaSeguida) v.falhasSeguidas += 1;
     if (!efeito) return;
+    if (modelo && efeito.renovacaoAnunciada) v.sondar = { modelo, motivo: 'renovacao' };
+    else if (modelo && efeito.circuito === 'open' && efeito.status !== 'error') v.sondar = { modelo, motivo: 'circuito' };
     const mudanca: Partial<Viva> = { ultimoErro: efeito.ultimoErro };
     if (efeito.status) mudanca.status = efeito.status;
     if (efeito.cooldownAte !== undefined) mudanca.cooldownAte = efeito.cooldownAte;
@@ -113,16 +123,40 @@ export class EstadoVivo {
    */
   registrarSucesso(contaId: string, agora: number, latenciaMs: number, atual: Pick<Conta, 'status' | 'circuito'>): void {
     const v = this.viva(contaId);
-    const desmentido = v.falhasSeguidas > 0 || atual.circuito !== 'closed' || atual.status === 'cooldown' || atual.status === 'error';
-    v.falhasSeguidas = 0;
     v.latencias.push(latenciaMs);
     if (v.latencias.length > AMOSTRAS_DE_LATENCIA) v.latencias.shift();
-    if (desmentido) {
-      const status = atual.status === 'cooldown' || atual.status === 'error' ? 'ok' : atual.status;
-      Object.assign(v, { status, circuito: 'closed', cooldownAte: null, ultimoErro: null });
-      this.agendar(contaId, { status, circuito: 'closed', cooldownAte: null, ultimoErro: null });
-    }
+    this.desmentir(contaId, v, atual);
     this.agendar(contaId, { usadaEm: agora });
+  }
+
+  /** A sondagem confirmou que a conta voltou: limpa como um sucesso, sem entrar na latência (a sonda é mínima). */
+  sondagemConfirmou(contaId: string, atual: Pick<Conta, 'status' | 'circuito'>): void {
+    this.desmentir(contaId, this.viva(contaId), atual);
+  }
+
+  private desmentir(contaId: string, v: Viva, atual: Pick<Conta, 'status' | 'circuito'>): void {
+    const desmentido = v.falhasSeguidas > 0 || atual.circuito !== 'closed' || atual.status === 'cooldown' || atual.status === 'error';
+    v.falhasSeguidas = 0;
+    delete v.sondar;
+    if (!desmentido) return;
+    const status = atual.status === 'cooldown' || atual.status === 'error' ? 'ok' : atual.status;
+    Object.assign(v, { status, circuito: 'closed', cooldownAte: null, ultimoErro: null });
+    this.agendar(contaId, { status, circuito: 'closed', cooldownAte: null, ultimoErro: null });
+  }
+
+  /**
+   * Contas a sondar agora (na foto JÁ sobreposta): marcadas por uma falha, com a espera vencida e ainda sem um
+   * sucesso que desmentisse. Pausada e conta pedindo login (erro) ficam de fora.
+   */
+  paraSondar(foto: Foto, agora: number): Array<Sondar & { contaId: string }> {
+    const r: Array<Sondar & { contaId: string }> = [];
+    for (const c of foto.contas) {
+      const s = this.contas.get(c.id)?.sondar;
+      if (!s || c.status === 'paused' || c.status === 'error') continue;
+      if (c.cooldownAte !== null && c.cooldownAte > agora) continue;
+      if (s.motivo === 'renovacao' ? c.status === 'cooldown' : c.circuito !== 'closed') r.push({ contaId: c.id, ...s });
+    }
+    return r;
   }
 
   registrarTokens(contaId: string, agora: number, n: number): void {
@@ -150,6 +184,7 @@ export class EstadoVivo {
       delete v.cooldownAte;
       delete v.circuito;
       delete v.ultimoErro;
+      delete v.sondar;
       v.falhasSeguidas = 0;
     }
     const p = this.pendentes.get(contaId);
