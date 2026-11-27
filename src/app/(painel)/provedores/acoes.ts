@@ -24,7 +24,7 @@ import {
   removerConta,
   trocarCredencial,
 } from '@/server/painel/provedores';
-import { acrescentarModelo, esquemaIdDoModelo, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from '@/server/painel/modelos-do-provedor';
+import { acrescentarModelo, esquemaIdDoModelo, modelosDeTodosOsProvedores, modelosDoProvedor, removerModelo, restaurarModelo, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
 
 const id = z.string().min(1).max(80);
@@ -138,6 +138,24 @@ export async function acaoTestarModelo(provedorId: string, dados: unknown) {
 export async function acaoAcrescentarModelo(provedorId: string, dados: unknown) {
   return executar('roteamento.editar', async (ator) => {
     const r = await acrescentarModelo(id.parse(provedorId), z.object({ modelo: esquemaIdDoModelo }).parse(dados), ator);
+    atualizar();
+    revalidatePath('/modelos');
+    return r;
+  });
+}
+
+export async function acaoRemoverModelo(provedorId: string, dados: unknown) {
+  return executar('roteamento.editar', async (ator) => {
+    const r = await removerModelo(id.parse(provedorId), z.object({ modelo: esquemaIdDoModelo }).parse(dados), ator);
+    atualizar();
+    revalidatePath('/modelos');
+    return r;
+  });
+}
+
+export async function acaoRestaurarModelo(provedorId: string, dados: unknown) {
+  return executar('roteamento.editar', async (ator) => {
+    const r = await restaurarModelo(id.parse(provedorId), z.object({ modelo: esquemaIdDoModelo, servir: z.boolean() }).parse(dados), ator);
     atualizar();
     revalidatePath('/modelos');
     return r;

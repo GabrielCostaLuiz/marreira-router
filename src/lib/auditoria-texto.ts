@@ -22,6 +22,8 @@ const ROTULOS: Record<string, string> = {
   'provedor.conectado': 'Conectou um provedor',
   'provedor.ajustado': 'Ajustou um provedor',
   'provedor.modelo-acrescentado': 'Acrescentou um modelo a um provedor',
+  'provedor.modelo-removido': 'Removeu um modelo de um provedor',
+  'provedor.modelo-restaurado': 'Desfez a remoção de um modelo',
   'catalogo.completado': 'Completou o catálogo de modelos',
   'conta.conectada': 'Conectou uma conta',
   'conta.importada': 'Importou uma conta',

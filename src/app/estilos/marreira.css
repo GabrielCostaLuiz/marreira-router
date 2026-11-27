@@ -269,8 +269,25 @@ a.tab { text-decoration: none; }
 .teste-modelo--falha span { color: var(--ink); }
 /* Cartão "Modelos servidos": Testar ao lado do interruptor. */
 .model-toggles li { flex-wrap: wrap; }
-.model-toggles .model-toggles__acoes { display: flex; align-items: center; gap: var(--sp-3); flex: none; }
+/* Os botões (Testar, interruptor, lixeira) descem para a linha de baixo, à direita, quando o cartão é estreito: o id
+   do modelo nunca fica com menos de 150 px (no grid de três colunas a 1440 px, "claude-opus-5-5" quebrava no hífen). */
+.model-toggles .model-toggles__acoes { display: flex; align-items: center; gap: var(--sp-3); flex: none; margin-left: auto; }
 /* O resultado do teste ocupa a linha inteira, abaixo do id e dos botões. */
 .model-toggles .teste-modelo { flex-basis: 100%; margin-top: 0; }
-.model-toggles .cell-main { flex: 1 1 0; min-width: 0; }
+.model-toggles .cell-main { flex: 1 1 150px; min-width: 0; }
 .model-toggles .cell-main strong { overflow-wrap: anywhere; }
+
+/* Ação do aviso leve ("Desfazer"), em resultado.tsx. O aviso já recebe clique (pointer-events: auto no .toast). */
+.toast__acao {
+  margin: -6px -12px -6px auto;
+  min-height: 36px;
+  padding: 0 var(--sp-4);
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink-inverse) 14%, transparent);
+  color: var(--ink-inverse);
+  font-weight: 650;
+  cursor: pointer;
+}
+.toast__acao:hover { background: color-mix(in srgb, var(--ink-inverse) 24%, transparent); }
+.toast__acao:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }

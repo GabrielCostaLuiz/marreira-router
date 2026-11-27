@@ -208,10 +208,10 @@ export function BuscadorDeModelos({
       (atual ?? []).map((g) =>
         g.provedorId !== provedorId
           ? g
-          : { ...g, modelos: g.modelos.some((m) => m.id === modelo.id) ? g.modelos.map((m) => (m.id === modelo.id ? { ...m, servido: true } : m)) : [{ ...modelo, servido: true }, ...g.modelos] },
+          : { ...g, modelos: g.modelos.some((m) => m.id === modelo.id) ? g.modelos.map((m) => (m.id === modelo.id ? { ...m, servido: true, removido: false } : m)) : [{ ...modelo, servido: true, removido: false }, ...g.modelos] },
       ),
     );
-    aoAcrescentar?.(provedorId, { ...modelo, servido: true });
+    aoAcrescentar?.(provedorId, { ...modelo, servido: true, removido: false });
     avisar(r.dados.jaServido ? `${modelo.id} já estava servido.` : `${modelo.id} acrescentado: já vale para as próximas requisições.`);
   }
 
@@ -234,7 +234,7 @@ export function BuscadorDeModelos({
     const chave = chaveDoTeste(g.provedorId, m.id);
     const detalhe = digitado
       ? 'id digitado: teste antes de acrescentar'
-      : [m.nome, m.contexto ? `${tokens(m.contexto)} de contexto` : null, ORIGEM[m.origem]].filter(Boolean).join(' · ');
+      : [m.nome, m.contexto ? `${tokens(m.contexto)} de contexto` : null, ORIGEM[m.origem], m.removido ? 'removido deste provedor' : null].filter(Boolean).join(' · ');
     return (
       <li key={`${digitado ? 'digitado:' : ''}${m.id}`} className="busca-modelo">
         <div className="busca-modelo__info">
@@ -362,7 +362,7 @@ export function BuscadorDeModelos({
                     </header>
                     {linhas.length || digitado ? (
                       <ul className="busca-modelos">
-                        {digitado ? linha(g, { id: digitado, nome: null, contexto: null, origem: 'manual', servido: false }, true) : null}
+                        {digitado ? linha(g, { id: digitado, nome: null, contexto: null, origem: 'manual', servido: false, removido: false }, true) : null}
                         {linhas.map((m) => linha(g, m))}
                       </ul>
                     ) : null}

@@ -503,7 +503,8 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
   ]);
   const lat = new Map(latencias.map((l) => [l.id, l]));
   const catalogoDeModelos = new Map(modelosDoCatalogo.map((m) => [m.id, m]));
-  const disponiveis = [...new Set([...(item?.modelos.map((m) => m.id) ?? []), ...p.models])];
+  // O removido pela lixeira do cartão some daqui mesmo vindo do catálogo do motor (o buscador ainda o acha).
+  const disponiveis = [...new Set([...(item?.modelos.map((m) => m.id) ?? []), ...p.models])].filter((m) => p.models.includes(m) || !p.hiddenModels.includes(m));
   const config = (p.config ?? {}) as { baseUrl?: unknown };
   return {
     id: p.id,
