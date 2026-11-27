@@ -356,13 +356,13 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
                       {i.modelos ? ` · ${plural(i.modelos, 'modelo', 'modelos')}` : i.repassaModelos ? ' · qualquer modelo pelo prefixo' : ''}
                     </p>
                     {i.pendente ? <p className="t-xs t-faint">{i.pendente}</p> : null}
+                    {i.conectado?.contas ? (
+                      <span className="badge badge--go">
+                        <Icone nome="check" />
+                        {plural(i.conectado.contas, 'conectada', 'conectadas')}
+                      </span>
+                    ) : null}
                   </div>
-                  {i.conectado ? (
-                    <span className="badge badge--go">
-                      <Icone nome="check" />
-                      {plural(i.conectado.contas, 'conectada', 'conectadas')}
-                    </span>
-                  ) : null}
                   <button
                     type="button"
                     className={`btn btn--sm${i.conectado ? '' : ' btn--primary'}`}
