@@ -4,17 +4,19 @@ import { CabecalhoDaPagina, Cartao } from '@/components/pecas';
 import { duracao } from '@/lib/formato';
 import { PAPEIS, pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
+import { filtrosDaAuditoria } from '@/server/painel/auditoria';
 import { dadosDasConfiguracoes } from '@/server/painel/configuracoes';
 import { dadosDaEquipe, PAPEIS_DA_EQUIPE } from '@/server/painel/equipe';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import pacote from '../../../../package.json';
+import { RegistroDeAuditoria } from './auditoria';
 import { BotaoConvidar, TabelaDaEquipe } from './equipe';
 import { ImportarDo9router } from './importar';
 import { FormularioGeral, FormularioPadroes } from './formularios';
 
 export const metadata: Metadata = { title: 'Configurações' };
 
-const ABAS = { geral: 'Geral', padroes: 'Padrões de roteamento', equipe: 'Equipe', importar: 'Importar', sobre: 'Sobre' } as const;
+const ABAS = { geral: 'Geral', padroes: 'Padrões de roteamento', equipe: 'Equipe', importar: 'Importar', auditoria: 'Auditoria', sobre: 'Sobre' } as const;
 type Aba = keyof typeof ABAS;
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -24,7 +26,8 @@ export default async function Configuracoes({ searchParams }: Props) {
   const veEquipe = pode(usuario.papel, 'equipe.gerenciar');
   const veImportar = pode(usuario.papel, 'roteamento.editar');
   const abas = (Object.keys(ABAS) as Aba[]).filter((a) => (a !== 'equipe' || veEquipe) && (a !== 'importar' || veImportar));
-  const pedida = (await searchParams).aba;
+  const params = await searchParams;
+  const pedida = params.aba;
   const aba: Aba = typeof pedida === 'string' && (abas as string[]).includes(pedida) ? (pedida as Aba) : 'geral';
   const [dados, equipe] = await Promise.all([dadosDasConfiguracoes(), aba === 'equipe' ? dadosDaEquipe(usuario.id, agoraDaRequisicao()) : null]);
   const noAr = process.uptime() * 1000;
@@ -32,7 +35,7 @@ export default async function Configuracoes({ searchParams }: Props) {
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina sobretitulo="Sistema" titulo="Configurações" descricao="Padrões da instância, retenção, trava do login, equipe, importação e versão." />
+      <CabecalhoDaPagina sobretitulo="Sistema" titulo="Configurações" descricao="Padrões da instância, retenção, trava do login, equipe, importação, auditoria e versão." />
       <nav className="tabs" aria-label="Seções das configurações">
         {abas.map((a) => (
           <Link key={a} className="tab" href={a === 'geral' ? '/configuracoes' : `/configuracoes?aba=${a}`} aria-current={aba === a ? 'page' : undefined}>
@@ -57,6 +60,7 @@ export default async function Configuracoes({ searchParams }: Props) {
           ))}
         </div>
       ) : null}
+      {aba === 'auditoria' ? <RegistroDeAuditoria filtros={filtrosDaAuditoria(params)} fuso={dados.geral.fuso} /> : null}
       {aba === 'importar' ? <ImportarDo9router podeCriarChave={pode(usuario.papel, 'chaves.gerenciar')} /> : null}
       {aba === 'sobre' ? (
         <Cartao titulo="Sobre esta instância">

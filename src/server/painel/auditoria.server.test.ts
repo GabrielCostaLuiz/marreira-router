@@ -1,0 +1,48 @@
+// Registro de auditoria contra o Postgres de teste: filtro por assunto (prefixo da ação) e pessoa, páginas de 50 pelo
+// cursor e o CSV com os mesmos filtros.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { db } from '@/server/db';
+import { auditoriaEmCsv, filtrosDaAuditoria, ITENS_POR_PAGINA, listarAuditoria } from './auditoria';
+
+const AGORA = Date.now();
+
+beforeAll(async () => {
+  await db().$executeRawUnsafe('TRUNCATE "AuditLog" RESTART IDENTITY CASCADE');
+  await db().auditLog.createMany({
+    data: [
+      ...Array.from({ length: ITENS_POR_PAGINA + 5 }, (_, i) => ({ at: new Date(AGORA - i * 60_000), actorName: 'Paulo', action: 'conta.pausada', target: `cc@c${i}`, ip: '10.0.0.1', before: { status: 'ok' }, after: { status: 'paused' } })),
+      { at: new Date(AGORA - 3_600_000 * 5), actorName: 'Ana', action: 'chave.criada', target: 'notebook', detail: '=SOMA(1)' },
+      { at: new Date(AGORA - 3_600_000 * 6), actorName: 'Ana', action: 'login.ok', target: 'ana@exemplo.com' },
+    ],
+  });
+});
+
+afterAll(async () => {
+  await db().$disconnect();
+});
+
+describe('registro de auditoria', () => {
+  it('página de 50, do mais novo ao mais antigo, com o cursor da seguinte', async () => {
+    const p1 = await listarAuditoria(filtrosDaAuditoria({}));
+    expect(p1.itens).toHaveLength(ITENS_POR_PAGINA);
+    expect(p1.itens[0]).toMatchObject({ quem: 'Paulo', acao: 'conta.pausada', rotulo: 'Pausou uma conta', alvo: 'cc@c0' });
+    expect(p1.pessoas).toEqual(['Ana', 'Paulo']);
+    const p2 = await listarAuditoria(filtrosDaAuditoria({ antes: p1.proximo! }));
+    expect(p2.itens.map((i) => i.alvo)).toEqual(['cc@c50', 'cc@c51', 'cc@c52', 'cc@c53', 'cc@c54', 'notebook', 'ana@exemplo.com']);
+    expect(p2.proximo).toBeNull();
+  });
+
+  it('filtra por assunto (prefixo da ação) e por pessoa; assunto desconhecido vira "tudo"', async () => {
+    expect((await listarAuditoria(filtrosDaAuditoria({ assunto: 'acesso' }))).itens.map((i) => i.acao)).toEqual(['login.ok']);
+    expect((await listarAuditoria(filtrosDaAuditoria({ pessoa: 'Ana' }))).itens).toHaveLength(2);
+    expect(filtrosDaAuditoria({ assunto: 'qualquer' }).assunto).toBeNull();
+  });
+
+  it('CSV com os filtros, rótulo em pt-BR e fórmula de planilha neutralizada', async () => {
+    const csv = await auditoriaEmCsv(filtrosDaAuditoria({ pessoa: 'Ana' }));
+    const linhas = csv.split('\n');
+    expect(linhas[0]).toBe('quando,quem,acao,o_que,alvo,detalhe,ip,antes,depois');
+    expect(linhas).toHaveLength(3);
+    expect(linhas[1]).toContain("Criou uma chave de API,notebook,'=SOMA(1)");
+  });
+});

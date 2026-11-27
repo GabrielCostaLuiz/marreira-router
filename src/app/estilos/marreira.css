@@ -159,3 +159,12 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
 .play__alvo { align-items: center; }
 .play__alvo .input { width: 220px; max-width: 100%; }
 .play__input .row { flex-shrink: 0; }
+
+/* Auditoria (Configurações): filtros no topo do cartão, o antes/depois aberto sob o detalhe, paginação no rodapé. */
+/* `.filters.auditoria-filtros`: o views.css carrega depois e o `.filters { align-items: center }` dele venceria o empate. */
+.filters.auditoria-filtros { padding: var(--sp-4) var(--sp-5); align-items: flex-end; border-top: 1px solid var(--line); }
+.auditoria-filtros .field { min-width: min(100%, 200px); }
+.auditoria-mudou summary { cursor: pointer; color: var(--ink-2); }
+.auditoria-mudou .kv { margin-top: var(--sp-2); gap: var(--sp-1) var(--sp-3); }
+.auditoria-campo { display: contents; }
+.auditoria-paginas { padding: var(--sp-4) var(--sp-5); justify-content: flex-end; border-top: 1px solid var(--line); }

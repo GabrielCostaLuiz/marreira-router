@@ -42,6 +42,19 @@ export function urlDasRequisicoes(f: FiltrosNaUrl = {}, base: '/requisicoes' | '
 /** Requisição de teste do Simulador, na URL (`?chave=&modelo=&cliente=&tokens=&contas=&sessao=&ip=&imagem=1`). */
 export type SimulacaoNaUrl = { chave?: string; modelo?: string; cliente?: string; tokens?: number; contas?: string; sessao?: string; ip?: string; imagem?: boolean; schema?: boolean };
 
+export type FiltrosDaAuditoriaNaUrl = { assunto?: string; pessoa?: string; antes?: string };
+
+/** Aba Auditoria das Configurações (com os filtros) e o CSV dela: a fonte única desses links. */
+export function urlDaAuditoria(f: FiltrosDaAuditoriaNaUrl = {}, base: '/configuracoes' | '/configuracoes/auditoria/csv' = '/configuracoes'): string {
+  const p = new URLSearchParams();
+  if (base === '/configuracoes') p.set('aba', 'auditoria');
+  if (f.assunto) p.set('assunto', f.assunto);
+  if (f.pessoa) p.set('pessoa', f.pessoa);
+  if (f.antes) p.set('antes', f.antes);
+  const q = p.toString();
+  return q ? `${base}?${q}` : base;
+}
+
 /** Aba "Conversa de teste" do Simulador, já com a chave e o modelo (vindos da simulação, por exemplo). */
 export function urlDaConversaDeTeste(c: { chave?: string; modelo?: string } = {}): string {
   const p = new URLSearchParams({ aba: 'conversa' });
