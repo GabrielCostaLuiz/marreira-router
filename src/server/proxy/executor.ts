@@ -32,7 +32,7 @@ const PRAZO_MINIMO_SEM_STREAM_S = 300;
 /** Cabeçalhos do cliente que nunca seguem para o provedor (a chave do Marreira Router, cookies, os nossos X-MR-*). */
 const CABECALHOS_QUE_NAO_SEGUEM = /^(authorization|x-api-key|x-goog-api-key|cookie|x-mr-.*)$/i;
 
-type Resultado =
+export type Resultado =
   | { ok: true; resposta: Response; latenciaMs: number; uso: () => UsoDeTokens | null }
   | { ok: false; status: number; mensagem: string; estourouTempo: boolean; renovaEm: number | null; latenciaMs: number };
 
@@ -298,6 +298,36 @@ export function statusParaOCliente(ultima: { status: number; classe: ClasseDeFal
 }
 
 async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlanejado, n: number): Promise<Resultado> {
+  return chamarConta({
+    id: `${ctx.id}#${n}`,
+    conta: candidata,
+    modelo: estagio.modelo,
+    endpoint: ctx.endpoint,
+    corpo: ctx.corpo,
+    formato: ctx.formato,
+    cabecalhos: ctx.cabecalhos,
+    userAgent: ctx.userAgent,
+    prazoS: ctx.querStream ? estagio.timeoutS : Math.max(estagio.timeoutS, PRAZO_MINIMO_SEM_STREAM_S),
+    servidor: ctx.servidor,
+  });
+}
+
+/** Uma chamada a UMA conta pelo motor do 9router, com prazo: a tentativa do proxy e a sondagem em segundo plano. */
+export type ChamadaAConta = {
+  id: string;
+  conta: Pick<Candidata, 'contaId' | 'upstreamId' | 'provedorId'>;
+  modelo: string;
+  endpoint: EndpointDoProxy;
+  corpo: Record<string, unknown>;
+  formato: string;
+  cabecalhos: Record<string, string>;
+  userAgent: string;
+  prazoS: number;
+  servidor: FotoDoServidor;
+};
+
+export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
+  const { conta: candidata, prazoS } = c;
   const t0 = Date.now();
   const falhou = (status: number, mensagem: string, extra: Partial<Extract<Resultado, { ok: false }>> = {}): Resultado => ({
     ok: false,
@@ -317,25 +347,24 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
     return falhou(0, `não foi possível ler a credencial: ${(e as Error).message}`);
   }
 
-  const config = ctx.servidor.configDosProvedores.get(candidata.provedorId);
+  const config = c.servidor.configDosProvedores.get(candidata.provedorId);
   const credentials: CredenciaisDoMotor = {
     ...credenciais,
     connectionId: candidata.contaId,
     providerSpecificData: { ...credenciais.providerSpecificData, ...(config?.baseUrl ? { baseUrl: config.baseUrl } : {}) },
   };
   const medida: { uso: UsoDeTokens | null } = { uso: null };
-  const prazoS = ctx.querStream ? estagio.timeoutS : Math.max(estagio.timeoutS, PRAZO_MINIMO_SEM_STREAM_S);
 
-  const chamada = comTentativa({ id: `${ctx.id}#${n}`, aoUsar: (uso) => (medida.uso = uso) }, () =>
+  const chamada = comTentativa({ id: c.id, aoUsar: (uso) => (medida.uso = uso) }, () =>
     handleChatCore({
-      body: { ...ctx.corpo, model: `${candidata.upstreamId}/${estagio.modelo}` },
-      modelInfo: { provider: candidata.upstreamId, model: estagio.modelo },
+      body: { ...c.corpo, model: `${candidata.upstreamId}/${c.modelo}` },
+      modelInfo: { provider: candidata.upstreamId, model: c.modelo },
       credentials,
       log: logParaOMotor,
-      clientRawRequest: { endpoint: ctx.endpoint, body: ctx.corpo, headers: ctx.cabecalhos },
+      clientRawRequest: { endpoint: c.endpoint, body: c.corpo, headers: c.cabecalhos },
       connectionId: candidata.contaId,
-      userAgent: ctx.userAgent,
-      sourceFormatOverride: ctx.formato,
+      userAgent: c.userAgent,
+      sourceFormatOverride: c.formato,
       providerThinking: config && config.thinking !== 'auto' ? { mode: config.thinking } : null,
       providerOverrides: config && Object.keys(config.headers).length ? { headers: config.headers } : null,
       onCredentialsRefreshed: (novas) => aoRenovarNoMotor(candidata.contaId, credenciais, novas),
