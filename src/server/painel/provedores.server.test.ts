@@ -89,13 +89,13 @@ describe('conectar', () => {
     expect((await db().account.findUniqueOrThrow({ where: { id: segunda.contaId } })).priority).toBe(2);
   });
 
-  it('servidor local guarda o endereço na credencial da conta; OAuth ainda não conecta pelo painel', async () => {
+  it('servidor local guarda o endereço na credencial da conta; assinatura sem chave aponta para o login', async () => {
     const r = await conectarConta('ollama-local', nova({ alias: 'notebook', credencial: { tipo: 'servidor-local', url: 'http://192.168.0.10:11434' } }), ATOR);
     expect(await credencialDe(r.contaId)).toEqual({ providerSpecificData: { baseUrl: 'http://192.168.0.10:11434' } });
     expect((await db().provider.findUniqueOrThrow({ where: { id: 'ollama-local' } })).kind).toBe('local');
     await conectarConta('deepseek', nova({ alias: 'uso', credencial: { tipo: 'chave', valor: 'sk-deepseek-123456' } }), ATOR);
     expect((await db().provider.findUniqueOrThrow({ where: { id: 'ds' } })).models.length).toBeGreaterThan(0);
-    await expect(conectarConta('claude', nova({ credencial: { tipo: 'chave', valor: 'sk-ant-qualquer' } }), ATOR)).rejects.toThrow(/OAuth/);
+    await expect(conectarConta('claude', nova({ credencial: { tipo: 'chave', valor: 'sk-ant-qualquer' } }), ATOR)).rejects.toThrow(/Entrar com a conta/);
     expect(esquemaNovaConta.safeParse({ ...nova({ credencial: { tipo: 'sem-credencial' } }), alias: 'Com Espaço' }).success).toBe(false);
   });
 

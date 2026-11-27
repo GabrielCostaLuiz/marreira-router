@@ -194,6 +194,9 @@ export async function conectarConta(upstreamId: string, dados: NovaConta, ator: 
   const item = itemDoCatalogo(upstreamId);
   if (!item) throw new Recusa('Este provedor não está no catálogo do motor.', 'Provedor desconhecido');
   if (!item.metodos.includes(dados.credencial.tipo)) {
+    if (!item.pendente && item.metodos.includes('oauth')) {
+      throw new Recusa(`${item.nome} conecta pelo login da conta: use "Entrar com a conta" no catálogo.`, 'Conecta pelo login da conta');
+    }
     throw new Recusa(item.pendente ?? `${item.nome} não conecta desse jeito.`, 'Ainda não dá para conectar assim');
   }
   const { provedor } = await garantirProvedorDoCatalogo(item, ator);
