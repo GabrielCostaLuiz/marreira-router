@@ -10,6 +10,7 @@ import { CabecalhoDaPagina, Interruptor, Lampada, Selo, Vazio } from '@/componen
 import { useResultado } from '@/components/resultado';
 import { plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } from '@/lib/rotulos';
+import { CABECALHOS } from '../cabecalhos';
 import { seloDoProvedor } from '@/lib/selos';
 import type { DadosDoConstrutor, EstagioDoCombo, FormularioDoCombo } from '@/server/painel/combos';
 import { acaoCriarCombo, acaoEditarCombo, acaoExcluirCombo } from './acoes';
@@ -165,9 +166,8 @@ export function ConstrutorDeCombo({
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Roteamento · Combos"
-        titulo={inicial ? `Combo ${inicial.nome}` : 'Novo combo'}
-        descricao="Monte a linha de cima para baixo. O pedido entra no estágio 1; cada portão diz por que motivo ele desce para o próximo."
+        {...CABECALHOS.combo}
+        titulo={inicial ? `Combo ${inicial.nome}` : CABECALHOS.combo.titulo}
         acoes={
           podeEditar ? (
             <button className="btn btn--primary" form="combo-form" type="submit" disabled={enviando}>

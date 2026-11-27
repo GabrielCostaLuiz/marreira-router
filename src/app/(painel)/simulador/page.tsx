@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Selo, Vazio } from '@/components/pecas';
+import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { Rastro } from '@/components/rastro';
 import { dinheiro, ms, num } from '@/lib/formato';
 import { ESTRATEGIA, motivoLegivel } from '@/lib/rotulos';
@@ -12,7 +13,9 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { CLIENTES_DE_EXEMPLO, dadosDoSimulador, simulacaoDaUrl, simularRota, type ResultadoDaSimulacao, type Simulacao } from '@/server/painel/simulador';
+import { CABECALHOS } from '../cabecalhos';
 import { ConversaDeTeste } from './conversa';
+import { ESQUELETOS_DO_SIMULADOR } from './esqueletos';
 import { FormularioDoSimulador } from './formulario';
 
 export const metadata: Metadata = { title: 'Simulador de rota' };
@@ -160,64 +163,56 @@ export default async function Simulador({ searchParams }: Props) {
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina
-        sobretitulo="Operação"
-        titulo="Simulador de rota"
-        descricao={
-          aba === 'conversa' ? (
-            'Converse pelo roteador de verdade, com a chave escolhida, e veja qual conta respondeu, os tokens e o custo.'
+      <CabecalhoDaPagina {...(aba === 'conversa' ? CABECALHOS.conversaDeTeste : CABECALHOS.simulador)} />
+      <TrocaNaUrl ativo={aba}>
+        {podeConversar ? (
+          <nav className="tabs" aria-label="Seções do simulador">
+            <LinkDaTroca alvo="rota" className="tab" href={s ? urlDoSimulador(s) : urlDoSimulador()}>
+              <Icone nome="route" />
+              Rota
+            </LinkDaTroca>
+            <LinkDaTroca alvo="conversa" className="tab" href={urlDaConversaDeTeste({ chave: s?.chave, modelo: s?.modelo })}>
+              <Icone nome="message" />
+              Conversa de teste
+            </LinkDaTroca>
+          </nav>
+        ) : null}
+        <CorpoDaTroca esqueletos={ESQUELETOS_DO_SIMULADOR}>
+          {aba === 'conversa' ? (
+            <ConversaDeTeste chaves={ativas} sugestoes={dados.sugestoes} inicial={{ chave: chaveDaConversa, modelo: umParam('modelo') || (s?.modelo ?? '') }} />
           ) : (
-            <>
-              Monte uma requisição e veja, sem chamar nenhum provedor, qual conta atenderia e por quê. Na API, o mesmo resultado sai com o cabeçalho <code>X-MR-Dry-Run: 1</code>.
-            </>
-          )
-        }
-      />
-      {podeConversar ? (
-        <nav className="tabs" aria-label="Seções do simulador">
-          <Link className="tab" href={s ? urlDoSimulador(s) : urlDoSimulador()} aria-current={aba === 'rota' ? 'page' : undefined}>
-            <Icone nome="route" />
-            Rota
-          </Link>
-          <Link className="tab" href={urlDaConversaDeTeste({ chave: s?.chave, modelo: s?.modelo })} aria-current={aba === 'conversa' ? 'page' : undefined}>
-            <Icone nome="message" />
-            Conversa de teste
-          </Link>
-        </nav>
-      ) : null}
-      {aba === 'conversa' ? (
-        <ConversaDeTeste chaves={ativas} sugestoes={dados.sugestoes} inicial={{ chave: chaveDaConversa, modelo: umParam('modelo') || (s?.modelo ?? '') }} />
-      ) : (
-      <div className="sim-grid">
-        <FormularioDoSimulador
-          key={JSON.stringify(s)}
-          chaves={dados.chaves}
-          sugestoes={dados.sugestoes}
-          clientes={CLIENTES_DE_EXEMPLO}
-          exemplos={dados.exemplos.map((e) => ({ rotulo: e.rotulo, href: urlDoSimulador(e.s) }))}
-          valores={s}
-        />
-        <section className="card">
-          <div className="card__head">
-            <div className="card__title">
-              <h2>Resultado</h2>
-              <p>{daUrl ? 'Atualiza a cada simulação.' : s ? 'Um exemplo com a sua configuração; mude o pedido ao lado.' : 'Atualiza a cada simulação.'}</p>
-            </div>
+          <div className="sim-grid">
+            <FormularioDoSimulador
+              key={JSON.stringify(s)}
+              chaves={dados.chaves}
+              sugestoes={dados.sugestoes}
+              clientes={CLIENTES_DE_EXEMPLO}
+              exemplos={dados.exemplos.map((e) => ({ rotulo: e.rotulo, href: urlDoSimulador(e.s) }))}
+              valores={s}
+            />
+            <section className="card">
+              <div className="card__head">
+                <div className="card__title">
+                  <h2>Resultado</h2>
+                  <p>{daUrl ? 'Atualiza a cada simulação.' : s ? 'Um exemplo com a sua configuração; mude o pedido ao lado.' : 'Atualiza a cada simulação.'}</p>
+                </div>
+              </div>
+              <div className="card__body">
+                {!dados.chaves.length ? (
+                  <Vazio icone="key" titulo="Nenhuma chave ainda" texto="O roteador decide pela chave: crie uma em Chaves de API para simular." />
+                ) : !s ? (
+                  <Vazio icone="flask" titulo="Monte uma requisição" texto="Escolha a chave e o modelo ao lado." />
+                ) : !resultado ? (
+                  <Vazio icone="key" titulo="Chave não encontrada" texto="A chave da URL não existe mais. Escolha outra ao lado." />
+                ) : (
+                  <Resultado r={resultado} s={s} podeConversar={podeConversar} />
+                )}
+              </div>
+            </section>
           </div>
-          <div className="card__body">
-            {!dados.chaves.length ? (
-              <Vazio icone="key" titulo="Nenhuma chave ainda" texto="O roteador decide pela chave: crie uma em Chaves de API para simular." />
-            ) : !s ? (
-              <Vazio icone="flask" titulo="Monte uma requisição" texto="Escolha a chave e o modelo ao lado." />
-            ) : !resultado ? (
-              <Vazio icone="key" titulo="Chave não encontrada" texto="A chave da URL não existe mais. Escolha outra ao lado." />
-            ) : (
-              <Resultado r={resultado} s={s} podeConversar={podeConversar} />
-            )}
-          </div>
-        </section>
-      </div>
-      )}
+          )}
+        </CorpoDaTroca>
+      </TrocaNaUrl>
     </div>
   );
 }

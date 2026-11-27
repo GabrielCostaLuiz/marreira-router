@@ -13,8 +13,9 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { obterFoto } from '@/server/foto';
 import { detalheDaChave } from '@/server/painel/chaves';
-import { BotoesDaChave } from '../acoes-da-chave';
-import { rotuloDosModelos } from '../rotulos';
+import { CABECALHOS } from '../../../cabecalhos';
+import { BotoesDaChave } from '../../acoes-da-chave';
+import { rotuloDosModelos } from '../../rotulos';
 
 export const metadata: Metadata = { title: 'Chave de API' };
 
@@ -33,7 +34,7 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Acesso · Chave de API"
+        sobretitulo={CABECALHOS.chave.sobretitulo}
         titulo={k.nome}
         descricao={
           <>

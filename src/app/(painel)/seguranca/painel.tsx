@@ -6,8 +6,10 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { CodigosDeRecuperacao, ConfirmarAutenticador } from '@/components/autenticador';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
+import { CabecalhoDaPagina } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
+import { CABECALHOS } from '../cabecalhos';
 
 type Chave = { id: string; nome: string | null; criadaEm: string | null; sincronizada: boolean; tipo: string };
 
@@ -108,13 +110,7 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
 
   return (
     <div className="stack-6">
-      <header className="page-head">
-        <div className="page-head__text">
-          <span className="eyebrow t-label">Sistema</span>
-          <h1>Segurança da conta</h1>
-          <p>Como você entra no painel. O que vale para toda a instância (tempo de sessão, trava por senhas erradas) fica em Configurações.</p>
-        </div>
-      </header>
+      <CabecalhoDaPagina {...CABECALHOS.seguranca} />
 
       <Cartao
         titulo="Verificação em duas etapas"

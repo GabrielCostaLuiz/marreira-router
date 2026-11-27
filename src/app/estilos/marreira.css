@@ -114,8 +114,8 @@ a.chip[aria-current="page"] { border-color: var(--lamp); background: var(--lamp-
 
 /* Aba que é link (a aba vive na URL, `?aba=`): o mesmo visual da aba de botão. */
 a.tab { text-decoration: none; }
-a.tab[aria-current="page"] { color: var(--ink); font-weight: 600; }
-a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: -1px; height: 2px; background: var(--lamp-strong); border-radius: 2px 2px 0 0; }
+.tab[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: -1px; height: 2px; background: var(--lamp-strong); border-radius: 2px 2px 0 0; }
 
 /* Alvo de modelo virtual no editor: uma linha por alvo, com a posição e os botões de ordem. */
 .alvo-virtual { padding: 4px var(--sp-2) 4px var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-width: 0; }
@@ -201,3 +201,35 @@ a.tab[aria-current="page"]::after { content: ""; position: absolute; left: var(-
   .auth .auth__panel { gap: var(--sp-4); }
   .auth .auth__panel .form { gap: var(--sp-3); }
 }
+
+/* Esqueletos de carregamento (src/components/esqueleto.tsx). O osso herda a fonte do pai: no lugar de um texto, ocupa
+   a mesma linha. O brilho para com prefers-reduced-motion (regra global do base.css). Medido contra a página real. */
+.sk {
+  position: relative;
+  display: inline-block;
+  vertical-align: top;
+  max-width: 100%;
+  height: 1lh;
+}
+/* A barra ocupa o meio da linha: o osso tem a altura da linha de texto (1lh) também dentro de flex, onde não há a
+   linha do pai para dar a altura. Com altura fixa (`sk--fixo`), a barra preenche tudo. */
+.sk::before {
+  content: "";
+  position: absolute;
+  inset: calc((1lh - .75em) / 2) 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-3) 30%, var(--surface-2) 50%, var(--surface-3) 70%) 0 0 / 300% 100%;
+  animation: sk-brilho 1.6s ease-in-out infinite;
+}
+.sk--fixo::before, .sk--bloco::before { inset: 0; }
+.sk--bloco { display: block; }
+.sk--redondo { flex: none; }
+.sk--redondo::before { border-radius: 9px; }
+.sk--botao { flex: none; }
+.sk--botao::before { inset: 0; border-radius: var(--radius-pill); }
+.sk--botao, .sk--botao.sk--fixo { height: var(--control-h); }
+.sk--botao.sk--botao-sm { height: var(--control-h-sm); }
+.sk-campo { display: block; min-height: 42px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.sk-campo--area { min-height: 92px; }
+.sk-campo--pilula { border-radius: var(--radius-pill); }
+@keyframes sk-brilho { from { background-position: 100% 0; } to { background-position: 0 0; } }

@@ -9,7 +9,8 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { catalogoParaConectar, listarProvedores, type ResumoDoProvedor } from '@/server/painel/provedores';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
-import { BotaoConectar } from './conectar';
+import { CABECALHOS } from '../../cabecalhos';
+import { BotaoConectar } from '../conectar';
 
 export const metadata: Metadata = { title: 'Provedores e contas' };
 
@@ -87,9 +88,7 @@ export default async function Provedores() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Roteamento"
-        titulo="Provedores e contas"
-        descricao="Cada provedor aceita várias contas. A estratégia escolhe qual conta atende, e o roteador troca sozinho quando uma esgota a cota, falha ou entra em espera."
+        {...CABECALHOS.provedores}
         acoes={podeEditar ? <BotaoConectar itens={catalogo} /> : undefined}
       />
       {provedores.length ? (

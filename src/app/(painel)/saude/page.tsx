@@ -1,13 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Osso } from '@/components/esqueleto';
 import { ESTADO_DO_BLOCO, FaixaDeDisponibilidade, Linhas, type BlocoDeDisponibilidade } from '@/components/graficos';
 import { CabecalhoDaPagina, EstadoDaConta, EstadoDoCircuito, Lampada, Vazio } from '@/components/pecas';
+import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { daqui, ha, ms, noFuso, pct } from '@/lib/formato';
 import { urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { saudeDasContas } from '@/server/painel/saude-das-contas';
+import { CABECALHOS } from '../cabecalhos';
 import { BotaoReligar } from './religar';
 
 export const metadata: Metadata = { title: 'Saúde' };
@@ -30,9 +33,7 @@ export default async function Saude({ searchParams }: Props) {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Saúde"
-        titulo="Saúde das contas"
-        descricao="Como cada conta está respondendo. Circuito aberto tira a conta da rota até uma resposta boa; espera é a pausa automática depois de um 429."
+        {...CABECALHOS.saude}
       />
       <section className="readouts" aria-label="Circuitos e esperas">
         <div className="readout">
@@ -140,31 +141,29 @@ export default async function Saude({ searchParams }: Props) {
             </div>
           </div>
           <div className="card__body stack-4">
-            {comTrafego.length > 1 ? (
-              <nav className="chip-list" aria-label="Provedor do gráfico">
-                {comTrafego.map((p) => (
-                  <Link
-                    key={p.id}
-                    className="chip chip--btn"
-                    href={`/saude?provedor=${encodeURIComponent(p.id)}`}
-                    aria-current={p.id === s.provedorDoGrafico ? 'page' : undefined}
-                    scroll={false}
-                  >
-                    {p.nome}
-                  </Link>
-                ))}
-              </nav>
-            ) : null}
-            <Linhas
-              series={[
-                { rotulo: 'p50', cor: 'var(--series-1)', valores: s.latenciaPorHora.map((h) => h.p50) },
-                { rotulo: 'p95', cor: 'var(--series-2)', valores: s.latenciaPorHora.map((h) => h.p95) },
-              ]}
-              rotulosX={s.latenciaPorHora.map((h) => `${datas.hm(h.inicio).slice(0, 2)}h`)}
-              titulosX={s.latenciaPorHora.map((h) => datas.diaHora(h.inicio))}
-              formatar={(v) => (v ? ms(v) : '0 ms')}
-              descricao={`Latência mediana e p95 por hora nas últimas 24 horas${s.provedorDoGrafico ? ` (${s.provedores.find((p) => p.id === s.provedorDoGrafico)?.nome})` : ''}`}
-            />
+            <TrocaNaUrl ativo={s.provedorDoGrafico ?? ''}>
+              {comTrafego.length > 1 ? (
+                <nav className="chip-list" aria-label="Provedor do gráfico">
+                  {comTrafego.map((p) => (
+                    <LinkDaTroca key={p.id} alvo={p.id} className="chip chip--btn" href={`/saude?provedor=${encodeURIComponent(p.id)}`}>
+                      {p.nome}
+                    </LinkDaTroca>
+                  ))}
+                </nav>
+              ) : null}
+              <CorpoDaTroca esqueleto={<Osso bloco altura={234} />}>
+                <Linhas
+                  series={[
+                    { rotulo: 'p50', cor: 'var(--series-1)', valores: s.latenciaPorHora.map((h) => h.p50) },
+                    { rotulo: 'p95', cor: 'var(--series-2)', valores: s.latenciaPorHora.map((h) => h.p95) },
+                  ]}
+                  rotulosX={s.latenciaPorHora.map((h) => `${datas.hm(h.inicio).slice(0, 2)}h`)}
+                  titulosX={s.latenciaPorHora.map((h) => datas.diaHora(h.inicio))}
+                  formatar={(v) => (v ? ms(v) : '0 ms')}
+                  descricao={`Latência mediana e p95 por hora nas últimas 24 horas${s.provedorDoGrafico ? ` (${s.provedores.find((p) => p.id === s.provedorDoGrafico)?.nome})` : ''}`}
+                />
+              </CorpoDaTroca>
+            </TrocaNaUrl>
           </div>
         </section>
         <section className="card">

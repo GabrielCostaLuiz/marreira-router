@@ -4,6 +4,7 @@ import { CabecalhoDaPagina } from '@/components/pecas';
 import { linkPublico } from '@/lib/url';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { chaveParaEditar, dadosDoFormulario } from '@/server/painel/chaves';
+import { CABECALHOS } from '../../../cabecalhos';
 import { FormularioDaChave } from '../../formulario';
 
 export const metadata: Metadata = { title: 'Editar escopo da chave' };
@@ -14,7 +15,7 @@ export default async function EditarChave({ params }: { params: Promise<{ id: st
   if (!chave || chave.status !== 'active') notFound();
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina sobretitulo="Acesso · Chaves de API" titulo={`Editar escopo de “${chave.nome}”`} descricao="O valor da chave não muda: só o que ela alcança, os limites e a validade." />
+      <CabecalhoDaPagina {...CABECALHOS.editarChave} titulo={`Editar escopo de “${chave.nome}”`} />
       <FormularioDaChave
         dados={await dadosDoFormulario()}
         inicial={{ id: chave.id, nome: chave.nome, responsavel: chave.responsavel, escopo: chave.escopo, modelos: chave.modelos, limites: chave.limites, seguranca: chave.seguranca, expiraEm: chave.expiraEm?.toISOString() ?? null }}

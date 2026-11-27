@@ -6,6 +6,7 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { listarRegras } from '@/server/painel/regras';
+import { CABECALHOS } from '../cabecalhos';
 import { BotaoNovaRegra, FilaDeRegras } from './regras';
 
 export const metadata: Metadata = { title: 'Regras' };
@@ -18,9 +19,7 @@ export default async function Regras() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Roteamento"
-        titulo="Regras"
-        descricao="Decisões que olham para a requisição antes do combo: quem pediu, o tamanho, se tem imagem, a hora, a chave. Rodam em ordem; filtros e preferências se somam, e a primeira troca de rota vence."
+        {...CABECALHOS.regras}
         acoes={
           <>
             <Link className="btn" href="/simulador">

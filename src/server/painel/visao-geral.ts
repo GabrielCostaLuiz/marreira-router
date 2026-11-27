@@ -8,7 +8,11 @@ import { obterFoto } from '@/server/foto';
 import { listarChaves } from './chaves';
 import { filtrosDaUrl, listarRequisicoes } from './requisicoes';
 
-export const PERIODOS = { '1h': { rotulo: '1 h', ms: 3_600_000 }, '24h': { rotulo: '24 h', ms: 86_400_000 }, '7d': { rotulo: '7 dias', ms: 7 * 86_400_000 } } as const;
+export const PERIODOS = {
+  '1h': { rotulo: '1 h', nome: 'na última hora', ms: 3_600_000 },
+  '24h': { rotulo: '24 h', nome: 'nas últimas 24 horas', ms: 86_400_000 },
+  '7d': { rotulo: '7 dias', nome: 'nos últimos 7 dias', ms: 7 * 86_400_000 },
+} as const;
 export type Periodo = keyof typeof PERIODOS;
 export const periodoDaUrl = (v: unknown): Periodo => (typeof v === 'string' && v in PERIODOS ? (v as Periodo) : '24h');
 

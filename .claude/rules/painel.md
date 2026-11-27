@@ -36,6 +36,9 @@ classes do protótipo.
 | `urlDoSimulador` (`src/lib/url.ts`) | fonte única dos links do Simulador (a requisição de teste viaja na URL; o servidor simula com o `planejar` do proxy) |
 | `urlDaConversaDeTeste` + `src/server/painel/conversa.ts` | aba "Conversa de teste" do Simulador: a mensagem vai pelo `atender` do proxy com a chave escolhida PELO ID (o banco só tem o hash) e o IP de quem está no painel; volta o que o registro anotou (tokens reais, custo, rastro). Gasta do orçamento da chave: `contas.operar` |
 | `src/proxy.ts` | só ADIANTA o redirecionamento de quem não tem cookie de sessão; quem protege é o layout |
+| `src/app/(painel)/cabecalhos.tsx` | **fonte única** do texto fixo do cabeçalho de cada tela: a página e o esqueleto dela leem daqui |
+| `src/components/esqueleto.tsx` + `loading.tsx` de cada tela | esqueleto por tipo de seção (`Osso`, leituras, tabela, campos, abas, segmento), com as MESMAS classes da página: texto fixo de verdade, osso só no que vem do banco |
+| `src/components/troca-na-url.tsx` | `TrocaNaUrl` + `LinkDaTroca` + `CorpoDaTroca`: navegação que só muda a busca (abas, período, provedor do gráfico) acende na hora e mostra o esqueleto do destino; `EsqueletoPelaBusca` escolhe o esqueleto do loading.tsx pelo `?aba=` |
 
 ## Decidido
 
@@ -63,10 +66,19 @@ classes do protótipo.
   `row-wrap` (sem ele, "Desligar" estourou 70 px a 360 px de largura).
 - **`views.css` carrega DEPOIS do `marreira.css`** (o layout do painel o importa): regra nossa que corrige uma classe do
   protótipo precisa de especificidade maior (`.dlg .cond-row`), senão perde o empate em silêncio.
+- **Navegação instantânea (27/11/2026).** Sem `loading.tsx`, o Next não pré-carrega página dinâmica e o clique ficava parado
+  até o servidor responder (0,4 a 0,9 s até o horus). Agora: toda tela tem `loading.tsx` ao lado do `page.tsx`, e
+  **nenhum `loading.tsx` embrulha outra página** (o de uma pasta vale para as subpastas e mostrava o esqueleto errado
+  antes de o pré-carregamento terminar): página com subpáginas mora num grupo de rota (`(inicio)`, `(lista)`,
+  `(detalhe)`). O guard `src/app/(painel)/esqueletos.test.ts` cobra as duas regras. Trocar só a busca (`?aba=`) não
+  mostra o `loading.tsx`: essas telas usam o `TrocaNaUrl`. Medido com proxy de 350 ms: esqueleto em 10-25 ms do clique.
 - **Passkey em dev exige `http://localhost`** (não `127.0.0.1`): o `rpID` vem do host de `MR_URL_PUBLICA`.
 
 ## Conferir antes de dar como pronto
 
-`pnpm build` + `next start`, e no agent-browser: 320, 360, 414, 768, 1024 e 1440 px, claro e escuro. Estouro
+`pnpm build` + `next start`, e no agent-browser: 320, 360, 414, 768, 1024 e 1440 px, claro e escuro. Os testes de servidor
+(`pnpm verificar`) limpam o banco `mrouter_teste`: semear de novo antes de olhar a tela. Esqueleto se confere medindo:
+proxy local que atrasa cada pedido (mantendo o `Host`, senão a server action cai na proteção de CSRF), clique de verdade
+num `Link` já pré-carregado e a altura de cada seção no esqueleto e na página. Estouro
 horizontal se mede, não se olha: `document.documentElement.scrollWidth - clientWidth` tem de dar ≤ 0 (o -15 é a
 calha reservada da barra de rolagem).

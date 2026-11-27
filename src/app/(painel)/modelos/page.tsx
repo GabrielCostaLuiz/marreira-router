@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { CabecalhoDaPagina } from '@/components/pecas';
+import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { dadosDosModelosVirtuais, listarCatalogo } from '@/server/painel/modelos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
+import { CABECALHOS } from '../cabecalhos';
 import { TabelaDoCatalogo } from './catalogo';
 import { BotaoNovoVirtual, ListaDeVirtuais } from './virtuais';
+import { ESQUELETOS_DE_MODELOS } from './esqueletos';
 
 export const metadata: Metadata = { title: 'Modelos' };
 
@@ -21,20 +23,22 @@ export default async function Modelos({ searchParams }: Props) {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Roteamento"
-        titulo="Modelos"
-        descricao="Cada modelo tem um nome só, mesmo quando vários provedores o servem. O roteador escolhe por onde ele sai; o preço de referência alimenta o custo e o equivalente de cada requisição."
+        {...CABECALHOS.modelos}
         acoes={podeEditar && aba === 'virtuais' ? <BotaoNovoVirtual opcoes={virtuais.opcoes} /> : null}
       />
-      <nav className="tabs" aria-label="Seções de modelos">
-        <Link className="tab" href="/modelos" aria-current={aba === 'catalogo' ? 'page' : undefined}>
-          Catálogo <span className="badge">{catalogo.modelos.length}</span>
-        </Link>
-        <Link className="tab" href="/modelos?aba=virtuais" aria-current={aba === 'virtuais' ? 'page' : undefined}>
-          Modelos virtuais <span className="badge">{virtuais.virtuais.length}</span>
-        </Link>
-      </nav>
-      {aba === 'catalogo' ? <TabelaDoCatalogo modelos={catalogo.modelos} semPreco={catalogo.semPreco} podeEditar={podeEditar} /> : <ListaDeVirtuais virtuais={virtuais.virtuais} opcoes={virtuais.opcoes} podeEditar={podeEditar} />}
+      <TrocaNaUrl ativo={aba}>
+        <nav className="tabs" aria-label="Seções de modelos">
+          <LinkDaTroca alvo="catalogo" className="tab" href="/modelos">
+            Catálogo <span className="badge">{catalogo.modelos.length}</span>
+          </LinkDaTroca>
+          <LinkDaTroca alvo="virtuais" className="tab" href="/modelos?aba=virtuais">
+            Modelos virtuais <span className="badge">{virtuais.virtuais.length}</span>
+          </LinkDaTroca>
+        </nav>
+        <CorpoDaTroca esqueletos={ESQUELETOS_DE_MODELOS}>
+          {aba === 'catalogo' ? <TabelaDoCatalogo modelos={catalogo.modelos} semPreco={catalogo.semPreco} podeEditar={podeEditar} /> : <ListaDeVirtuais virtuais={virtuais.virtuais} opcoes={virtuais.opcoes} podeEditar={podeEditar} />}
+        </CorpoDaTroca>
+      </TrocaNaUrl>
     </div>
   );
 }

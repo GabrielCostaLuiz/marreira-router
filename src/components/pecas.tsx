@@ -5,7 +5,7 @@ import { pct } from '@/lib/formato';
 import { CIRCUITO, ESTADO_DA_CONTA, estadoDaRequisicao, type Lamp } from '@/lib/rotulos';
 import { Icone, type NomeDoIcone } from './icone';
 
-export function CabecalhoDaPagina({ sobretitulo, titulo, descricao, acoes }: { sobretitulo?: string; titulo: string; descricao?: ReactNode; acoes?: ReactNode }) {
+export function CabecalhoDaPagina({ sobretitulo, titulo, descricao, acoes }: { sobretitulo?: ReactNode; titulo: ReactNode; descricao?: ReactNode; acoes?: ReactNode }) {
   return (
     <header className="page-head">
       <div className="page-head__text">
