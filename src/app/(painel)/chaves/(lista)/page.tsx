@@ -9,8 +9,9 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { listarChaves, type ChaveNaLista } from '@/server/painel/chaves';
-import { MenuDaChave } from './acoes-da-chave';
-import { rotuloDosModelos } from './rotulos';
+import { CABECALHOS } from '../../cabecalhos';
+import { MenuDaChave } from '../acoes-da-chave';
+import { rotuloDosModelos } from '../rotulos';
 
 export const metadata: Metadata = { title: 'Chaves de API' };
 
@@ -34,9 +35,7 @@ export default async function Chaves() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Acesso"
-        titulo="Chaves de API"
-        descricao="Cada chave diz exatamente o que alcança: quais contas de cada provedor, quais modelos e combos, quanto pode gastar e de onde pode chamar."
+        {...CABECALHOS.chaves}
         acoes={
           podeGerenciar && (
             <Link className="btn btn--primary" href="/chaves/nova">

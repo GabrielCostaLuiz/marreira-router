@@ -7,8 +7,10 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { listarCombos, type ComboNaLista } from '@/server/painel/combos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
-import { AtivoDoCombo, MenuDoCombo } from './linha';
-import { TIPOS_DE_COMBO } from './rotulos';
+import { CABECALHOS } from '../../cabecalhos';
+import { AtivoDoCombo, MenuDoCombo } from '../linha';
+import { TIPOS_DE_COMBO } from '../rotulos';
+import { TiposDeCombo } from '../tipos';
 
 export const metadata: Metadata = { title: 'Combos' };
 
@@ -36,9 +38,7 @@ export default async function Combos() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Roteamento"
-        titulo="Combos"
-        descricao="Um combo é um nome que o cliente chama como se fosse um modelo. Por trás, uma linha de estágios: se o primeiro esgota ou falha, o próximo assume, sem o cliente perceber."
+        {...CABECALHOS.combos}
         acoes={
           podeEditar ? (
             <Link className="btn btn--primary" href="/combos/novo">
@@ -48,14 +48,7 @@ export default async function Combos() {
           ) : undefined
         }
       />
-      <div className="grid-3 kind-cards">
-        {Object.values(TIPOS_DE_COMBO).map((t) => (
-          <div key={t.rotulo} className="kind-card">
-            <span className="t-label">{t.rotulo}</span>
-            <p>{t.descricao}</p>
-          </div>
-        ))}
-      </div>
+      <TiposDeCombo />
       {combos.length ? (
         <section className="card">
           <div className="card__body card__body--flush table-wrap">

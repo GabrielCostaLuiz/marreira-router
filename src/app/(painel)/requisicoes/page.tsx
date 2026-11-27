@@ -7,6 +7,7 @@ import { motivoLegivel } from '@/lib/rotulos';
 import { urlDasRequisicoes } from '@/lib/url';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { detalheDaRequisicao, FILTROS_DE_STATUS, filtrosDaUrl, LIMITE_DA_LISTA, listarRequisicoes } from '@/server/painel/requisicoes';
+import { CABECALHOS } from '../cabecalhos';
 import { AoVivo, FiltrosDasRequisicoes } from './filtros';
 import { GavetaDaRequisicao } from './gaveta';
 
@@ -26,9 +27,7 @@ export default async function Requisicoes({ searchParams }: Props) {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo="Operação"
-        titulo="Requisições"
-        descricao="Cada chamada com a rota que tomou, quantas tentativas levou e quanto custou. Clique numa linha para ver o rastro da decisão."
+        {...CABECALHOS.requisicoes}
         acoes={
           <>
             <AoVivo pausado={Boolean(detalhe)} />

@@ -7,6 +7,7 @@ import { BlocoDeCodigo } from '@/components/copiar';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { passosDoPerfil, type Ferramenta, type Sistema } from '@/lib/perfis';
+import { MolduraDaFerramenta } from './moldura';
 
 type Chave = { id: string; nome: string; mascara: string };
 
@@ -23,25 +24,14 @@ export function CartaoDaFerramenta({ ferramenta: f, chaves, modelos, origem, sis
   const rotuloId = `perfil-${f.id}`;
 
   return (
-    <article className="card tool-card">
-      <div className="card__head">
-        <span className="mono-badge mono-badge--lg" style={{ ['--h' as string]: f.cor }} aria-hidden="true">
-          {f.sigla}
-        </span>
-        <div className="card__title">
-          <h3>{f.nome}</h3>
-          <p>{f.formato}</p>
-        </div>
-      </div>
-      <div className="card__body">
-        <span className="t-sm t-muted">{f.tipo === 'perfil' ? 'Perfil isolado: pasta própria e um comando para abrir.' : 'Endereço, chave e modelo para colar na tela dela.'}</span>
-      </div>
-      <div className="card__foot card__foot--actions">
+    <MolduraDaFerramenta
+      ferramenta={f}
+      acao={
         <button type="button" className={`btn btn--sm${f.tipo === 'perfil' ? ' btn--primary' : ''}`} onClick={() => setAberto(true)}>
           {f.tipo === 'perfil' ? 'Gerar perfil' : 'Ver o que colar'}
         </button>
-      </div>
-
+      }
+    >
       <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} classe="sheet sheet--wide" rotuloId={rotuloId}>
         <header className="dlg__head">
           <div className="grow">
@@ -148,6 +138,6 @@ export function CartaoDaFerramenta({ ferramenta: f, chaves, modelos, origem, sis
           </button>
         </footer>
       </Dialogo>
-    </article>
+    </MolduraDaFerramenta>
   );
 }
