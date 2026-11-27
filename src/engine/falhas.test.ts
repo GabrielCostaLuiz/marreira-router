@@ -99,3 +99,19 @@ describe('repeteNaMesmaConta', () => {
     expect(repeteNaMesmaConta({ ...base, circuitoAbriu: true })).toBe(false);
   });
 });
+
+describe('mensagem do provedor para ler', () => {
+  it('tira o [status] e o JSON que o motor do 9router devolve', async () => {
+    const { mensagemLegivel } = await import('./falhas');
+    expect(mensagemLegivel('[429]: {"type":"error","error":{"type":"api_error","message":"Rate limit reached for requests"}}')).toBe('Rate limit reached for requests');
+    expect(mensagemLegivel('[400]: {"error":"prompt is too long"}')).toBe('prompt is too long');
+    expect(mensagemLegivel('Upstream: {"message":"quota exceeded"}')).toBe('Upstream: quota exceeded');
+  });
+
+  it('o que não tem esse formato fica como veio', async () => {
+    const { mensagemLegivel } = await import('./falhas');
+    expect(mensagemLegivel('sem resposta em 30 s')).toBe('sem resposta em 30 s');
+    expect(mensagemLegivel('[502]: {quebrado')).toBe('{quebrado');
+    expect(mensagemLegivel('')).toBe('');
+  });
+});

@@ -2,6 +2,7 @@
 // aplicado à conta como numa requisição (voltou = sai da espera/erro; 429 = entra em espera). Se a conta respondeu,
 // lê também a cota no provedor (conta nova aparece com os medidores sem esperar o primeiro uso). Chama o provedor de
 // verdade: só quando alguém clica.
+import { mensagemLegivel } from '@/engine/falhas';
 import type { JanelaLida } from '@/upstream';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import { auditar } from '@/server/auditoria';
@@ -65,7 +66,7 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
       modelo,
       em: Date.now(),
       status: falha.status,
-      mensagem: falha.mensagem.slice(0, 300),
+      mensagem: mensagemLegivel(falha.mensagem).slice(0, 300),
       esperaAte: desfecho.efeito?.cooldownAte ?? null,
       pedeLogin: desfecho.efeito?.status === 'error',
     };
