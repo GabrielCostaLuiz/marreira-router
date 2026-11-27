@@ -51,7 +51,8 @@ function liberadoPelaChave(chave: Chave, pedido: PedidoInterpretado): boolean {
   return list.some((item) => candidatos.some((c) => (mode === 'pattern' ? casaCuringa(item, c) : item === c)));
 }
 
-function contasDoAlvo(alvo: Alvo, foto: Foto): string[] {
+/** Contas que um alvo de estágio alcança (pool, contas escolhidas ou o provedor inteiro). O mapa de rotas também usa. */
+export function contasDoAlvo(alvo: Alvo, foto: Pick<Foto, 'contas' | 'pools'>): string[] {
   if (alvo.type === 'pool') return foto.pools.find((p) => p.id === alvo.id)?.membros ?? [];
   if (alvo.type === 'accounts') return alvo.ids;
   return foto.contas.filter((c) => c.provedorId === alvo.id).map((c) => c.id);
