@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinoSeguro, linkPublico, urlPublica } from './url';
+import { destinoSeguro, linkDePrimeiroAcesso, linkPublico, tokenDoFragmento, urlPublica } from './url';
 
 describe('destinoSeguro', () => {
   it.each([
@@ -28,5 +28,24 @@ describe('urlPublica', () => {
     expect(() => urlPublica()).toThrow(/http/);
     if (antes === undefined) delete process.env.MR_URL_PUBLICA;
     else process.env.MR_URL_PUBLICA = antes;
+  });
+});
+
+describe('link de primeiro acesso', () => {
+  it('leva o token no fragmento (que o navegador não manda ao servidor) e a tela o lê de volta', () => {
+    const antes = process.env.MR_URL_PUBLICA;
+    process.env.MR_URL_PUBLICA = 'https://router.exemplo.com';
+    const link = linkDePrimeiroAcesso('tokenDeExemplo_0123456789');
+    expect(link).toBe('https://router.exemplo.com/primeiro-acesso#token=tokenDeExemplo_0123456789');
+    expect(tokenDoFragmento(new URL(link).hash)).toBe('tokenDeExemplo_0123456789');
+    if (antes === undefined) delete process.env.MR_URL_PUBLICA;
+    else process.env.MR_URL_PUBLICA = antes;
+  });
+
+  it('fragmento vazio, sem token ou com lixo: o campo continua para digitar', () => {
+    expect(tokenDoFragmento('')).toBeNull();
+    expect(tokenDoFragmento('#outra=1')).toBeNull();
+    expect(tokenDoFragmento('#token=<script>')).toBeNull();
+    expect(tokenDoFragmento('#token=curto')).toBeNull();
   });
 });
