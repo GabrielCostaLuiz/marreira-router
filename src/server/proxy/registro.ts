@@ -56,6 +56,8 @@ export function novoIdDeRequisicao(): string {
 
 let fila: Registro[] = [];
 let temporizador: ReturnType<typeof setTimeout> | null = null;
+/** As gravações em fila, uma depois da outra: quem chama `descarregarRegistros` espera também o lote que já ia. */
+let emSerie: Promise<void> = Promise.resolve();
 
 export function registrar(r: Registro): void {
   fila.push(r);
@@ -63,8 +65,17 @@ export function registrar(r: Registro): void {
   else temporizador ??= setTimeout(() => void descarregarRegistros(), INTERVALO_MS);
 }
 
-/** Grava o que estiver na fila. Chamado pelo temporizador, ao encher o lote e nos testes. */
-export async function descarregarRegistros(): Promise<void> {
+/**
+ * Grava o que estiver na fila. Chamado pelo temporizador, ao encher o lote e nos testes. Em série: sem isso, um lote
+ * que o temporizador já estava gravando não era esperado, e quem chamava (o teste antes de limpar o banco, a contagem
+ * da demonstração) seguia com parte do registro ainda a caminho.
+ */
+export function descarregarRegistros(): Promise<void> {
+  emSerie = emSerie.then(gravarFila, gravarFila);
+  return emSerie;
+}
+
+async function gravarFila(): Promise<void> {
   if (temporizador) clearTimeout(temporizador);
   temporizador = null;
   const lote = fila;

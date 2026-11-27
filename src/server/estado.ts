@@ -202,8 +202,20 @@ export class EstadoVivo {
     this.gravando ??= setTimeout(() => void this.descarregar(), 500);
   }
 
-  /** Grava no banco as mudanças acumuladas (também chamado nos testes, para não depender do temporizador). */
-  async descarregar(): Promise<void> {
+  private emSerie: Promise<void> = Promise.resolve();
+
+  /**
+   * Grava no banco as mudanças acumuladas (também chamado nos testes, para não depender do temporizador). Em série: duas
+   * gravações da mesma conta ao mesmo tempo podiam chegar fora de ordem e deixar no banco o estado mais velho ("em
+   * espera" por cima de "voltou"); e quem chamava não esperava a que o temporizador já tinha começado.
+   */
+  descarregar(): Promise<void> {
+    const gravar = () => this.gravarPendentes();
+    this.emSerie = this.emSerie.then(gravar, gravar);
+    return this.emSerie;
+  }
+
+  private async gravarPendentes(): Promise<void> {
     if (this.gravando) clearTimeout(this.gravando);
     this.gravando = null;
     const lote = [...this.pendentes];
