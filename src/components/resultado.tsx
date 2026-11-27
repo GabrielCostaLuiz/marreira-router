@@ -1,8 +1,9 @@
 'use client';
 // O contrato único de desfecho de ação (modal de resultado) e os avisos leves (toast). Quem grava formulário chama
 // `mostrar()`; quem só muda um estado de um toque chama `avisar()`, e só quando falha.
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Dialogo } from './dialogo';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { assinarDialogos, Dialogo, dialogoDoTopo } from './dialogo';
 import { camposFaltando, irParaOCampo } from './formulario';
 import { Icone } from './icone';
 
@@ -91,6 +92,19 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
 
   const [marcado, setMarcado] = useState(false);
   const api = useMemo(() => ({ mostrar, avisar, conferir, confirmar }), [mostrar, avisar, conferir, confirmar]);
+
+  // Com um modal aberto, os avisos moram dentro dele: no documento, ficariam atrás do fundo do modal (top layer).
+  const topo = useSyncExternalStore(assinarDialogos, dialogoDoTopo, () => null);
+  const regiaoDosAvisos = (
+    <div className="toasts" role="status" aria-live="polite">
+      {avisos.map((a) => (
+        <div key={a.id} className={`toast toast--${a.tipo}${a.saindo ? ' is-leaving' : ''}`}>
+          <Icone nome={a.tipo === 'stop' ? 'x-circle' : a.tipo === 'info' ? 'info' : 'check-circle'} />
+          <span>{a.texto}</span>
+        </div>
+      ))}
+    </div>
+  );
   const fechar = () => {
     setResultado(null);
     setMarcado(false);
@@ -174,14 +188,7 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
           </>
         )}
       </Dialogo>
-      <div className="toasts" role="status" aria-live="polite">
-        {avisos.map((a) => (
-          <div key={a.id} className={`toast toast--${a.tipo}${a.saindo ? ' is-leaving' : ''}`}>
-            <Icone nome={a.tipo === 'stop' ? 'x-circle' : a.tipo === 'info' ? 'info' : 'check-circle'} />
-            <span>{a.texto}</span>
-          </div>
-        ))}
-      </div>
+      {topo ? createPortal(regiaoDosAvisos, topo) : regiaoDosAvisos}
     </Contexto.Provider>
   );
 }
