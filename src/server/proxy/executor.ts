@@ -6,7 +6,7 @@
 // O que corrige do 9router: pedido sem `stream` responde JSON (lá, SSE); erro de credencial do PROVEDOR não volta
 // como 401 (o Claude Code acharia que a chave do Marreira Router morreu e pediria login); a mensagem de "prompt is
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
-import { classificarFalha, decidir, efeitoNaConta, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
+import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar } from '@/engine/planejar';
 import type { Candidata, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
@@ -219,7 +219,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
         }
 
         tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
-        passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${r.status || 'sem resposta'} · ${r.mensagem}`, 300), ms: r.latenciaMs });
+        passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${r.status || 'sem resposta'} · ${mensagemLegivel(r.mensagem)}`, 300), ms: r.latenciaMs });
         classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
         ultima = { status: r.status, mensagem: r.mensagem, classe, ref: candidata.ref };
         const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';
@@ -257,7 +257,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
     ? 'Nenhuma conta disponível.'
     : ultima.classe === 'client' || ultima.classe === 'context'
       ? ultima.mensagem // o cliente precisa da mensagem do provedor como veio ("prompt is too long" → compactação)
-      : `Nenhuma conta conseguiu atender (${tentativas.length} ${tentativas.length === 1 ? 'tentativa' : 'tentativas'}). Última: ${ultima.ref} respondeu ${ultima.status || 'sem resposta'} · ${cortar(ultima.mensagem, 300)}`;
+      : `Nenhuma conta conseguiu atender (${tentativas.length} ${tentativas.length === 1 ? 'tentativa' : 'tentativas'}). Última: ${ultima.ref} respondeu ${ultima.status || 'sem resposta'} · ${cortar(mensagemLegivel(ultima.mensagem), 300)}`;
   passos.push({ tipo: 'fim', estado: 'fail', titulo: 'Nenhuma tentativa serviu', detalhe: cortar(mensagem, 300) });
   registrar({
     ...ctx.registroBase,

@@ -18,6 +18,25 @@ export function classificarFalha(falha: { status: number; mensagem: string; esto
   return 'client';
 }
 
+/**
+ * A mensagem do provedor para LER (rastro, último erro da conta, teste no painel): o motor do 9router devolve
+ * `[429]: {"error":{"message":"…"}}`; aqui sobra o `message` de dentro. O que não tiver esse formato fica como veio.
+ * Nunca para a resposta ao cliente nos erros do próprio pedido: lá a mensagem segue intacta.
+ */
+export function mensagemLegivel(texto: string): string {
+  const semStatus = texto.replace(/^\s*\[\d{3}\]:\s*/, '');
+  const inicio = semStatus.indexOf('{');
+  if (inicio < 0) return semStatus.trim() || texto;
+  try {
+    const json = JSON.parse(semStatus.slice(inicio)) as { error?: { message?: unknown } | string; message?: unknown };
+    const dentro = typeof json.error === 'string' ? json.error : typeof json.error?.message === 'string' ? json.error.message : typeof json.message === 'string' ? json.message : null;
+    if (dentro) return `${semStatus.slice(0, inicio).trim()} ${dentro}`.trim();
+  } catch {
+    // não é JSON inteiro: fica como veio
+  }
+  return semStatus.trim() || texto;
+}
+
 export type ProximoPasso = 'outra-conta' | 'proximo-estagio' | 'devolver';
 
 /**
@@ -77,7 +96,7 @@ export function efeitoNaConta(a: {
   falhasSeguidas: number;
   fuso: string;
 }): EfeitoNaConta | null {
-  const resumo = `${a.status || 'sem resposta'} · ${a.mensagem.slice(0, 160)}`;
+  const resumo = `${a.status || 'sem resposta'} · ${mensagemLegivel(a.mensagem).slice(0, 160)}`;
   switch (a.classe) {
     case 'quota': {
       // Um 429 nunca trava a conta por dias: espera no máximo o teto e a sondagem confirma a renovação anunciada
