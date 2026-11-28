@@ -26,6 +26,7 @@
       "@/lib/dataDir.js": ["./src/upstream/shims/dataDir.ts"],
       "@/shared/constants/providers": ["./vendor/9router/src/shared/constants/providers.js"],
       "@/shared/constants/providersDisplay.js": ["./vendor/9router/src/shared/constants/providersDisplay.js"],
+      "@/shared/utils/ssrfGuard.js": ["./vendor/9router/src/shared/utils/ssrfGuard.js"],
       "@/lib/oauth/*": ["./vendor/9router/src/lib/oauth/*"],
       "@/lib/localDb": ["./src/upstream/shims/banco-do-9router.ts"],
       "@/models": ["./src/upstream/shims/banco-do-9router.ts"],

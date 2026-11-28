@@ -12,6 +12,7 @@ import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto } from '@/server/foto';
+import { esquecerDestinos } from '@/upstream';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
 import { iniciarProvedorFalso, MODELO_SERVIDO, type ProvedorFalso } from '@/upstream/teste/provedor-falso';
 import { esquecerChaves } from './chave';
@@ -261,6 +262,23 @@ describe('cancelamento: ninguém paga por resposta que ninguém lê', () => {
     expect(estadoVivo().falhasSeguidas('conta-fa-boa')).toBe(0);
     await descarregarRegistros();
     expect(await db().requestLog.findFirst()).toMatchObject({ status: 499, blockReason: 'cliente_desistiu', servedAccountId: null });
+  });
+});
+
+describe('destino interno (SSRF)', () => {
+  it('endereço gravado que aponta para dentro do servidor: a conta não é chamada, e o motivo vai ao rastro', async () => {
+    const antes = process.env.MR_DESTINOS_INTERNOS;
+    process.env.MR_DESTINOS_INTERNOS = '';
+    esquecerDestinos();
+    try {
+      const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a@boa', messages: mensagens }));
+      expect(r.status).toBe(502);
+      expect(JSON.stringify(await r.json())).toContain('é interno');
+      expect(provedor.pedidos).toHaveLength(0);
+    } finally {
+      process.env.MR_DESTINOS_INTERNOS = antes;
+      esquecerDestinos();
+    }
   });
 });
 

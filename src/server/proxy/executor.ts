@@ -26,6 +26,7 @@ import {
   logParaOMotor,
   NOME_DO_SERVICO,
   pedeJsonSchema,
+  problemaNoDestino,
   serveOServico,
   SERVICO_DO_ENDPOINT,
   sessaoDoCliente,
@@ -420,6 +421,13 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
     connectionId: candidata.contaId,
     providerSpecificData: { ...credenciais.providerSpecificData, ...(config?.baseUrl ? { baseUrl: config.baseUrl } : {}) },
   };
+  // Endereço próprio (compatível, servidor local, importado do 9router): nunca para dentro do servidor. O painel recusa
+  // ao gravar; aqui vale para o que já estava no banco.
+  const destino = credentials.providerSpecificData?.baseUrl;
+  if (typeof destino === 'string') {
+    const problema = await problemaNoDestino(destino);
+    if (problema) return falhou(0, problema);
+  }
   const medida: { uso: UsoDeTokens | null } = { uso: null };
   // Prazo vencido ou cliente que saiu CANCELAM o pedido ao provedor (patch 005 do motor): sem isso ele seguia gerando
   // uma resposta que ninguém lê, a conta pagava, e a cota ficava ocupada enquanto a próxima conta já era chamada.

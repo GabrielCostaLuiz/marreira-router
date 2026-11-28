@@ -17,7 +17,8 @@ export default defineConfig({
   // Aliases derivados dos `paths` do tsconfig.json (fonte única; ver tools/aliases-do-tsconfig.ts).
   resolve: { alias: aliasesDoTsconfig(raiz) },
   test: {
-    env: { NODE_ENV: 'test', LOG_LEVEL: 'silent' },
+    // O provedor de mentira escuta em 127.0.0.1: liberado como servidor local (o bloqueio de destino interno tem teste próprio).
+    env: { NODE_ENV: 'test', LOG_LEVEL: 'silent', MR_DESTINOS_INTERNOS: '127.0.0.1' },
     testTimeout: 20_000,
     projects: [
       {
@@ -35,7 +36,7 @@ export default defineConfig({
           include: SERVIDOR,
           exclude: FORA,
           fileParallelism: false,
-          env: { NODE_ENV: 'test', LOG_LEVEL: 'silent', DATABASE_URL: urlDoBancoDeTeste(urlDeDesenvolvimento) },
+          env: { NODE_ENV: 'test', LOG_LEVEL: 'silent', MR_DESTINOS_INTERNOS: '127.0.0.1', DATABASE_URL: urlDoBancoDeTeste(urlDeDesenvolvimento) },
           globalSetup: ['./tools/vitest/preparar-banco-de-teste.ts'],
           setupFiles: ['./tools/vitest/exigir-banco-de-teste.ts'],
         },
