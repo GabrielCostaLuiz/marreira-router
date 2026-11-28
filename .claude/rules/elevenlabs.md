@@ -43,7 +43,10 @@ O resto da API é nosso, em `src/upstream/elevenlabs.ts`. Endereço e cabeçalho
   - **Sem custo no registro** (o ElevenLabs cobra em créditos; a cota mostra). WebSocket não passa: o caminho é pedir a
     URL assinada ou o token de uso único pela passagem e conectar direto.
 - **Vozes no painel** (cartão "Vozes" na página do provedor): `listarVozesElevenLabs` (`GET /v1/voices`) e as operações em
-  `src/server/painel/vozes.ts`. Só a voz própria (clonada, criada, profissional) se apaga; a pronta é do ElevenLabs. A
+  `src/server/painel/vozes.ts`. Só a voz própria se apaga; a pronta é do ElevenLabs. **Dono pelo `is_owner`, não pela
+  categoria** (28/11/2026): voz copiada da biblioteca vem com a categoria de quem publicou (`professional`) e
+  `is_owner: false`, e aparecia como "clonagem profissional" sua, com lixeira; agora é `library` ("da biblioteca") e o
+  painel não a apaga. Sem `is_owner`, vale a categoria (`cloned`, `generated`, `professional`). A
   prévia só vira `<audio>` com endereço `https://`. Toda mudança audita (`conta.voz-*`) e esquece a lista da conta.
   - **Criar por descrição:** `POST /v1/text-to-voice/design` devolve até 3 prévias em base64 (gasta créditos; texto em
     branco = `auto_generate_text`), tocadas por `data:` URL com o tipo filtrado para `audio/*`; a escolhida vira voz por
