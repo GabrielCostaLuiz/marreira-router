@@ -32,6 +32,9 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
   chave-mestra derruba as sessões e invalida o TOTP de todo mundo (o segredo TOTP é cifrado com ele).
 - **Trava por conta, não por IP:** forjar `X-Forwarded-For` não ajuda a adivinhar senha. A passkey continua entrando
   (quem erra de propósito não tranca o dono do lado de fora).
+- **Rotas do better-auth sem tela ficam desligadas** (`disabledPaths` em `index.ts`): `/update-user` deixava qualquer
+  pessoa logada trocar o próprio nome e forjar o "quem fez" da auditoria; `/change-password` e `/set-password` pulavam a
+  régua de força. Tela nova que precise de uma delas passa por ação nossa (com `problemaDaSenha` e auditoria).
 - **IP do limite de tentativas** é o nosso (`ipDoCliente`), posto pelo handler em `x-mr-ip-do-cliente` por cima do
   que o cliente mandar. Exposto direto, todos caem no balde "desconhecido": não dá para contornar o limite.
 - **A conta de login é `AuthAccount`** (o `Account` do schema é a conta num provedor de IA): `account.modelName`.

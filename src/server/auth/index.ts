@@ -28,6 +28,10 @@ function criarAuth() {
     secret: cofre().segredoDoLogin(),
     trustedOrigins: [origem],
     database: prismaAdapter(db(), { provider: 'postgresql' }),
+    // Rotas do better-auth que o painel não usa e que pulariam as nossas regras: trocar o próprio nome forjava o "quem
+    // fez" da auditoria (ela grava o nome), e trocar ou definir senha por aqui pulava a régua de força (`problemaDaSenha`).
+    // Senha e perfil mudam pelas ações do painel, que auditam; o resto não tem tela.
+    disabledPaths: ['/update-user', '/change-password', '/set-password', '/change-email', '/delete-user', '/link-social', '/unlink-account'],
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
