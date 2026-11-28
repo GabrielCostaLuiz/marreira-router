@@ -82,7 +82,7 @@ O `.env.example` é a lista completa. Nenhum segredo é versionado.
 | [`Dockerfile`](Dockerfile) | imagem Next.js standalone em Node 24, usuário não-root; estágio `migrador` só com o Prisma CLI |
 | [`docker-compose.prod.yml`](docker-compose.prod.yml) | app (só em `127.0.0.1:MR_PORTA`) + Postgres 17 com volumes; `migrar` no perfil `ferramentas` |
 | [`.env.prod.example`](.env.prod.example) | variáveis do servidor: copiar para `.env.prod` (fora do git) |
-| [`scripts/deploy.sh`](scripts/deploy.sh) | git → imagens → backup validado → migrações → app nova → health check |
+| [`scripts/deploy.sh`](scripts/deploy.sh) | git → imagens → backup validado → migrações → app nova → health check. Atrás do Traefik da rede edge, sem queda: a versão nova sobe antes como `ponte` (mesmo nome na rede) e só sai depois que a app trocou |
 | [`scripts/backup.sh`](scripts/backup.sh) | `pg_dump` validado por restauração num banco descartável; rotação por quantidade e por GB |
 
 **Primeira vez no servidor** (o repositório precisa de um remoto git que o servidor alcance):
