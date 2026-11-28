@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinoSeguro, linkDePrimeiroAcesso, linkPublico, tokenDoFragmento, urlPublica } from './url';
+import { destinoSeguro, linkDeConvite, linkDePrimeiroAcesso, linkPublico, tokenDoFragmento, urlPublica } from './url';
 
 describe('destinoSeguro', () => {
   it.each([
@@ -38,6 +38,9 @@ describe('link de primeiro acesso', () => {
     const link = linkDePrimeiroAcesso('tokenDeExemplo_0123456789');
     expect(link).toBe('https://router.exemplo.com/primeiro-acesso#token=tokenDeExemplo_0123456789');
     expect(tokenDoFragmento(new URL(link).hash)).toBe('tokenDeExemplo_0123456789');
+    const convite = linkDeConvite('tokenDeConvite_0123456789abcd');
+    expect(new URL(convite).pathname).toBe('/convite');
+    expect(tokenDoFragmento(new URL(convite).hash)).toBe('tokenDeConvite_0123456789abcd');
     if (antes === undefined) delete process.env.MR_URL_PUBLICA;
     else process.env.MR_URL_PUBLICA = antes;
   });

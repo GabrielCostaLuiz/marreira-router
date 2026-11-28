@@ -23,7 +23,12 @@ export function linkDePrimeiroAcesso(token: string): string {
   return `${linkPublico('/primeiro-acesso')}#token=${encodeURIComponent(token)}`;
 }
 
-/** O token do fragmento de um link de primeiro acesso (`#token=…`), ou null. */
+/** Link do convite para a equipe: o token no FRAGMENTO, pelo mesmo motivo do primeiro acesso (não cai em log de proxy). */
+export function linkDeConvite(token: string): string {
+  return `${linkPublico('/convite')}#token=${encodeURIComponent(token)}`;
+}
+
+/** O token do fragmento de um link de primeiro acesso ou de convite (`#token=…`), ou null. */
 export function tokenDoFragmento(fragmento: string): string | null {
   const valor = new URLSearchParams(fragmento.replace(/^#/, '')).get('token')?.trim();
   return valor && /^[A-Za-z0-9_-]{16,64}$/.test(valor) ? valor : null;

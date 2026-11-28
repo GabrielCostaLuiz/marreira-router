@@ -11,7 +11,7 @@ process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
 
 const dono: Ator = { id: 'dono', nome: 'Paulo', email: 'dono@exemplo.com', papel: 'owner', doisFatores: true, ip: '127.0.0.1' };
 const SENHA = 'cavalo-bateria-grampo-42';
-const tokenDe = (link: string) => link.split('/convite/')[1]!;
+const tokenDe = (link: string) => link.split('/convite#token=')[1]!;
 
 beforeAll(async () => {
   await db().$executeRawUnsafe('TRUNCATE "Account", "DataKey", "AuditLog", "Invite", "User" RESTART IDENTITY CASCADE');
@@ -25,7 +25,8 @@ afterAll(async () => {
 describe('convite', () => {
   it('gera um link de uso único; o banco guarda só o hash do token', async () => {
     const { link, expiraEm } = await convidar(esquemaDoConvite.parse({ nome: 'Ana Souza', email: ' Ana@Exemplo.com ', papel: 'operator' }), dono);
-    expect(link).toMatch(/\/convite\/[\w-]{20,}$/);
+    // O token vai no fragmento (o navegador não o manda ao servidor: não cai em log do proxy).
+    expect(link).toMatch(/\/convite#token=[\w-]{20,}$/);
     expect(expiraEm.getTime() - Date.now()).toBeGreaterThan(VALIDADE_DO_CONVITE_MS - 60_000);
     const linha = await db().invite.findUnique({ where: { email: 'ana@exemplo.com' } });
     expect(linha?.tokenHash).toMatch(/^[0-9a-f]{64}$/);

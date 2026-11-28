@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Papel } from '@/generated/prisma/client';
-import { linkPublico } from '@/lib/url';
+import { linkDeConvite } from '@/lib/url';
 import { auditar } from '@/server/auditoria';
 import { criarUsuarioComSenha, DadoRecusado } from '@/server/auth/usuarios';
 import { db } from '@/server/db';
@@ -33,7 +33,7 @@ export async function convidar(d: FormularioDoConvite, ator: Ator, agora = Date.
   // Convidar de novo o mesmo e-mail troca o link: o anterior deixa de valer.
   await db().invite.upsert({ where: { email: d.email }, create: { email: d.email, ...dados }, update: { ...dados, createdAt: new Date(agora) } });
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'equipe.convidou', alvo: d.email, detalhe: d.nome, ip: ator.ip, depois: { nome: d.nome, papel: d.papel, expiraEm } });
-  return { link: linkPublico(`/convite/${token}`), expiraEm };
+  return { link: linkDeConvite(token), expiraEm };
 }
 
 export async function revogarConvite(id: string, ator: Ator): Promise<void> {

@@ -6,7 +6,7 @@ import { CodigosDeRecuperacao, ConfirmarAutenticador } from '@/components/autent
 import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 import { problemaDaSenha, TAMANHO_MINIMO } from '@/lib/senha';
-import { MedidorDeSenha } from '../../primeiro-acesso/formulario';
+import { MedidorDeSenha } from '../primeiro-acesso/formulario';
 import { acaoAceitarConvite } from './acoes';
 
 type Protecao = { totpURI: string; codigos: string[] };
