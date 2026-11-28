@@ -5,6 +5,8 @@ paths:
   - "src/upstream/cotas.ts"
   - "src/server/proxy/elevenlabs*.ts"
   - "src/server/painel/vozes.ts"
+  - "src/lib/vozes.ts"
+  - "src/app/?painel?/provedores/?id?/vozes.tsx"
   - "src/app/api/v1/elevenlabs/**"
   - "src/app/api/painel/elevenlabs/**"
 ---
@@ -43,3 +45,10 @@ O resto da API é nosso, em `src/upstream/elevenlabs.ts`. Endereço e cabeçalho
 - **Vozes no painel** (cartão "Vozes" na página do provedor): `listarVozesElevenLabs` (`GET /v1/voices`) e as operações em
   `src/server/painel/vozes.ts`. Só a voz própria (clonada, criada, profissional) se apaga; a pronta é do ElevenLabs. A
   prévia só vira `<audio>` com endereço `https://`. Toda mudança audita (`conta.voz-*`) e esquece a lista da conta.
+  - **Criar por descrição:** `POST /v1/text-to-voice/design` devolve até 3 prévias em base64 (gasta créditos; texto em
+    branco = `auto_generate_text`), tocadas por `data:` URL com o tipo filtrado para `audio/*`; a escolhida vira voz por
+    `POST /v1/text-to-voice`. As prévias ficam presas à conta que as gerou.
+  - **Clonar:** a rota `POST /api/painel/elevenlabs/clonar` (as amostras passam do 1 MB das server actions), com a
+    proteção de `src/server/painel/rota-do-painel.ts`, repassa a `POST /v1/voices/add` sem gravar nada. Exige a marcação
+    de autorização do dono da voz (vai na auditoria), 1 a 25 áudios e 50 MB juntos (`src/lib/vozes.ts`, fonte única dos
+    limites para o formulário e o servidor; o tamanho declarado é barrado antes de ler o corpo).

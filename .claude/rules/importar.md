@@ -29,7 +29,8 @@ agora (`planejarImportacao`) e aplica (`aplicarImportacao`) pelos caminhos que j
   prévia avisa (o Codex gira o token; se os dois renovarem, um derruba o outro).
 - **Rota, não server action:** o arquivo passa do limite de 1 MB das ações. Sem estado entre prévia e aplicar (o arquivo
   vem de novo e a prévia é refeita com o banco de agora). Arquivo vai para uma pasta temporária própria e é apagado.
-- **Proteção da rota:** `executar('roteamento.editar')` + cabeçalho `x-mr-painel: 1` + `Origin` igual ao host. A chave
-  nova só sai para quem também tem `chaves.gerenciar`.
+- **Proteção da rota:** `executar('roteamento.editar')` + cabeçalho `x-mr-painel: 1` + `Origin` igual ao host
+  (`recusaDeOrigem`, em `src/server/painel/rota-do-painel.ts`, a mesma da clonagem de voz). A chave nova só sai para quem
+  também tem `chaves.gerenciar`.
 - Chaves de API antigas, histórico de uso e provedores compatíveis próprios (`providerNodes`) NÃO vêm (a prévia lista).
 - O Vitest 5 esconde `console` de teste que passa: o script usa `--silent=false` para a prévia aparecer.
