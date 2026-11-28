@@ -1,10 +1,13 @@
 // Leitura da cota das contas pelo motor do 9router (`getUsageForProvider`): Claude (janela de 5 h e semanal), Codex,
 // Antigravity e Gemini CLI (por modelo), Copilot, Kiro, GLM, Kimi e outros. Cada leitor devolve as janelas num formato
-// próprio; aqui elas viram percentual usado + hora da renovação, o que o motor de roteamento entende.
+// próprio; aqui elas viram percentual usado + hora da renovação, o que o motor de roteamento entende. O ElevenLabs
+// (créditos) não tem leitor no motor: o nosso mora em `./elevenlabs`.
 import { getUsageForProvider, type JanelaDoMotor } from 'open-sse/services/usage.js';
+import { lerAssinaturaElevenLabs, UPSTREAM_ELEVENLABS } from './elevenlabs';
 import type { CredenciaisDoMotor } from './index';
 
-export type JanelaLida = { rotulo: string; usadoPct: number; renovaEm: Date | null };
+/** `usado`/`total`: os números da janela, quando o provedor informa (créditos, pedidos); null = só o percentual. */
+export type JanelaLida = { rotulo: string; usadoPct: number; renovaEm: Date | null; usado: number | null; total: number | null };
 export type CotaLida = { janelas: JanelaLida[]; plano: string | null } | { semLeitura: string };
 
 /** Janela sem percentual calculável (saldo em dólar, gasto do mês) fica de fora: não é cota que acaba. */
@@ -20,7 +23,14 @@ export function normalizarJanelas(quotas: Record<string, JanelaDoMotor>): Janela
     if (pct === null) continue;
     // Número abaixo de 1e12 é segundos, como no parseResetTime do motor.
     const renova = typeof q.resetAt === 'number' ? new Date(q.resetAt < 1e12 ? q.resetAt * 1000 : q.resetAt) : typeof q.resetAt === 'string' ? new Date(q.resetAt) : null;
-    janelas.push({ rotulo: rotuloDaJanela(rotulo), usadoPct: Math.round(Math.min(100, Math.max(0, pct)) * 10) / 10, renovaEm: renova && !Number.isNaN(renova.getTime()) ? renova : null });
+    const emNumeros = q.unlimited !== true && usado !== null && total !== null && total > 0;
+    janelas.push({
+      rotulo: rotuloDaJanela(rotulo),
+      usadoPct: Math.round(Math.min(100, Math.max(0, pct)) * 10) / 10,
+      renovaEm: renova && !Number.isNaN(renova.getTime()) ? renova : null,
+      usado: emNumeros ? usado : null,
+      total: emNumeros ? total : null,
+    });
   }
   return janelas;
 }
@@ -33,6 +43,7 @@ export function rotuloDaJanela(rotulo: string): string {
 }
 
 export async function lerCotaNoProvedor(upstreamId: string, credenciais: CredenciaisDoMotor): Promise<CotaLida> {
+  if (upstreamId === UPSTREAM_ELEVENLABS) return lerAssinaturaElevenLabs(credenciais);
   const r = await getUsageForProvider({ ...credenciais, provider: upstreamId });
   if (!r || !r.quotas || typeof r.quotas !== 'object') return { semLeitura: r?.message ?? 'o provedor não informou a cota' };
   return { janelas: normalizarJanelas(r.quotas), plano: typeof r.plan === 'string' ? r.plan : null };

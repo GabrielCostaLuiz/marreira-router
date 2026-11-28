@@ -490,7 +490,7 @@ export async function listarProvedores(agora = Date.now()) {
           circuito: v?.circuito ?? a.circuit,
           cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
           esperasPorModelo: v?.esperasPorModelo ?? {},
-          cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
+          cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null, usado: q.used, total: q.total })),
           ...(uso.get(a.id) ?? { requisicoes: 0, tokens: 0 }),
         };
       }),
@@ -573,7 +573,7 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         ultimoErro: v ? v.ultimoErro : a.lastError,
         tokenExpiraEm: a.tokenExpiresAt?.getTime() ?? null,
         ultimoUso: a.lastUsedAt?.getTime() ?? null,
-        cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
+        cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null, usado: q.used, total: q.total })),
         p50: l?.p50 === null || l?.p50 === undefined ? null : Number(l.p50),
         p95: l?.p95 === null || l?.p95 === undefined ? null : Number(l.p95),
         ...(uso.get(a.id) ?? { requisicoes: 0, tokens: 0 }),

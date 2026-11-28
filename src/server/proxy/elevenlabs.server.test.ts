@@ -14,6 +14,7 @@ import { invalidarFoto, obterFoto } from '@/server/foto';
 import { Recusa } from '@/server/painel/acao';
 import { esquecerListasDeModelos, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
+import { esquecerProvedoresSemLeitor, lerCotas } from '@/server/tarefas/cotas';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
 import { esquecerChaves } from './chave';
@@ -49,7 +50,9 @@ async function elevenLabsFalso(entrada: RequestInfo | URL, init?: RequestInit): 
     if (url.pathname === '/v1/voices') return semPermissao('voices_read');
     if (url.pathname === '/v1/models') return semPermissao('models_read');
     if (url.pathname === '/v1/speech-to-text') return semPermissao('speech_to_text');
+    if (url.pathname === '/v1/user/subscription') return semPermissao('user_read');
   }
+  if (url.pathname === '/v1/user/subscription') return Response.json({ tier: 'creator', character_count: 12_300, character_limit: 100_000, next_character_count_reset_unix: 1_795_000_000 });
   if (url.pathname === '/v1/voices') return Response.json({ voices: [{ voice_id: 'voz-1', name: 'Rachel', labels: { language: 'pt' } }, { voice_id: 'voz-2', name: 'Adam' }] });
   if (url.pathname.startsWith('/v1/text-to-speech/')) return new Response(AUDIO, { headers: { 'content-type': 'audio/mpeg' } });
   if (url.pathname === '/v1/speech-to-text') return Response.json({ text: 'olá mundo', language_code: 'por' });
@@ -167,10 +170,28 @@ describe('ElevenLabs por chave de API', () => {
     expect(chamadas).toHaveLength(0);
   });
 
-  it('Testar conta: lista as vozes (sem gastar crédito) e nunca manda conversa', async () => {
+  it('Testar conta: lista as vozes (sem gastar crédito), lê os créditos e nunca manda conversa', async () => {
     const t = await testarConta('voz', dono);
     expect(t).toMatchObject({ ok: true, ref: 'el@voz', vozes: [{ id: 'voz-1', nome: 'Rachel', idioma: 'pt' }, { id: 'voz-2', nome: 'Adam', idioma: null }] });
-    expect(chamadas.map((c) => new URL(c.url).pathname)).toEqual(['/v1/voices']);
+    expect(chamadas.map((c) => new URL(c.url).pathname)).toEqual(['/v1/voices', '/v1/user/subscription']);
+    // Os créditos viram a janela da conta (com os números) e o plano vai para a conta.
+    expect(t.ok && t.cota).toEqual([{ rotulo: 'Créditos', usadoPct: 12.3, renovaEm: new Date(1_795_000_000_000), usado: 12_300, total: 100_000 }]);
+    expect(await db().quotaWindow.findMany({ where: { accountId: 'voz' }, select: { label: true, usedPct: true, used: true, total: true } })).toEqual([
+      { label: 'Créditos', usedPct: 12.3, used: 12_300, total: 100_000 },
+    ]);
+    expect((await db().account.findUniqueOrThrow({ where: { id: 'voz' } })).plan).toBe('Creator');
+  });
+
+  it('cota com chave sem user_read: diz a permissão que falta e não cala a leitura das outras contas', async () => {
+    const t = await testarConta('restrita', dono);
+    expect(t.ok && t.semCota).toBe('Não foi possível ler a cota: a chave não tem a permissão user_read: libere essa permissão na chave, no site do provedor, ou use uma chave sem restrição');
+    // Na tarefa de fundo, a recusa por permissão não marca o ElevenLabs como "sem leitor": a outra conta segue lida.
+    esquecerProvedoresSemLeitor();
+    await db().account.updateMany({ where: { id: { in: ['restrita', 'voz'] } }, data: { lastUsedAt: new Date() } });
+    chamadas = [];
+    await lerCotas();
+    await lerCotas();
+    expect(chamadas.filter((c) => new URL(c.url).pathname === '/v1/user/subscription')).toHaveLength(4);
   });
 
   it('Testar conta com chave recusada: a conta sai da rota pedindo credencial nova', async () => {

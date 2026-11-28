@@ -111,8 +111,8 @@ export function SeloDeStatus({ status }: { status: number }) {
   return <span className={`badge badge--${tipo}`}>{e.rotulo}</span>;
 }
 
-/** Medidor de cota ou orçamento: rótulo, porcentagem e o lado direito (renova em…, teto…). */
-export function Medidor({ rotulo, usado, direita, titulo }: { rotulo: string; usado: number; direita?: string; titulo?: string }) {
+/** Medidor de cota ou orçamento: rótulo, porcentagem, o lado direito (renova em…, teto…) e, embaixo, o detalhe em números. */
+export function Medidor({ rotulo, usado, direita, titulo, detalhe }: { rotulo: string; usado: number; direita?: string; titulo?: string; detalhe?: string }) {
   const u = Math.min(100, Math.max(0, usado));
   const tipo = u >= 100 ? ' meter__fill--hold' : u >= 85 ? ' meter__fill--caution' : '';
   return (
@@ -126,6 +126,7 @@ export function Medidor({ rotulo, usado, direita, titulo }: { rotulo: string; us
       <div className="meter__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(u)} aria-label={rotulo}>
         <span className={`meter__fill${tipo}`} style={{ width: `${u}%` }} />
       </div>
+      {detalhe ? <span className="t-xs t-faint">{detalhe}</span> : null}
     </div>
   );
 }

@@ -67,6 +67,8 @@ describe('leitura de cota em segundo plano', () => {
       { rotulo: 'Semanal', usadoPct: 93, renovaEm: renova },
     ]);
     expect(await janelas('importada')).toEqual([]);
+    // O plano que o provedor informa vai para a conta (a coluna "Plano e estado" do painel).
+    expect((await db().account.findUniqueOrThrow({ where: { id: 'usada' } })).plan).toBe('Claude Code');
   });
 
   it('a foto do roteador já enxerga a cota nova, e a janela acima de 90% vira "Cota alta"', async () => {
