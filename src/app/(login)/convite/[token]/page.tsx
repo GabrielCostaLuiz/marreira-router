@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PAPEIS } from '@/server/auth/papeis';
 import { conviteDoToken } from '@/server/painel/equipe';
-import { FormularioDoConvite } from './formulario';
+import { FormularioDoConvite } from '../formulario';
 
 export const metadata: Metadata = { title: 'Convite para a equipe', robots: { index: false } };
 
+/** Links gerados antes de 27/11/2026, com o token no caminho. Os novos usam `/convite#token=…` (`../page.tsx`). */
 type Props = { params: Promise<{ token: string }> };
 
 export default async function PaginaDoConvite({ params }: Props) {

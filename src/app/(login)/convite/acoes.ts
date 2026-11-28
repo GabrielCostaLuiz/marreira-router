@@ -5,12 +5,21 @@
 import { headers } from 'next/headers';
 import { logDaArea } from '@/lib/log';
 import { DadoRecusado } from '@/server/auth/usuarios';
-import { aceitarConvite } from '@/server/painel/equipe';
+import { PAPEIS } from '@/server/auth/papeis';
+import { aceitarConvite, conviteDoToken } from '@/server/painel/equipe';
 import { ipDoCliente, saltosDeProxy } from '@/server/proxy/pedido-http';
 
 const log = logDaArea('equipe');
 
 export type Desfecho = { ok: true; email: string } | { ok: false; mensagem: string };
+
+export type ConviteLido = { nome: string; email: string; papel: string; descricaoDoPapel: string };
+
+/** O convite do link (`/convite#token=…`): o token vem do fragmento, que só o navegador lê. `null` = não vale mais. */
+export async function acaoLerConvite(token: string): Promise<ConviteLido | null> {
+  const convite = await conviteDoToken(String(token));
+  return convite ? { nome: convite.nome, email: convite.email, papel: PAPEIS[convite.papel].rotulo, descricaoDoPapel: PAPEIS[convite.papel].descricao } : null;
+}
 
 export async function acaoAceitarConvite(token: string, senha: string): Promise<Desfecho> {
   try {

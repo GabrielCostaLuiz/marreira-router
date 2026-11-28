@@ -53,7 +53,8 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
 - **A sessão da tela nova abre pelo cliente** (`authCliente.signIn.email`), não por server action: o cookie gravado
   numa ação faz o Next renderizar a página de novo, e o primeiro acesso redirecionava antes dos códigos de recuperação.
 - **Gente nova só entra por convite** (`src/server/painel/equipe.ts`, tela em Configurações → Equipe): link de uso único
-  `/convite/<token>` (o banco guarda o SHA-256), vence em 3 dias, convidar de novo troca o link. Aceitar cria o usuário
+  `/convite#token=<token>` (`linkDeConvite`: no fragmento, como o primeiro acesso, para não cair em log do proxy; o
+  `/convite/<token>` segue valendo para os links antigos; o banco guarda o SHA-256), vence em 3 dias, convidar de novo troca o link. Aceitar cria o usuário
   pela `criarUsuarioComSenha` apagando o convite NA MESMA transação (dois envios juntos: só um passa) e segue os passos
   do primeiro acesso (códigos, autenticador). Ninguém muda o próprio papel; o proprietário não muda nem sai por aqui.
 - **Depois de entrar, `router.replace` + `router.refresh`**, nunca `window.location`: o refresh faz o servidor montar o
