@@ -509,7 +509,10 @@ function entregar(
   const { estado, foto } = ctx;
   const agora = Date.now();
   const servida = foto.contas.find((c) => c.id === candidata.contaId);
-  if (servida) estado.registrarSucesso(candidata.contaId, agora, resultado.latenciaMs, servida, estagio.modelo);
+  // Latência da estratégia "mais rápida" só de resposta em stream (até ela começar). Sem stream, o motor só volta no fim
+  // da geração: o número mediria o tamanho da resposta, não a conta.
+  const emStream = (resultado.resposta.headers.get('content-type') ?? '').includes('text/event-stream');
+  if (servida) estado.registrarSucesso(candidata.contaId, agora, emStream ? resultado.latenciaMs : null, servida, estagio.modelo);
   estado.avancarRodizio(estagio.chaveDoAlvo);
   if (ctx.sessao && estagio.sticky) estado.lembrar(ctx.sessao, estagio.chaveDoAlvo, candidata.contaId, agora);
 

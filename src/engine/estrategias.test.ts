@@ -78,6 +78,16 @@ describe('ordenar', () => {
     expect(saida[0]?.motivo).toContain('melhor de duas');
   });
 
+  it('latency: conta ainda sem medida vence o sorteio (para ser medida), em vez de nunca receber tráfego', () => {
+    const medida = entrada(conta('medida'), { estatistica: { p95Ms: 900, tokens5h: 0 } });
+    const nova = entrada(conta('nova'));
+    for (const sorteio of [0, 0.99]) {
+      const saida = ordenar([medida, nova], 'latency', ctx({ aleatorio: sequencia(sorteio) }));
+      expect(aliases(saida)[0]).toBe('nova');
+      expect(saida[0]?.motivo).toContain('sem medida');
+    }
+  });
+
   it('cost: sem custo por uso primeiro', () => {
     const modelo = { id: 'm', nome: 'm', contexto: 1, capacidades: [], precoEntrada: 5, precoSaida: 25 };
     const saida = ordenar([entrada(conta('paga'), { custoZero: false }), entrada(conta('assinatura'))], 'cost', ctx({ modelo }));
