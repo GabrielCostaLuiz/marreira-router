@@ -15,7 +15,7 @@ const executor = vi.hoisted(() => ({
 vi.mock('@/upstream', async (original) => ({ ...(await original<typeof import('@/upstream')>()), getExecutor: () => executor }));
 
 const { renovarTokens, esquecerEsperas } = await import('./renovacao');
-const { esquecerCredencial, garantirTokenValido, lerCredenciais } = await import('@/server/proxy/credenciais');
+const { esquecerCredencial, garantirTokenValido, lerCredenciais, renovarComTravaNoBanco } = await import('@/server/proxy/credenciais');
 
 const MIN = 60_000;
 const DIA = 86_400_000;
@@ -102,6 +102,22 @@ describe('renovação de tokens em segundo plano', () => {
     const [credencial, resultado] = await Promise.all([pelaRequisicao, pelaTarefa]);
     expect(credencial.accessToken).toBe('at-uma-vez');
     expect(resultado.renovadas).toBe(1);
+    expect(executor.refreshCredentials).toHaveBeenCalledTimes(1);
+  });
+
+  it('trava ENTRE processos (dois containers no deploy sem queda): o segundo espera no banco e acha o token novo', async () => {
+    await conta('dois-processos', { venceEmMs: MIN });
+    let soltar: (v: unknown) => void = () => {};
+    executor.refreshCredentials.mockReturnValue(new Promise((ok) => (soltar = ok)));
+    // Chamada direta à trava do banco: a trava do processo (o mapa em memória) fica de fora, como num outro container.
+    const primeiro = renovarComTravaNoBanco(executor, 'claude', 'dois-processos');
+    await vi.waitFor(() => expect(executor.refreshCredentials).toHaveBeenCalled());
+    const segundo = renovarComTravaNoBanco(executor, 'claude', 'dois-processos');
+    await new Promise((r) => setTimeout(r, 200));
+    soltar({ accessToken: 'at-de-um-so', refreshToken: 'rt-girado', expiresIn: 28_800 });
+    const [a, b] = await Promise.all([primeiro, segundo]);
+    expect(a).toMatchObject({ resultado: 'renovado', credenciais: { accessToken: 'at-de-um-so' } });
+    expect(b).toMatchObject({ resultado: 'em-dia', credenciais: { accessToken: 'at-de-um-so', refreshToken: 'rt-girado' } });
     expect(executor.refreshCredentials).toHaveBeenCalledTimes(1);
   });
 });
