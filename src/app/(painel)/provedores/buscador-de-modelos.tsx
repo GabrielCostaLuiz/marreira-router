@@ -113,10 +113,22 @@ export function BotaoDeTestar({
   );
 }
 
-export function SeletorDeConta({ id, contas, valor, aoMudar }: { id: string; contas: { id: string; ref: string; status: string }[]; valor: string; aoMudar: (contaId: string) => void }) {
+export function SeletorDeConta({
+  id,
+  contas,
+  valor,
+  aoMudar,
+  rotulo = 'Testar pela conta',
+}: {
+  id: string;
+  contas: { id: string; ref: string; status: string }[];
+  valor: string;
+  aoMudar: (contaId: string) => void;
+  rotulo?: string;
+}) {
   return (
     <div className="field">
-      <label htmlFor={id}>Testar pela conta</label>
+      <label htmlFor={id}>{rotulo}</label>
       <select id={id} className="select" value={valor} onChange={(e) => aoMudar(e.currentTarget.value)}>
         {contas.map((c) => (
           <option key={c.id} value={c.id}>

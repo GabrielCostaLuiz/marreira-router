@@ -252,6 +252,8 @@ a.tab { text-decoration: none; }
 .busca-modelo__info strong { overflow-wrap: anywhere; font-weight: 500; }
 .busca-modelo__acoes { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 .is-atualizando { opacity: .55; transition: opacity var(--dur) var(--ease); }
+/* Vozes do ElevenLabs (provedores/[id]/vozes.tsx): a prévia é o <audio> nativo, na altura de um botão. */
+.voz__previa { height: 36px; width: 260px; max-width: 100%; }
 @media (max-width: 560px) {
   .busca-modelo { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
   .busca-modelo__acoes { justify-content: flex-end; flex-wrap: wrap; }
@@ -259,6 +261,9 @@ a.tab { text-decoration: none; }
   .busca-modelos__opcoes .seg { width: 100%; }
   .busca-modelos__opcoes .seg label { flex: 1; padding: 0 var(--sp-2); }
   .busca-modelos__opcoes .field { flex: 1 1 100%; }
+  /* No celular a prévia ocupa a linha das ações, e o botão de apagar fica na ponta. */
+  .voz .busca-modelo__acoes { flex-wrap: nowrap; }
+  .voz__previa { width: auto; flex: 1; min-width: 0; }
 }
 /* Resultado do teste de um modelo, na linha dele (cartão "Modelos servidos" e o buscador). */
 .teste-modelo { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-xs); color: var(--ink-2); margin-top: 2px; }
