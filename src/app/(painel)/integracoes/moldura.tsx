@@ -1,7 +1,19 @@
 // Moldura das Integrações sem dado nenhum (os cartões saem da lista fixa FERRAMENTAS): a página põe o botão que abre o
 // perfil; o esqueleto da tela, um osso no lugar dele. Assim os dois desenham exatamente o mesmo cartão.
+import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Icone } from '@/components/icone';
 import { FERRAMENTAS, type Ferramenta } from '@/lib/perfis';
+
+/** O atalho do cabeçalho para a skill pública (`/skill`): o texto que ensina um agente de IA a usar o roteador. */
+export function LinkDaSkill() {
+  return (
+    <Link className="btn btn--ghost" href="/skill" target="_blank" rel="noopener">
+      <Icone nome="file" />
+      Skill para agentes de IA
+    </Link>
+  );
+}
 
 export function MolduraDaFerramenta({ ferramenta: f, acao, children }: { ferramenta: Ferramenta; acao: ReactNode; children?: ReactNode }) {
   return (

@@ -150,6 +150,7 @@ dc up -d app
 | Rota | O que é |
 |---|---|
 | `GET /api/health` | público e sem cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 ou 503 |
+| `GET /skill` e `GET /skill.md` | públicos: a skill que ensina um agente de IA (Claude Code, Codex e outros) a usar o roteador, no formato SKILL.md (`src/lib/skill.ts`, montada de `api-publica.ts` e `perfis.ts`). Só leva o endereço público |
 | `/api/auth/*` | login do painel (better-auth): senha, verificação em duas etapas, chave de acesso |
 | `POST /v1/chat/completions` | formato OpenAI (Cursor, Cline, SDKs OpenAI) |
 | `POST /v1/messages` | formato Anthropic (Claude Code) |

@@ -1,0 +1,177 @@
+// O texto da skill pública (`/skill` e `/skill.md`): ensina um agente de IA (Claude Code, Codex, qualquer outro) a usar
+// ESTE roteador: endereço, chave, rotas, modelos, cabeçalhos, erros e como apontar as ferramentas. Sai no formato de
+// SKILL.md (frontmatter `name` + `description`), para instalar como skill; o mesmo texto serve de instrução colada no
+// AGENTS.md de um repositório. Montado das fontes únicas (`api-publica.ts`, `perfis.ts`): rota nova ou cabeçalho novo
+// entram aqui sozinhos. Nunca leva dado da instância além do endereço público (nem contas, nem provedores, nem chave).
+// Puro: roda no servidor e no teste.
+import { CABECALHOS_DA_API, ROTAS_DA_API, SINTAXE_DO_SELETOR } from './api-publica';
+import { FERRAMENTAS, passosDoPerfil } from './perfis';
+
+const MASCARA = 'mr_live_…';
+
+const tabela = (cabecalho: string[], linhas: string[][]) =>
+  [`| ${cabecalho.join(' | ')} |`, `|${cabecalho.map(() => '---').join('|')}|`, ...linhas.map((l) => `| ${l.map((c) => c.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n');
+
+const bloco = (linguagem: string, codigo: string) => `\`\`\`${linguagem}\n${codigo}\n\`\`\``;
+
+/** Erros que o roteador devolve com código próprio (no campo `error.code`/`error.type` do formato do cliente). */
+const ERROS: Array<[string, string, string]> = [
+  ['400', '`corpo_invalido`, `modelo_ausente`', 'O corpo não é um objeto JSON, ou falta o `model`. Corrija o pedido; repetir não resolve.'],
+  ['400', '`schema_sem_garantia`', 'Pediu saída num JSON schema e nenhuma conta da rota garante o schema de forma nativa. Troque de modelo ou tire o schema.'],
+  ['400', '`servico_sem_provedor`', 'Embeddings, imagem ou áudio com um modelo cujo provedor não faz o serviço. Use `prefixo/modelo` de um provedor que faça.'],
+  ['400/413', 'mensagem do provedor', 'Contexto estourado (`prompt is too long`): a mensagem do provedor vem como veio. Compacte a conversa e mande de novo.'],
+  ['401', '`chave_invalida`, `chave_revogada`, `chave_expirada`', 'A chave do roteador não vale. Peça outra a quem administra; não tente de novo com a mesma.'],
+  ['402', '`orcamento_esgotado`', 'A chave atingiu o teto de gasto do dia ou do mês.'],
+  ['403', '`modelo_fora_da_chave`, `seletor_recusado`, `ip_recusado`, `diagnostico_desligado`', 'A chave não libera esse modelo, não deixa escolher conta, não aceita este IP ou não tem o diagnóstico ligado.'],
+  ['404', '`modelo_desconhecido`, `provedor_desconhecido`, `combo_desconhecido`', 'Ninguém serve esse nome. Liste com `GET /v1/models` e use um dos ids.'],
+  ['429', '`limite_da_chave`, `upstream_quota`', 'Limite por minuto da chave, ou cota esgotada em todas as contas. Espere o `Retry-After` (segundos) e repita.'],
+  ['502/504', '`upstream_5xx`, `upstream_timeout`', 'O provedor falhou ou não respondeu em todas as contas que o roteador tentou. Repetir depois costuma resolver.'],
+  ['503', '`sem_rota`, `upstream_auth`, `combo_inativo`', 'Nenhuma conta disponível agora (em espera, sem login, combo desligado). Espere o `Retry-After`. Credencial recusada NO PROVEDOR volta como 503, nunca 401: a sua chave do roteador continua valendo.'],
+];
+
+export function textoDaSkill(origem: string): string {
+  const base = origem.replace(/\/+$/, '');
+  const host = new URL(base).host;
+  const v1 = `${base}/v1`;
+  const perfil = (id: 'claude-code' | 'codex' | 'opencode') =>
+    passosDoPerfil(id, { origem: base, modelo: 'cc/claude-sonnet-5-5', modeloRapido: '', sistema: 'bash', mascaraDaChave: MASCARA })
+      .map((p) => `${p.titulo}. ${p.texto}\n\n${bloco('bash', p.codigo)}`)
+      .join('\n\n');
+  const colar = FERRAMENTAS.filter((f) => f.tipo === 'colar');
+
+  return `---
+name: marreira-router
+description: Como usar o Marreira Router em ${host} (roteador de IA compatível com OpenAI, Anthropic e Gemini, sobre várias contas de vários provedores). Use ao apontar Claude Code, Codex, OpenCode, Cursor, Cline ou um SDK para este roteador; ao escolher modelo, combo ou conta; ao ler os cabeçalhos X-MR-*; e ao entender um erro que ele devolveu.
+---
+
+# Marreira Router em ${host}
+
+Um endpoint só, que fala os formatos da OpenAI, da Anthropic e do Gemini e escolhe, a cada pedido, qual conta de qual
+provedor atende (assinatura, chave de API, servidor local), trocando de conta sozinho quando uma falha. Para o seu
+código, é como chamar a API oficial: muda o endereço e a chave.
+
+- **Endereço da API:** \`${v1}\` (OpenAI e compatíveis). SDK da Anthropic e Claude Code: \`${base}\` (eles acrescentam o \`/v1\`). SDK do Google e Gemini CLI: \`${base}\` (eles acrescentam o \`/v1beta\`).
+- **Saúde:** \`GET ${base}/api/health\` (público): \`200\` com \`{"status":"ok"}\` ou \`503\`.
+
+## Chave
+
+A chave começa com \`mr_live_\` e é criada no painel do roteador (Chaves de API) por quem o administra. Ela aparece uma
+vez só: quem não tem a chave pede a essa pessoa. Cada chave tem alcance próprio (quais contas, quais modelos, limites e
+orçamento), então duas chaves podem ver listas de modelos diferentes.
+
+Vai num destes cabeçalhos (todos valem em qualquer rota):
+
+${tabela(['Cabeçalho', 'Quem usa'], [['`Authorization: Bearer mr_live_…`', 'OpenAI, Codex, Cursor, OpenCode, a maioria'], ['`x-api-key: mr_live_…`', 'Anthropic, Claude Code'], ['`x-goog-api-key: mr_live_…`', 'Google, Gemini CLI']])}
+
+Regras para o agente: a chave entra por variável de ambiente (\`MR_KEY\`) ou arquivo fora do repositório, nunca num
+arquivo versionado, num comando que fica no histórico ou numa resposta. Não grave a configuração global da ferramenta
+(\`~/.claude/settings.json\`, \`~/.codex/config.toml\`): use um perfil isolado, como nos passos abaixo.
+
+## Primeiro teste
+
+${bloco('bash', `export MR_KEY="mr_live_…"   # a chave que a pessoa passar
+
+# O que esta chave pode chamar agora (ids para o campo "model")
+curl -s ${v1}/models -H "Authorization: Bearer $MR_KEY"
+
+# Uma pergunta, formato OpenAI (sem "stream", a resposta é JSON)
+curl -s ${v1}/chat/completions \\
+  -H "Authorization: Bearer $MR_KEY" -H "content-type: application/json" \\
+  -d '{"model":"ID-DA-LISTA","messages":[{"role":"user","content":"Diga olá"}]}' -i`)}
+
+Nos cabeçalhos da resposta, \`X-MR-Served\` diz qual conta e qual modelo atenderam.
+
+## Rotas
+
+${tabela(['Método', 'Rota', 'Formato', 'Nota'], ROTAS_DA_API.map((r) => [r.metodo, `\`${r.caminho}\``, r.formato, r.nota]))}
+
+## Modelos
+
+- **\`GET /v1/models\` é a fonte da verdade:** lista só o que a sua chave pode chamar e que tem conta servindo agora. Não invente id.
+- **\`prefixo/modelo\`** (\`cc/claude-opus-5-5\`, \`cx/gpt-5.5\`): o prefixo é o provedor. Sem prefixo, o roteador procura quem sirva o modelo.
+- **Nome de combo ou de modelo virtual** (criados no painel): o roteador percorre os estágios dele, trocando de conta ou de modelo só quando o combo prevê, e sempre diz em \`X-MR-Served\` e \`X-MR-Route\`.
+- **Sufixo \`[1m]\`** (o marcador de contexto do Claude Code) pode ir: o roteador tira antes de escolher a conta.
+- **Escolher a conta** (só se a chave permitir escolher contas; senão, 403 \`seletor_recusado\`):
+
+${tabela(['Modelo pedido', 'Efeito'], SINTAXE_DO_SELETOR.map((s) => [`\`${s.exemplo}\``, s.efeito]))}
+
+## Cabeçalhos X-MR-*
+
+${tabela(['Cabeçalho', 'Sentido', 'Exemplo', 'Efeito'], CABECALHOS_DA_API.map((c) => [`\`${c.nome}\``, c.sentido, `\`${c.exemplo}\``, c.efeito]))}
+
+Para manter uma conversa longa na mesma conta (e no cache de prompt do provedor), mande sempre o mesmo \`X-MR-Session\`
+(o Claude Code já manda o dele). O roteador nunca repassa ao provedor a sua chave, cookies nem os cabeçalhos \`X-MR-*\`.
+
+## Como o roteador se comporta
+
+- **Stream só com \`"stream": true\`.** Sem o campo, a resposta é JSON inteiro (como mandam as especificações da OpenAI e da Anthropic). Em \`/v1/messages\` sem stream, a resposta é um \`Message\` da Anthropic.
+- **Keep-alive no stream:** em raciocínio longo, chegam \`event: ping\` (Anthropic) ou comentários \`: keep-alive\` (OpenAI) a cada poucos segundos. Os SDKs ignoram; um leitor próprio de SSE também deve ignorar.
+- **Troca de conta só antes do primeiro byte.** Falha no meio de um stream chega ao cliente como está: repita o pedido.
+- **Nada some calado:** imagem só vai para modelo com visão; pedido maior que o contexto do modelo pula a conta; JSON schema vai no campo nativo do provedor (\`X-MR-Schema: nativo\`) ou o pedido volta 400.
+- **\`usage\` com margem:** o \`usage\` devolvido vem com 2.000 tokens a mais (margem para o cliente compactar antes de estourar). O custo de verdade fica no registro do roteador.
+- **Cancelar vale:** fechar a conexão cancela o pedido ao provedor (o registro anota 499).
+
+## Erros
+
+O corpo vem no formato do cliente: OpenAI (o código abaixo em \`error.code\`) no resto, Anthropic em \`/v1/messages\` e
+Google em \`/v1beta\` (nesses dois, o tipo do erro e a mensagem, que diz o motivo). Todo erro traz \`X-MR-Request-Id\`:
+é ele que quem administra procura no painel (Requisições).
+
+${tabela(['HTTP', 'Código', 'O que fazer'], ERROS.map(([h, c, o]) => [h, c, o]))}
+
+## Apontar as ferramentas
+
+Perfis isolados: cada ferramenta abre por uma pasta própria em \`~/.marreira/\`, com a chave num arquivo à parte. Sem a
+variável do perfil, a ferramenta abre como sempre. Troque \`cc/claude-sonnet-5-5\` por um id de \`GET /v1/models\`.
+
+### Claude Code
+
+${perfil('claude-code')}
+
+### Codex CLI
+
+${perfil('codex')}
+
+### OpenCode
+
+${perfil('opencode')}
+
+### Ferramentas de colar (endereço, chave e modelo na tela delas)
+
+Base URL \`${v1}\`, a chave \`mr_live_…\` e um id de \`GET /v1/models\`, no lugar de uma API compatível com OpenAI:
+
+${colar.map((f) => `- **${f.nome}:** ${f.onde}.`).join('\n')}
+
+### SDKs
+
+${bloco('python', `import os
+
+# OpenAI (Python)
+from openai import OpenAI
+cliente = OpenAI(base_url="${v1}", api_key=os.environ["MR_KEY"])
+
+# Anthropic (Python): base SEM o /v1
+from anthropic import Anthropic
+cliente = Anthropic(base_url="${base}", api_key=os.environ["MR_KEY"])
+
+# Google GenAI (Python): base SEM o /v1beta
+from google import genai
+cliente = genai.Client(api_key=os.environ["MR_KEY"], http_options={"base_url": "${base}"})`)}
+
+${bloco('ts', `// OpenAI (TypeScript)
+import OpenAI from 'openai';
+const cliente = new OpenAI({ baseURL: '${v1}', apiKey: process.env.MR_KEY });
+
+// Anthropic (TypeScript): base SEM o /v1
+import Anthropic from '@anthropic-ai/sdk';
+const claude = new Anthropic({ baseURL: '${base}', apiKey: process.env.MR_KEY });`)}
+
+## Depurar
+
+1. Leia \`X-MR-Served\`, \`X-MR-Route\` e \`X-MR-Attempts\` da resposta: dizem quem atendeu e quantas tentativas houve.
+2. Guarde o \`X-MR-Request-Id\` e passe para quem administra: o painel mostra o rastro inteiro da decisão.
+3. Com o **diagnóstico** ligado na chave (opção da chave no painel), \`X-MR-Dry-Run: 1\` devolve o plano sem chamar
+   provedor nenhum, e \`X-MR-Explain: 1\` devolve o rastro no cabeçalho \`X-MR-Trace\` (JSON com escape de URL).
+4. \`GET ${base}/api/health\` diz se o roteador e o banco dele estão de pé.
+`;
+}

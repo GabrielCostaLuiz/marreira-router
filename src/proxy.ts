@@ -16,8 +16,8 @@ export const config = {
   matcher: [
     {
       // Tudo, menos a API (a /v1 tem a própria chave), os arquivos do Next, os logotipos dos provedores (públicos, do
-      // 9router) e as telas de entrada (convite incluso).
-      source: '/((?!api|v1|_next|logos/|entrar|primeiro-acesso|convite|favicon\\.ico).*)',
+      // 9router), as telas de entrada (convite incluso) e a skill pública (`/skill`, `/skill.md`).
+      source: '/((?!api|v1|_next|logos/|entrar|primeiro-acesso|convite|skill|favicon\\.ico).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },
