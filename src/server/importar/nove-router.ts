@@ -343,6 +343,8 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
 
   if (escolha.combos) {
     const contasPorProvedor = new Map((await db().account.groupBy({ by: ['providerId'], _count: { _all: true } })).map((g) => [g.providerId, g._count._all]));
+    // O estágio herda a afinidade do provedor (assinatura nasce com ela: o cache de prompt fica na mesma conta).
+    const afinidade = new Map((await db().provider.findMany({ select: { id: true, sticky: true } })).map((p) => [p.id, p.sticky]));
     for (const combo of previa.combos.filter((x) => x.situacao === 'importar')) {
       const estagios = combo.estagios.filter((e) => contasPorProvedor.get(e.prefixo));
       if (!estagios.length) continue;
@@ -359,7 +361,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
             avancaEm: PORTOES_DE_AVANCO.filter((p) => p !== 'budget'),
             timeoutS: 90,
             tentativas: Math.min(6, Math.max(1, contasPorProvedor.get(e.prefixo) ?? 1)),
-            sticky: false,
+            sticky: afinidade.get(e.prefixo) ?? false,
           })),
         });
         await criarCombo(dados, ator);

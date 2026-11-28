@@ -180,6 +180,8 @@ export async function garantirProvedorDoCatalogo(item: ItemDoCatalogo, ator: Ato
       retries: configuracao.defaults.retries,
       // Kiro nasce fora do automático (termos do serviço), como no protótipo.
       autoRoute: item.upstreamId !== 'kiro',
+      // Assinatura nasce com afinidade de sessão: trocar de conta no meio da sessão perde o cache de prompt do provedor.
+      sticky: item.tipo === 'oauth',
       models: ajustes.modelos ?? item.modelos.map((m) => m.id),
     },
   });
