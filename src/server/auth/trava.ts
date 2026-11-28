@@ -34,7 +34,7 @@ export async function conferirTravaAntesDoLogin(email: string, agora = new Date(
 
 /** Depois do `/sign-in/email`: erro de credencial conta uma falha; senha certa (com ou sem 2FA pela frente) zera. */
 export async function aoTerminarLogin(email: string, retorno: unknown, ip: string | null, agora = new Date()): Promise<void> {
-  const usuario = await db().user.findUnique({ where: { email: normalizar(email) }, select: { id: true, name: true, failedLogins: true } });
+  const usuario = await db().user.findUnique({ where: { email: normalizar(email) }, select: { id: true, name: true } });
   if (!usuario) {
     // E-mail que não existe: não há conta para travar. Fica no log (tentativa de adivinhar e-mail).
     if (retorno instanceof APIError) log.warn({ ip }, 'login com e-mail desconhecido');
@@ -43,18 +43,24 @@ export async function aoTerminarLogin(email: string, retorno: unknown, ip: strin
   if (retorno instanceof APIError) {
     if (retorno.statusCode !== 401) return; // travada (403), limite (429)… não contam de novo
     const { security } = await configuracao();
-    const falhas = usuario.failedLogins + 1;
-    const travar = falhas >= security.lockoutAfter;
-    await db().user.update({
-      where: { id: usuario.id },
-      data: travar ? { failedLogins: 0, lockedUntil: new Date(agora.getTime() + MINUTOS_DE_TRAVA * 60_000) } : { failedLogins: falhas },
-    });
+    // Incremento atômico: lido e somado em memória, tentativas em paralelo (o hash da senha roda no pool do libuv e
+    // terminam juntas) contavam como uma só, e o limite deixava passar várias vezes mais palpites por trava.
+    const { failedLogins: falhas } = await db().user.update({ where: { id: usuario.id }, data: { failedLogins: { increment: 1 } }, select: { failedLogins: true } });
+    // Trava quem chegou ao limite; das que passaram juntas do limite, só uma (a que zerou a contagem) registra a trava.
+    const travar =
+      falhas >= security.lockoutAfter &&
+      (
+        await db().user.updateMany({
+          where: { id: usuario.id, failedLogins: { gte: security.lockoutAfter } },
+          data: { failedLogins: 0, lockedUntil: new Date(agora.getTime() + MINUTOS_DE_TRAVA * 60_000) },
+        })
+      ).count === 1;
     await auditar({
       atorId: null,
       atorNome: 'desconhecido',
       acao: travar ? 'login.travado' : 'login.falhou',
       alvo: usuario.name,
-      detalhe: travar ? `${security.lockoutAfter} senhas erradas seguidas: conta travada por ${MINUTOS_DE_TRAVA} min` : `senha errada (${falhas} de ${security.lockoutAfter})`,
+      detalhe: travar ? `${security.lockoutAfter} senhas erradas seguidas: conta travada por ${MINUTOS_DE_TRAVA} min` : `senha errada (${Math.min(falhas, security.lockoutAfter)} de ${security.lockoutAfter})`,
       ip,
     });
     return;
