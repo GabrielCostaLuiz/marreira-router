@@ -14,7 +14,7 @@ import { invalidarFoto, obterFoto } from '@/server/foto';
 import { Recusa } from '@/server/painel/acao';
 import { esquecerListasDeModelos, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
-import { apagarVoz, esquecerVozes, listarVozes } from '@/server/painel/vozes';
+import { apagarVoz, clonarVoz, desenharVoz, esquecerVozes, listarVozes, salvarVozDesenhada } from '@/server/painel/vozes';
 import { esquecerProvedoresSemLeitor, lerCotas } from '@/server/tarefas/cotas';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
@@ -55,6 +55,18 @@ async function elevenLabsFalso(entrada: RequestInfo | URL, init?: RequestInit): 
   }
   if (url.pathname === '/v1/user/subscription') return Response.json({ tier: 'creator', character_count: 12_300, character_limit: 100_000, next_character_count_reset_unix: 1_795_000_000 });
   if (init?.method === 'DELETE' && url.pathname.startsWith('/v1/voices/')) return Response.json({ status: 'ok' });
+  // Prévias por descrição: uma boa, uma com tipo que não é áudio (vira audio/mpeg) e uma sem id (fica de fora).
+  if (url.pathname === '/v1/text-to-voice/design')
+    return Response.json({
+      text: 'Texto que o ElevenLabs escreveu.',
+      previews: [
+        { generated_voice_id: 'g-1', audio_base_64: 'SUQz', media_type: 'audio/mpeg', duration_secs: 4.2 },
+        { generated_voice_id: 'g-2', audio_base_64: 'SUQz', media_type: 'text/html' },
+        { audio_base_64: 'SUQz' },
+      ],
+    });
+  if (url.pathname === '/v1/text-to-voice') return Response.json({ voice_id: 'voz-nova' });
+  if (url.pathname === '/v1/voices/add') return Response.json({ voice_id: 'voz-clonada', requires_verification: false });
   if (url.pathname === '/v1/voices')
     return Response.json({
       voices: [
@@ -330,5 +342,65 @@ describe('vozes no painel', () => {
   it('provedor que não é o ElevenLabs não tem vozes', async () => {
     await db().provider.create({ data: { id: 'cc', upstreamId: 'claude', name: 'Claude', kind: 'oauth', models: [] } });
     await expect(listarVozes('cc', {})).rejects.toThrow(/Vozes são do ElevenLabs/);
+  });
+});
+
+describe('criar e clonar vozes no painel', () => {
+  const caminhos = () => chamadas.map((c) => `${c.metodo} ${new URL(c.url).pathname}`);
+
+  it('descrição curta nem sai do roteador', async () => {
+    await expect(desenharVoz('el', { contaId: 'voz', descricao: 'curta', texto: null })).rejects.toThrow(/pelo menos 20 caracteres/);
+    await expect(desenharVoz('el', { contaId: 'voz', descricao: 'uma voz grave e calma de narrador', texto: 'curto demais' })).rejects.toThrow(/pelo menos 100 caracteres/);
+    expect(chamadas).toHaveLength(0);
+  });
+
+  it('gera as prévias (texto em branco = o ElevenLabs escreve), salva a escolhida com auditoria e esquece a lista', async () => {
+    await listarVozes('el', { contaId: 'voz' });
+    const d = await desenharVoz('el', { contaId: 'voz', descricao: '  uma voz grave e calma de narrador  ', texto: '   ' });
+    expect(d).toEqual({
+      conta: 'el@voz',
+      texto: 'Texto que o ElevenLabs escreveu.',
+      previas: [
+        { idGerado: 'g-1', audioBase64: 'SUQz', tipo: 'audio/mpeg', duracaoS: 4.2 },
+        { idGerado: 'g-2', audioBase64: 'SUQz', tipo: 'audio/mpeg', duracaoS: null },
+      ],
+    });
+    expect(JSON.parse(String(chamadas.at(-1)!.corpo))).toEqual({ voice_description: 'uma voz grave e calma de narrador', auto_generate_text: true });
+    expect(chamadas.at(-1)!.cabecalhos.get('xi-api-key')).toBe('xi-chave-boa');
+
+    await expect(salvarVozDesenhada('el', { contaId: 'voz', idGerado: 'g-1', nome: 'Narrador', descricao: 'uma voz grave e calma de narrador' }, dono)).resolves.toEqual({ vozId: 'voz-nova', nome: 'Narrador' });
+    expect(JSON.parse(String(chamadas.at(-1)!.corpo))).toEqual({ voice_name: 'Narrador', voice_description: 'uma voz grave e calma de narrador', generated_voice_id: 'g-1' });
+    expect(await db().auditLog.findFirstOrThrow({ where: { action: 'conta.voz-criada' } })).toMatchObject({ target: 'el@voz', detail: 'Narrador (voz-nova)', actorId: 'dono' });
+    await listarVozes('el', { contaId: 'voz' });
+    expect(caminhos()).toEqual(['GET /v1/voices', 'POST /v1/text-to-voice/design', 'POST /v1/text-to-voice', 'GET /v1/voices']);
+  });
+
+  const audio = (nome: string, tipo = 'audio/mpeg') => new File([AUDIO], nome, { type: tipo });
+
+  it('clonar sem a autorização do dono da voz, sem áudio ou com arquivo que não é áudio: recusa sem chamar o ElevenLabs', async () => {
+    const base = { contaId: 'voz', nome: 'Minha voz', descricao: null, removerRuido: false };
+    await expect(clonarVoz('el', { ...base, autorizado: false, arquivos: [audio('a.mp3')] }, dono)).rejects.toThrow(/autorização de quem é dono desta voz/);
+    await expect(clonarVoz('el', { ...base, autorizado: true, arquivos: [] }, dono)).rejects.toThrow(/pelo menos um áudio/);
+    await expect(clonarVoz('el', { ...base, autorizado: true, arquivos: [audio('a.mp3'), audio('planilha.xlsx', 'application/vnd.ms-excel')] }, dono)).rejects.toThrow(/Não parece áudio: planilha.xlsx/);
+    expect(chamadas).toHaveLength(0);
+    expect(await db().auditLog.count({ where: { action: 'conta.voz-clonada' } })).toBe(0);
+  });
+
+  it('clona: as amostras vão em multipart à conta escolhida, com auditoria das amostras e do consentimento', async () => {
+    const r = await clonarVoz(
+      'el',
+      { contaId: 'voz', nome: 'Minha voz', descricao: 'voz do Paulo', removerRuido: true, autorizado: true, arquivos: [audio('um.mp3'), audio('dois.wav', '')] },
+      dono,
+    );
+    expect(r).toEqual({ vozId: 'voz-clonada', nome: 'Minha voz', precisaVerificar: false });
+    expect(caminhos()).toEqual(['POST /v1/voices/add']);
+    const enviado = chamadas[0]!.corpo as FormData;
+    expect(enviado.get('name')).toBe('Minha voz');
+    expect(enviado.get('description')).toBe('voz do Paulo');
+    expect(enviado.get('remove_background_noise')).toBe('true');
+    expect(enviado.getAll('files').map((f) => (f as File).name)).toEqual(['um.mp3', 'dois.wav']);
+    const auditoria = await db().auditLog.findFirstOrThrow({ where: { action: 'conta.voz-clonada' } });
+    expect(auditoria).toMatchObject({ target: 'el@voz', detail: 'Minha voz (voz-clonada), 2 amostras' });
+    expect(auditoria.after).toMatchObject({ autorizado: true, removerRuido: true, amostras: [{ nome: 'um.mp3', bytes: 2048 }, { nome: 'dois.wav', bytes: 2048 }] });
   });
 });

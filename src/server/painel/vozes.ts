@@ -1,7 +1,20 @@
-// Vozes das contas do ElevenLabs no painel: listar (com a prévia para ouvir) e apagar. Cada operação fala com a conta
-// escolhida, pela chave dela; a lista fica guardada 5 min por conta e é esquecida quando algo muda.
+// Vozes das contas do ElevenLabs no painel: listar (com a prévia para ouvir), criar por descrição, clonar por envio e
+// apagar. Cada operação fala com a conta escolhida, pela chave dela; a lista fica guardada 5 min por conta e é esquecida
+// quando algo muda. Os áudios da clonagem só passam adiante: nada fica gravado aqui.
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
-import { apagarVozElevenLabs, listarVozesElevenLabs, UPSTREAM_ELEVENLABS, type CredenciaisDoMotor, type VozDaConta } from '@/upstream';
+import { EXTENSAO_DE_AUDIO, LIMITE_DA_CLONAGEM, LIMITES_DA_VOZ, LIMITES_DO_DESENHO } from '@/lib/vozes';
+import { z } from 'zod';
+import {
+  apagarVozElevenLabs,
+  clonarVozElevenLabs,
+  desenharVozElevenLabs,
+  listarVozesElevenLabs,
+  salvarVozDesenhadaElevenLabs,
+  UPSTREAM_ELEVENLABS,
+  type CredenciaisDoMotor,
+  type PreviaDeVoz,
+  type VozDaConta,
+} from '@/upstream';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 import { CredencialIlegivel, garantirTokenValido, lerCredenciais } from '@/server/proxy/credenciais';
@@ -67,4 +80,92 @@ export async function apagarVoz(provedorId: string, dados: { contaId: string; vo
   esquecerVozes(conta.id);
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.voz-excluida', alvo: conta.ref, detalhe: `${voz.nome} (${voz.id})`, ip: ator.ip, antes: { voz: voz.id, nome: voz.nome, tipo: voz.tipo } });
   return { nome: voz.nome };
+}
+
+const { descricao: DESCRICAO, texto: TEXTO } = LIMITES_DO_DESENHO;
+const nomeDaVoz = z.string().trim().min(1, 'Dê um nome à voz.').max(LIMITES_DA_VOZ.nome, `O nome passa de ${LIMITES_DA_VOZ.nome} caracteres.`);
+const descricaoDoDesenho = z
+  .string()
+  .trim()
+  .min(DESCRICAO.min, `Descreva a voz com pelo menos ${DESCRICAO.min} caracteres.`)
+  .max(DESCRICAO.max, `A descrição passa de ${DESCRICAO.max} caracteres.`);
+const textoDeExemplo = z
+  .string()
+  .trim()
+  .max(TEXTO.max, `O texto de exemplo passa de ${TEXTO.max} caracteres.`)
+  .nullish()
+  .transform((t) => t || null)
+  .refine((t) => t === null || t.length >= TEXTO.min, `O texto de exemplo precisa de pelo menos ${TEXTO.min} caracteres (ou deixe em branco).`);
+
+export const esquemaDesenhoDeVoz = z.object({ contaId: z.string().min(1).max(80), descricao: descricaoDoDesenho, texto: textoDeExemplo });
+export const esquemaVozDesenhada = z.object({ contaId: z.string().min(1).max(80), idGerado: z.string().min(1).max(200), nome: nomeDaVoz, descricao: descricaoDoDesenho });
+
+export type DesenhoDeVoz = { conta: string; previas: PreviaDeVoz[]; texto: string | null };
+
+/** Prévias de uma voz descrita em texto. Gasta créditos da conta, e nada fica salvo até escolher uma. */
+export async function desenharVoz(provedorId: string, dados: z.input<typeof esquemaDesenhoDeVoz>): Promise<DesenhoDeVoz> {
+  const d = esquemaDesenhoDeVoz.parse(dados);
+  const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
+  const r = await desenharVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { descricao: d.descricao, texto: d.texto });
+  if (!r.ok) throw new Recusa(`O ElevenLabs não gerou as prévias em ${conta.ref}: ${r.mensagem}`, 'Não foi possível gerar');
+  if (!r.dados.previas.length) throw new Recusa('O ElevenLabs não devolveu nenhuma prévia. Tente outra descrição.', 'Sem prévias');
+  return { conta: conta.ref, previas: r.dados.previas, texto: r.dados.texto };
+}
+
+/** Salva a prévia escolhida como voz da conta. */
+export async function salvarVozDesenhada(provedorId: string, dados: z.input<typeof esquemaVozDesenhada>, ator: Ator): Promise<{ vozId: string; nome: string }> {
+  const d = esquemaVozDesenhada.parse(dados);
+  const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
+  const r = await salvarVozDesenhadaElevenLabs(await credenciaisDoElevenLabs(conta.id), { idGerado: d.idGerado, nome: d.nome, descricao: d.descricao });
+  if (!r.ok) throw new Recusa(`O ElevenLabs não salvou a voz em ${conta.ref}: ${r.mensagem}`, 'Não foi possível salvar');
+  esquecerVozes(conta.id);
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.voz-criada', alvo: conta.ref, detalhe: `${d.nome} (${r.dados.vozId})`, ip: ator.ip, depois: { voz: r.dados.vozId, nome: d.nome, descricao: d.descricao } });
+  return { vozId: r.dados.vozId, nome: d.nome };
+}
+
+export const esquemaClonagem = z.object({
+  contaId: z.string().min(1).max(80),
+  nome: nomeDaVoz,
+  descricao: z
+    .string()
+    .trim()
+    .max(LIMITES_DA_VOZ.descricaoDaClonagem, `A descrição passa de ${LIMITES_DA_VOZ.descricaoDaClonagem} caracteres.`)
+    .nullish()
+    .transform((t) => t || null),
+  removerRuido: z.boolean(),
+  autorizado: z.boolean(),
+});
+
+/**
+ * Clonagem instantânea: as amostras viram uma voz da conta. Só com a marcação de que o dono da voz autorizou (os termos
+ * do ElevenLabs exigem o consentimento de quem fala).
+ */
+export async function clonarVoz(
+  provedorId: string,
+  dados: z.input<typeof esquemaClonagem> & { arquivos: File[] },
+  ator: Ator,
+): Promise<{ vozId: string; nome: string; precisaVerificar: boolean }> {
+  const d = esquemaClonagem.parse(dados);
+  if (!d.autorizado) throw new Recusa('Marque que você tem autorização de quem é dono desta voz. Sem ela, a voz não é clonada.', 'Falta a autorização');
+  const arquivos = dados.arquivos.filter((a) => a.size > 0);
+  if (!arquivos.length) throw new Recusa('Escolha pelo menos um áudio com a voz (1 a 2 minutos de fala limpa já bastam).', 'Falta o áudio');
+  if (arquivos.length > LIMITE_DA_CLONAGEM.arquivos) throw new Recusa(`São no máximo ${LIMITE_DA_CLONAGEM.arquivos} áudios por voz.`, 'Áudios demais');
+  const estranhos = arquivos.filter((a) => !a.type.startsWith('audio/') && !EXTENSAO_DE_AUDIO.test(a.name));
+  if (estranhos.length) throw new Recusa(`Não parece áudio: ${estranhos.map((a) => a.name).join(', ')}.`, 'Arquivo que não é áudio');
+  if (arquivos.reduce((t, a) => t + a.size, 0) > LIMITE_DA_CLONAGEM.bytes) throw new Recusa('Os áudios passam de 50 MB juntos. Envie menos amostras ou amostras mais curtas.', 'Áudios grandes demais');
+  const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
+  const r = await clonarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { nome: d.nome, descricao: d.descricao, removerRuido: d.removerRuido, arquivos });
+  if (!r.ok) throw new Recusa(`O ElevenLabs não clonou a voz em ${conta.ref}: ${r.mensagem}`, 'Não foi possível clonar');
+  esquecerVozes(conta.id);
+  const amostras = arquivos.length === 1 ? '1 amostra' : `${arquivos.length} amostras`;
+  await auditar({
+    atorId: ator.id,
+    atorNome: ator.nome,
+    acao: 'conta.voz-clonada',
+    alvo: conta.ref,
+    detalhe: `${d.nome} (${r.dados.vozId}), ${amostras}`,
+    ip: ator.ip,
+    depois: { voz: r.dados.vozId, nome: d.nome, amostras: arquivos.map((a) => ({ nome: a.name, bytes: a.size })), removerRuido: d.removerRuido, autorizado: true },
+  });
+  return { vozId: r.dados.vozId, nome: d.nome, precisaVerificar: r.dados.precisaVerificar };
 }

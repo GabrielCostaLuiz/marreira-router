@@ -2,8 +2,7 @@
 // a importação (`etapa=aplicar`, com a escolha). Rota e não server action: o arquivo passa de 1 MB (o limite das
 // ações). Sem estado entre as etapas: o arquivo vem de novo ao aplicar, e a prévia é refeita com o banco de agora.
 //
-// Proteção: sessão + permissão pelo `executar` (o mesmo das ações), e só do próprio painel: cabeçalho `x-mr-painel`
-// (outro site não manda cabeçalho próprio sem passar pelo CORS) e `Origin`, quando vem, igual ao host.
+// Proteção: sessão + permissão pelo `executar` (o mesmo das ações), e só do próprio painel (`recusaDeOrigem`).
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,16 +11,13 @@ import { z } from 'zod';
 import { pode } from '@/server/auth/papeis';
 import { aplicarImportacao, estadoAtual, lerFonteDo9router, planejarImportacao } from '@/server/importar/nove-router';
 import { executar, Recusa } from '@/server/painel/acao';
+import { recusaDeOrigem } from '@/server/painel/rota-do-painel';
 
 export const dynamic = 'force-dynamic';
 
 const LIMITE_BYTES = 64 * 1024 * 1024;
 
 const esquemaEscolha = z.object({ contas: z.array(z.string().max(80)).max(500), combos: z.boolean(), gerarChave: z.boolean() });
-
-function recusado(status: number, titulo: string, mensagem: string) {
-  return Response.json({ ok: false, titulo, mensagem }, { status, headers: { 'Cache-Control': 'no-store' } });
-}
 
 /** Grava o envio numa pasta temporária só nossa, lê e apaga (o arquivo tem tokens). */
 async function lerEnvio(arquivo: File) {
@@ -36,9 +32,8 @@ async function lerEnvio(arquivo: File) {
 }
 
 export async function POST(request: Request) {
-  if (request.headers.get('x-mr-painel') !== '1') return recusado(403, 'Pedido recusado', 'Esta rota só atende o próprio painel.');
-  const origem = request.headers.get('origin');
-  if (origem && new URL(origem).host !== request.headers.get('host')) return recusado(403, 'Pedido recusado', 'Origem diferente do painel.');
+  const recusa = recusaDeOrigem(request);
+  if (recusa) return recusa;
 
   const desfecho = await executar('roteamento.editar', async (ator) => {
     const form = await request.formData().catch(() => null);

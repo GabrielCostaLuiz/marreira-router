@@ -178,3 +178,58 @@ export async function listarVozesElevenLabs(credenciais: CredenciaisDoMotor): Pr
 export function apagarVozElevenLabs(credenciais: CredenciaisDoMotor, vozId: string): Promise<RespostaDoElevenLabs<unknown>> {
   return pedirAoElevenLabs(credenciais, `/v1/voices/${encodeURIComponent(vozId)}`, { metodo: 'DELETE' });
 }
+
+/** Uma prévia de voz criada por descrição: o áudio (base64) e o id gerado, que salva a voz se for a escolhida. */
+export type PreviaDeVoz = { idGerado: string; audioBase64: string; tipo: string; duracaoS: number | null };
+
+type PreviaDaApi = { generated_voice_id?: string; audio_base_64?: string; media_type?: string; duration_secs?: number };
+
+/**
+ * Prévias de uma voz descrita em texto (`POST /v1/text-to-voice/design`). Sem texto de exemplo, o ElevenLabs escreve um
+ * (`auto_generate_text`). Gasta créditos da conta; nada fica salvo até `salvarVozDesenhadaElevenLabs`.
+ */
+export async function desenharVozElevenLabs(credenciais: CredenciaisDoMotor, d: { descricao: string; texto: string | null }): Promise<RespostaDoElevenLabs<{ previas: PreviaDeVoz[]; texto: string | null }>> {
+  const r = await pedirAoElevenLabs<{ previews?: PreviaDaApi[]; text?: string }>(
+    credenciais,
+    '/v1/text-to-voice/design',
+    { metodo: 'POST', json: { voice_description: d.descricao, ...(d.texto ? { text: d.texto } : { auto_generate_text: true }) } },
+    120_000,
+  );
+  if (!r.ok) return r;
+  const previas = (r.dados.previews ?? []).flatMap((p): PreviaDeVoz[] =>
+    p.generated_voice_id && p.audio_base_64
+      ? [
+          {
+            idGerado: p.generated_voice_id,
+            audioBase64: p.audio_base_64,
+            // Vira `data:<tipo>;base64,…` no <audio> do painel: só tipo de áudio, nada mais entra no endereço.
+            tipo: p.media_type && /^audio\/[\w.+-]+$/.test(p.media_type) ? p.media_type : 'audio/mpeg',
+            duracaoS: typeof p.duration_secs === 'number' ? p.duration_secs : null,
+          },
+        ]
+      : [],
+  );
+  return { ok: true, dados: { previas, texto: typeof r.dados.text === 'string' ? r.dados.text : null } };
+}
+
+/** Salva a prévia escolhida como voz da conta (`POST /v1/text-to-voice`). */
+export async function salvarVozDesenhadaElevenLabs(credenciais: CredenciaisDoMotor, d: { idGerado: string; nome: string; descricao: string }): Promise<RespostaDoElevenLabs<{ vozId: string }>> {
+  const r = await pedirAoElevenLabs<{ voice_id?: string }>(credenciais, '/v1/text-to-voice', { metodo: 'POST', json: { voice_name: d.nome, voice_description: d.descricao, generated_voice_id: d.idGerado } });
+  if (!r.ok) return r;
+  return r.dados.voice_id ? { ok: true, dados: { vozId: r.dados.voice_id } } : { ok: false, status: 502, mensagem: 'o ElevenLabs não devolveu o id da voz criada' };
+}
+
+/** Clonagem instantânea (`POST /v1/voices/add`): os áudios de amostra viram uma voz da conta. */
+export async function clonarVozElevenLabs(
+  credenciais: CredenciaisDoMotor,
+  d: { nome: string; descricao: string | null; removerRuido: boolean; arquivos: File[] },
+): Promise<RespostaDoElevenLabs<{ vozId: string; precisaVerificar: boolean }>> {
+  const form = new FormData();
+  form.append('name', d.nome);
+  if (d.descricao) form.append('description', d.descricao);
+  form.append('remove_background_noise', d.removerRuido ? 'true' : 'false');
+  for (const arquivo of d.arquivos) form.append('files', arquivo, arquivo.name);
+  const r = await pedirAoElevenLabs<{ voice_id?: string; requires_verification?: boolean }>(credenciais, '/v1/voices/add', { metodo: 'POST', corpo: form }, 180_000);
+  if (!r.ok) return r;
+  return r.dados.voice_id ? { ok: true, dados: { vozId: r.dados.voice_id, precisaVerificar: r.dados.requires_verification === true } } : { ok: false, status: 502, mensagem: 'o ElevenLabs não devolveu o id da voz clonada' };
+}

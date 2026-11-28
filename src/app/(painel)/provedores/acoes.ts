@@ -26,7 +26,7 @@ import {
 } from '@/server/painel/provedores';
 import { acrescentarModelo, esquemaIdDoModelo, modelosDeTodosOsProvedores, modelosDoProvedor, removerModelo, restaurarModelo, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
-import { apagarVoz, listarVozes } from '@/server/painel/vozes';
+import { apagarVoz, desenharVoz, esquemaDesenhoDeVoz, esquemaVozDesenhada, listarVozes, salvarVozDesenhada } from '@/server/painel/vozes';
 
 const id = z.string().min(1).max(80);
 
@@ -203,4 +203,13 @@ export async function acaoVozes(provedorId: string, opcoes?: unknown) {
 
 export async function acaoApagarVoz(provedorId: string, dados: unknown) {
   return executar('roteamento.editar', async (ator) => apagarVoz(id.parse(provedorId), z.object({ contaId: id, vozId: z.string().min(1).max(120) }).parse(dados), ator));
+}
+
+/** Gera prévias de uma voz descrita em texto (gasta créditos da conta): quem edita o roteamento. */
+export async function acaoDesenharVoz(provedorId: string, dados: unknown) {
+  return executar('roteamento.editar', async () => desenharVoz(id.parse(provedorId), esquemaDesenhoDeVoz.parse(dados)));
+}
+
+export async function acaoSalvarVozDesenhada(provedorId: string, dados: unknown) {
+  return executar('roteamento.editar', async (ator) => salvarVozDesenhada(id.parse(provedorId), esquemaVozDesenhada.parse(dados), ator));
 }
