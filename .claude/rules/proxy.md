@@ -65,7 +65,10 @@ lê, decifra só na tentativa e renova antes de expirar.
   nela); o valor anterior vira uma linha revogada com `rotatedFromId` = a chave e `graceUntil`, e `autenticar` a
   troca pela chave principal enquanto a janela vale. Revogar a principal derruba o valor anterior junto.
 - **Renovação de token com trava por conta:** Codex e outros giram o refresh token; duas renovações simultâneas com
-  o mesmo token fazem o provedor revogar a sessão.
+  o mesmo token fazem o provedor revogar a sessão. Duas travas: a do processo (mapa em memória) e a ENTRE processos
+  (`renovarComTravaNoBanco`: `pg_advisory_xact_lock` pela conta, relendo a credencial dentro da trava), para o deploy
+  sem queda, em que dois containers ficam de pé juntos. A renovação que o PRÓPRIO motor faz depois de um 401 fica fora
+  dela (rara; só se dois processos levarem 401 na mesma conta no mesmo instante).
 - **Uso no registro** é o real; `null` quando o provedor não relatou (nunca zero). Custo: só conta `apikey` cobra
   (`costUsd`); assinatura, grátis e local registram 0 e o equivalente (`equivUsd`) pelo preço do catálogo.
 - **O `usage` devolvido AO CLIENTE segue com +2000 tokens** (`BUFFER_TOKENS` do motor): mantido de propósito, é a

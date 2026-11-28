@@ -3,8 +3,9 @@
 //
 // A renovação tem trava por conta. OpenAI (Codex) e outros GIRAM o refresh token a cada renovação: duas requisições
 // renovando ao mesmo tempo com o mesmo token fazem o provedor revogar a sessão inteira (a conta desloga). Com a trava,
-// a segunda espera a primeira e usa o token novo.
-import type { CredenciaisDoMotor } from '@/upstream';
+// a segunda espera a primeira e usa o token novo. Duas travas: uma no processo (a segunda requisição nem vai ao banco)
+// e uma ENTRE processos (advisory lock do Postgres): no deploy sem queda dois containers ficam de pé ao mesmo tempo.
+import type { CredenciaisDoMotor, ExecutorDoMotor } from '@/upstream';
 import { getExecutor, logParaOMotor } from '@/upstream';
 import { logDaArea } from '@/lib/log';
 import { cofre } from '@/server/cofre';
@@ -26,8 +27,12 @@ export async function lerCredenciais(contaId: string, agora = Date.now()): Promi
     guardada = { dados: linha.credentials, dataKeyId: linha.dataKeyId, ate: agora + VALIDADE_MS };
     cache.set(contaId, guardada);
   }
+  return decifrar(contaId, guardada.dados, guardada.dataKeyId);
+}
+
+async function decifrar(contaId: string, dados: Uint8Array, dataKeyId: number): Promise<CredenciaisDoMotor> {
   try {
-    return await cofre().decifrarCredencial<CredenciaisDoMotor>(contaId, guardada.dados, guardada.dataKeyId);
+    return await cofre().decifrarCredencial<CredenciaisDoMotor>(contaId, dados, dataKeyId);
   } catch {
     // Chave-mestra trocada, dado corrompido ou credencial de outra conta: nunca tentar com ela.
     throw new CredencialIlegivel('a credencial não abre com a chave-mestra atual do cofre');
@@ -80,19 +85,7 @@ export async function renovarSePreciso(upstreamId: string, contaId: string, cred
   if (emCurso) return emCurso;
   const tarefa = (async (): Promise<Renovacao> => {
     try {
-      // Relê do banco dentro da trava: outro processo (ou a tarefa de fundo) pode ter renovado agora há pouco.
-      cache.delete(contaId);
-      const atual = await lerCredenciais(contaId);
-      if (!executor.needsRefresh(atual)) return { credenciais: atual, resultado: 'em-dia' };
-      const nova = await executor.refreshCredentials(atual, logParaOMotor);
-      if (!nova || !(nova.accessToken || nova.apiKey || nova.copilotToken)) {
-        log.warn({ contaId, upstreamId }, 'renovação antecipada do token não devolveu credencial: segue com a atual');
-        return { credenciais: atual, resultado: 'falhou' };
-      }
-      const mesclada = mesclarRenovacao(atual, nova);
-      await gravarCredenciais(contaId, mesclada);
-      log.info({ contaId, upstreamId }, 'token renovado antes de expirar');
-      return { credenciais: mesclada, resultado: 'renovado' };
+      return await renovarComTravaNoBanco(executor, upstreamId, contaId);
     } catch (erro) {
       log.warn({ contaId, upstreamId, erro: (erro as Error).message }, 'renovação antecipada do token falhou: segue com a atual');
       return { credenciais, resultado: 'falhou' };
@@ -102,6 +95,37 @@ export async function renovarSePreciso(upstreamId: string, contaId: string, cred
   })();
   renovando.set(contaId, tarefa);
   return tarefa;
+}
+
+/**
+ * A renovação com a trava ENTRE processos: advisory lock do Postgres pela conta, preso à transação (sai sozinho no fim,
+ * mesmo se o processo cair). Quem chega depois espera, relê do banco DENTRO da trava e encontra o token já renovado.
+ * A transação fica aberta durante a chamada ao provedor (segundos, e só quando o token está perto de vencer).
+ */
+export async function renovarComTravaNoBanco(executor: ExecutorDoMotor, upstreamId: string, contaId: string): Promise<Renovacao> {
+  const r = await db().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`renovacao:${contaId}`}, 0))`;
+      const linha = await tx.account.findUnique({ where: { id: contaId }, select: { credentials: true, dataKeyId: true } });
+      if (!linha) throw new CredencialIlegivel('a conta não existe mais');
+      const atual = await decifrar(contaId, linha.credentials, linha.dataKeyId);
+      if (!executor.needsRefresh(atual)) return { credenciais: atual, resultado: 'em-dia' as const, gravada: null };
+      const nova = await executor.refreshCredentials(atual, logParaOMotor);
+      if (!nova || !(nova.accessToken || nova.apiKey || nova.copilotToken)) {
+        log.warn({ contaId, upstreamId }, 'renovação antecipada do token não devolveu credencial: segue com a atual');
+        return { credenciais: atual, resultado: 'falhou' as const, gravada: null };
+      }
+      const mesclada = mesclarRenovacao(atual, nova);
+      const gravada = await cofre().cifrarCredencial(contaId, mesclada);
+      await tx.account.update({ where: { id: contaId }, data: { credentials: Uint8Array.from(gravada.dados), dataKeyId: gravada.dataKeyId, tokenExpiresAt: expiraEm(mesclada) } });
+      log.info({ contaId, upstreamId }, 'token renovado antes de expirar');
+      return { credenciais: mesclada, resultado: 'renovado' as const, gravada };
+    },
+    { maxWait: 10_000, timeout: 60_000 },
+  );
+  if (r.gravada) cache.set(contaId, { dados: r.gravada.dados, dataKeyId: r.gravada.dataKeyId, ate: Date.now() + VALIDADE_MS });
+  else cache.delete(contaId);
+  return { credenciais: r.credenciais, resultado: r.resultado };
 }
 
 /** O motor renovou sozinho (depois de um 401): grava a nova credencial. */
