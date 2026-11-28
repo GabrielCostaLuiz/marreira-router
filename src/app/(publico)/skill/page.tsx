@@ -32,7 +32,7 @@ export default function PaginaDaSkill() {
           <BlocoDeCodigo
             titulo="Claude Code · PowerShell"
             terminal
-            codigo={`New-Item -ItemType Directory -Force "$HOME\.claude\skills\marreira-router" | Out-Null\nInvoke-WebRequest ${md} -OutFile "$HOME\.claude\skills\marreira-router\SKILL.md"`}
+            codigo={`New-Item -ItemType Directory -Force "$HOME\\.claude\\skills\\marreira-router" | Out-Null\nInvoke-WebRequest ${md} -OutFile "$HOME\\.claude\\skills\\marreira-router\\SKILL.md"`}
           />
           <p className="t-sm t-faint">
             Codex e outros agentes: cole o texto abaixo no AGENTS.md do repositório, ou peça ao agente para ler o endereço da skill antes de configurar a ferramenta.
