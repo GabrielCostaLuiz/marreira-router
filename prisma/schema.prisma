@@ -132,6 +132,9 @@ model QuotaWindow {
   accountId String
   label     String
   usedPct   Float
+  /// O usado e o total da janela em números, quando o provedor informa (ElevenLabs: créditos). Null = só o percentual.
+  used      Float?
+  total     Float?
   resetsAt  DateTime?
   updatedAt DateTime  @updatedAt
 
