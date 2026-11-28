@@ -24,6 +24,7 @@ export { lerCotaNoProvedor, normalizarJanelas, type CotaLida, type JanelaLida } 
 export { desembrulharSseGemini, juntarPedacosGemini, juntarSseGemini, type PedacoGemini } from './gemini';
 export { listarModelosAoVivo, lerListaDeModelos, urlDaListaDeModelos, type ListaAoVivo, type ModeloAoVivo } from './modelos-ao-vivo';
 export { destinoLiberado, esquecerDestinos, problemaNaFormaDoDestino, problemaNoDestino } from './destino';
+export { chamarElevenLabs, lerAssinaturaElevenLabs, motivoDoElevenLabs, type ChamadaNativa, type ResultadoNativo } from './elevenlabs';
 export { chamarMidia, NOME_DO_SERVICO, serveOServico, SERVICO_DO_ENDPOINT, testarSemCusto, type ChamadaDeMidia, type EndpointDeMidia, type ResultadoDeMidia, type TesteSemCusto, type Voz, type ServicoDeMidia } from './midia';
 export {
   consultarDispositivo,

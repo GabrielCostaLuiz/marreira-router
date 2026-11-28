@@ -1,5 +1,6 @@
 // Respostas de erro no formato que cada cliente entende. O SDK da Anthropic (Claude Code) espera
-// `{ type: "error", error: { type, message } }`; OpenAI, Codex e o resto esperam `{ error: { message, type, code } }`.
+// `{ type: "error", error: { type, message } }`; o do ElevenLabs, `{ detail: { status, message } }`; OpenAI, Codex e
+// o resto esperam `{ error: { message, type, code } }`.
 export type Endpoint = '/v1/chat/completions' | '/v1/messages' | '/v1/responses';
 
 const TIPO_ANTHROPIC: Record<number, string> = {
@@ -49,6 +50,8 @@ export function respostaDeErro(
       ? { type: 'error', error: { type: TIPO_ANTHROPIC[http] ?? 'api_error', message: mensagem } }
       : endpoint.startsWith('/v1beta/')
         ? { error: { code: http, message: mensagem, status: STATUS_GOOGLE[http] ?? (http >= 500 ? 'INTERNAL' : 'FAILED_PRECONDITION') } }
-        : { error: { message: mensagem, type: TIPO_OPENAI[http] ?? (http >= 500 ? 'server_error' : 'invalid_request_error'), code: opcoes.codigo ?? null } };
+        : endpoint === '/v1/elevenlabs'
+          ? { detail: { status: opcoes.codigo ?? (http >= 500 ? 'server_error' : 'invalid_request'), message: mensagem } }
+          : { error: { message: mensagem, type: TIPO_OPENAI[http] ?? (http >= 500 ? 'server_error' : 'invalid_request_error'), code: opcoes.codigo ?? null } };
   return Response.json(corpo, { status: http, headers: { 'Cache-Control': 'no-store', ...opcoes.cabecalhos } });
 }

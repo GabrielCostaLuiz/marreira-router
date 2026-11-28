@@ -159,14 +159,15 @@ dc up -d app
 | `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version` |
 | `POST /v1/embeddings`, `/v1/images/generations` | vetores e imagem, pelo provedor que faz o serviço (modelo com prefixo: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`). ElevenLabs (conecta por chave): `el/eleven_v4` com o id da voz em `voice`, `el/scribe_v1` |
+| Qualquer método em `/v1/elevenlabs/{caminho da API}` | API nativa do ElevenLabs, como veio (clonar e criar voz, música, efeitos, troca de voz, dublagem, agentes…): o SDK oficial aponta para `<roteador>/v1/elevenlabs` com a chave do roteador em `xi-api-key`. A chave precisa do nível "Só gerar" ou "Tudo" (Chaves → Segurança). WebSocket não passa |
 | `POST /v1beta/models/{modelo}:generateContent` | formato Gemini (SDK do Google, Gemini CLI); também `:streamGenerateContent` e `:countTokens`. Chave em `x-goog-api-key` |
 
 Para apontar Claude Code, Codex ou OpenCode, a tela **Integrações** gera um perfil isolado (pasta própria em
 `~/.marreira/<ferramenta>`, aberta por `CLAUDE_CONFIG_DIR`, `CODEX_HOME` ou `OPENCODE_CONFIG`): a configuração global
 da ferramenta nunca é tocada.
 
-Todo `/v1/*` e `/v1beta/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_…`, `x-api-key` ou
-`x-goog-api-key`) e é reescrito para `/api/v1/*` e `/api/v1beta/*`. Pedido sem `stream` responde JSON.
+Todo `/v1/*` e `/v1beta/*` exige a chave do Marreira Router (`Authorization: Bearer mr_live_…`, `x-api-key`,
+`x-goog-api-key` ou `xi-api-key`) e é reescrito para `/api/v1/*` e `/api/v1beta/*`. Pedido sem `stream` responde JSON.
 
 | Cabeçalho | Sentido | O que faz |
 |---|---|---|

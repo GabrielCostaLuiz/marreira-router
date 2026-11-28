@@ -16,9 +16,11 @@ export const ENDPOINTS_ROTEADOS = [
   '/v1/audio/speech',
   '/v1/audio/transcriptions',
   '/v1beta/models:generateContent',
+  '/v1/elevenlabs',
 ] as const;
 
-export type RotaDaApi = { metodo: 'GET' | 'POST'; caminho: string; formato: string; nota: string; arquivo: string };
+/** `Todos`: a rota aceita qualquer método (a passagem nativa repassa o que o cliente mandar). */
+export type RotaDaApi = { metodo: 'GET' | 'POST' | 'Todos'; caminho: string; formato: string; nota: string; arquivo: string };
 
 export const ROTAS_DA_API: RotaDaApi[] = [
   { metodo: 'POST', caminho: '/v1/chat/completions', formato: 'OpenAI Chat', nota: 'O formato mais aceito: Cursor, Cline, SDKs da OpenAI.', arquivo: 'v1/chat/completions' },
@@ -35,6 +37,13 @@ export const ROTAS_DA_API: RotaDaApi[] = [
     formato: 'Gemini',
     nota: 'SDK do Google e Gemini CLI, com a base SEM o /v1 (o SDK acrescenta o /v1beta); também :streamGenerateContent e :countTokens. Chave em x-goog-api-key. JSON schema de saída ainda não passa por aqui: volta 400.',
     arquivo: 'v1beta/models/[...caminho]',
+  },
+  {
+    metodo: 'Todos',
+    caminho: '/v1/elevenlabs/{caminho da API}',
+    formato: 'ElevenLabs nativo',
+    nota: 'Qualquer chamada da API do ElevenLabs (clonar voz, música, efeitos, dublagem, agentes…) com a conta do roteador: o SDK oficial aponta para o endereço do roteador + /v1/elevenlabs, com a chave do roteador em xi-api-key. A chave precisa do nível "Só gerar" ou "Tudo". WebSocket não passa.',
+    arquivo: 'v1/elevenlabs/[...caminho]',
   },
   { metodo: 'GET', caminho: '/v1/models', formato: 'Lista', nota: 'Só o que a chave pode chamar e que tem conta servindo agora.', arquivo: 'v1/models' },
   { metodo: 'GET', caminho: '/api/health', formato: 'Saúde', nota: 'Público e sem dado sensível: banco e tempo no ar (200 ou 503).', arquivo: 'health' },
