@@ -135,7 +135,7 @@ function Resultado({ r, s, podeConversar }: { r: ResultadoDaSimulacao; s: Simula
       <section className="stack-3">
         <h3 className="t-label">A mesma chamada, de verdade</h3>
         <BlocoDeCodigo titulo="Terminal" codigo={curlDa(s)} terminal />
-        <p className="t-xs t-faint">Sem o X-MR-Dry-Run, a chamada vai ao provedor. Com X-MR-Explain: 1, o rastro volta no cabeçalho X-MR-Trace.</p>
+        <p className="t-xs t-faint">Sem o X-MR-Dry-Run, a chamada vai ao provedor. Com X-MR-Explain: 1, o rastro volta no cabeçalho X-MR-Trace. Os dois exigem a chave com o diagnóstico ligado (Chaves de API → Segurança).</p>
         {podeConversar && !bloqueio ? (
           <Link className="link t-sm" href={urlDaConversaDeTeste({ chave: s.chave, modelo: s.modelo })}>
             Conversar com essa rota

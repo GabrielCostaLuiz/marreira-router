@@ -77,6 +77,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
   const [noTeto, setNoTeto] = useState<LimitesDaChave['onBudget']>(inicial?.limites.onBudget ?? 'downgrade');
   const [validade, setValidade] = useState(editando ? '-1' : '90');
   const [ips, setIps] = useState((inicial?.seguranca.ips ?? []).join('\n'));
+  const [diagnostico, setDiagnostico] = useState(inicial?.seguranca.diagnostico ?? false);
   const [enviando, setEnviando] = useState(false);
 
   const contas = useMemo(() => dados.provedores.flatMap((p) => p.contas), [dados]);
@@ -116,7 +117,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
       escopo,
       modelos: { mode: modoModelos, list: modoModelos === 'list' ? lista : modoModelos === 'pattern' ? linhas(padrao) : [], combos, forced: forcado || null },
       limites: { rpm: numero(rpm) ?? 0, tpm: numero(tpm) ?? 0, conc: numero(conc) ?? 0, budgetDayUsd: numero(tetoDia), budgetMonthUsd: numero(tetoMes), onBudget: noTeto },
-      seguranca: { ...(inicial?.seguranca ?? { pii: false, guard: true, logBodies: false }), ips: linhas(ips), origins: inicial?.seguranca.origins ?? [] },
+      seguranca: { ...(inicial?.seguranca ?? { pii: false, guard: true, logBodies: false }), ips: linhas(ips), origins: inicial?.seguranca.origins ?? [], diagnostico },
       expiraEmDias: Number(validade),
     };
     setEnviando(true);
@@ -457,6 +458,15 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
               <label htmlFor="k-ips">IPs e redes permitidos</label>
               <textarea className="textarea input--mono" id="k-ips" name="ips" rows={3} placeholder="127.0.0.1/32" value={ips} onChange={(e) => setIps(e.currentTarget.value)} />
               <span className="field__hint">Um por linha, IPv4 ou IPv6, com ou sem CIDR. Vazio = qualquer origem.</span>
+            </div>
+            <div className="option-row">
+              <div className="option-row__text">
+                <strong>Diagnóstico pela API</strong>
+                <span>
+                  Libera <code>X-MR-Dry-Run</code> (o plano, sem chamar provedor) e <code>X-MR-Explain</code> (o rastro da decisão). O rastro mostra nome de conta e a mensagem do provedor: deixe desligado em chave de app de terceiro.
+                </span>
+              </div>
+              <Interruptor nome="diagnostico" ligado={diagnostico} rotuloAcessivel="Diagnóstico pela API" aoMudar={setDiagnostico} />
             </div>
           </div>
         </section>

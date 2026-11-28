@@ -169,6 +169,17 @@ const MENSAGEM_SEM_SCHEMA =
 
 type Filtros = { capacidades: string[]; contextoMinimo: number | null };
 
+/** Motivo de exclusão de conta que a chave não alcança: o cliente nunca vê o nome dela (`planoParaOCliente`). */
+export const MOTIVO_FORA_DO_ESCOPO = 'fora do escopo da chave';
+
+/**
+ * O plano como sai para o CLIENTE (`X-MR-Dry-Run`): sem as contas fora do escopo da chave. O Simulador do painel
+ * (quem administra) vê o plano inteiro.
+ */
+export function planoParaOCliente(plano: Plano): Plano {
+  return { ...plano, estagios: plano.estagios.map((e) => ({ ...e, excluidas: e.excluidas.filter((x) => x.motivo !== MOTIVO_FORA_DO_ESCOPO) })) };
+}
+
 export function planejar(foto: Foto, req: Pedido): Plano {
   const passos: PassoDoRastro[] = [];
   const plano = (extra: Partial<Plano>): Plano => ({ pedido: null, comboId: null, regras: [], estagios: [], bloqueio: null, passos, ...extra });
@@ -289,7 +300,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
       const ref = refDaConta(conta);
       const fora = (motivo: string) => excluidas.push({ ref, motivo });
       if (!escopo.has(id)) {
-        fora('fora do escopo da chave');
+        fora(MOTIVO_FORA_DO_ESCOPO);
         continue;
       }
       if (!seletorAceita(conta, seletor)) {

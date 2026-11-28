@@ -7,7 +7,7 @@
 // como 401 (o Claude Code acharia que a chave do Marreira Router morreu e pediria login); a mensagem de "prompt is
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
 import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
-import { planejar } from '@/engine/planejar';
+import { planejar, planoParaOCliente } from '@/engine/planejar';
 import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
 import { ENDPOINTS_ROTEADOS } from '@/lib/api-publica';
 import { logDaArea } from '@/lib/log';
@@ -177,7 +177,11 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   const plano = planejar(foto, pedido);
 
   if (cabecalhoLigado(request.headers.get('x-mr-dry-run'))) {
-    return Response.json({ object: 'mr.dry_run', id, plan: plano }, { headers: { 'X-MR-Request-Id': id, 'Cache-Control': 'no-store' } });
+    // Nunca ignorar o pedido de dry-run (a chamada iria ao provedor e gastaria): sem o diagnóstico, recusa.
+    if (!chave.seguranca.diagnostico) {
+      return erro(403, `A chave "${chave.nome}" não tem o diagnóstico ligado (X-MR-Dry-Run e X-MR-Explain). Ligue em Chaves de API → Segurança.`, {}, 'diagnostico_desligado');
+    }
+    return Response.json({ object: 'mr.dry_run', id, plan: planoParaOCliente(plano) }, { headers: { 'X-MR-Request-Id': id, 'Cache-Control': 'no-store' } });
   }
 
   const registroBase: Contexto['registroBase'] = {
@@ -225,7 +229,8 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     foto,
     estado,
     plano,
-    explicar: cabecalhoLigado(request.headers.get('x-mr-explain')),
+    // O rastro (nome de conta, mensagem crua do provedor) só para chave com o diagnóstico ligado.
+    explicar: chave.seguranca.diagnostico && cabecalhoLigado(request.headers.get('x-mr-explain')),
     pedeSchema,
     sinal: request.signal,
     registroBase,

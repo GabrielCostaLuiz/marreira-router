@@ -89,6 +89,11 @@ export const esquemaSegurancaDaChave = z.object({
   guard: z.boolean().default(true),
   /** Guardar o corpo das requisições (desligado por padrão: só metadados). */
   logBodies: z.boolean().default(false),
+  /**
+   * Diagnóstico pela API: `X-MR-Dry-Run` (o plano) e `X-MR-Explain` (o rastro). Desligado por padrão: o rastro traz
+   * nome de conta e a mensagem crua do provedor, que um app de terceiro não precisa ver.
+   */
+  diagnostico: z.boolean().default(false),
 });
 export type SegurancaDaChave = z.infer<typeof esquemaSegurancaDaChave>;
 
