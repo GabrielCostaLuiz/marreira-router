@@ -21,15 +21,16 @@ export const TAREFAS: Tarefa[] = [
   { nome: 'sondagem-de-contas', intervaloMs: 60_000, primeiraEmMs: 90_000, rodar: () => sondarContas() },
 ];
 
-const global = globalThis as typeof globalThis & { __mrTarefas?: boolean };
+const global = globalThis as typeof globalThis & { __mrTarefas?: boolean; __mrRelogiosDasTarefas?: Array<ReturnType<typeof setTimeout>>; __mrTarefasParadas?: boolean };
 
 export function iniciarTarefas(): void {
   if (global.__mrTarefas) return;
   global.__mrTarefas = true;
+  const relogios: Array<ReturnType<typeof setTimeout>> = (global.__mrRelogiosDasTarefas = []);
   for (const t of TAREFAS) {
     let rodando = false;
     const executar = async () => {
-      if (rodando) return;
+      if (rodando || global.__mrTarefasParadas) return;
       rodando = true;
       try {
         await t.rodar();
@@ -39,8 +40,17 @@ export function iniciarTarefas(): void {
         rodando = false;
       }
     };
-    setTimeout(executar, t.primeiraEmMs).unref();
-    setInterval(executar, t.intervaloMs).unref();
+    relogios.push(setTimeout(executar, t.primeiraEmMs).unref(), setInterval(executar, t.intervaloMs).unref());
   }
   log.info({ tarefas: TAREFAS.map((t) => t.nome) }, 'tarefas de fundo iniciadas');
+}
+
+/**
+ * Desligamento (deploy): nenhuma rodada nova começa; a que está no meio termina. No deploy sem queda o container novo já
+ * está de pé e faria a mesma renovação de token: duas ao mesmo tempo com o mesmo refresh token deslogam a conta.
+ */
+export function pararTarefas(): void {
+  global.__mrTarefasParadas = true;
+  for (const r of global.__mrRelogiosDasTarefas ?? []) clearTimeout(r);
+  global.__mrRelogiosDasTarefas = [];
 }
