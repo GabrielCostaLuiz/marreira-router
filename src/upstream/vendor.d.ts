@@ -255,3 +255,10 @@ declare module 'open-sse/handlers/imageProviders/index.js' {
 declare module 'open-sse/handlers/ttsProviders/index.js' {
   export function getTtsAdapter(provider: string): unknown;
 }
+
+declare module '@/shared/utils/ssrfGuard.js' {
+  /** Lança se o host (literal) é interno: loopback, rede privada, link-local, CGNAT, `.local`/`.internal`. */
+  export function assertPublicUrl(url: string): void;
+  /** O mesmo, resolvendo o nome no DNS: nome que aponta para endereço interno também lança. */
+  export function assertPublicUrlResolved(url: string): Promise<void>;
+}

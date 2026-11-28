@@ -9,6 +9,7 @@ import './shims/dataDir';
 import { getExecutor } from 'open-sse/executors/index.js';
 import type { CredenciaisDoMotor } from 'open-sse/handlers/chatCore.js';
 import REGISTRY from 'open-sse/providers/registry/index.js';
+import { problemaNoDestino } from './destino';
 
 export type ModeloAoVivo = { id: string; nome: string | null; contexto: number | null };
 export type ListaAoVivo = { ok: true; url: string; modelos: ModeloAoVivo[] } | { ok: false; url: string; status: number; mensagem: string };
@@ -109,12 +110,19 @@ export async function listarModelosAoVivo(upstreamId: string, credenciais: Crede
   }
   for (const k of Object.keys(cabecalhos)) if (k.toLowerCase() === 'content-type') delete cabecalhos[k];
   cabecalhos.accept = 'application/json';
+  // Endereço posto por quem configura (compatível, servidor local): nunca para dentro do servidor.
+  if (typeof credenciais.providerSpecificData?.baseUrl === 'string') {
+    const problema = await problemaNoDestino(url);
+    if (problema) return { ok: false, url, status: 0, mensagem: problema };
+  }
   return buscarLista(url, cabecalhos, prazoMs);
 }
 
 async function buscarLista(url: string, cabecalhos: Record<string, string>, prazoMs: number): Promise<ListaAoVivo> {
   try {
-    const r = await fetch(url, { headers: cabecalhos, signal: AbortSignal.timeout(prazoMs) });
+    // Sem seguir redirecionamento: um endereço conferido não pode mandar o servidor para outro, não conferido.
+    const r = await fetch(url, { headers: cabecalhos, signal: AbortSignal.timeout(prazoMs), redirect: 'manual' });
+    if (r.status >= 300 && r.status < 400) return { ok: false, url, status: r.status, mensagem: 'o provedor redirecionou a lista para outro endereço' };
     const corpo = await r.text();
     if (!r.ok) return { ok: false, url, status: r.status, mensagem: mensagemDoCorpo(corpo) ?? (r.statusText || `HTTP ${r.status}`) };
     try {

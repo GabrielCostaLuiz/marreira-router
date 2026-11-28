@@ -7,6 +7,7 @@ import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
+import { esquecerDestinos } from '@/upstream';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import type { Ator } from './acao';
 import {
@@ -99,7 +100,17 @@ describe('conectar', () => {
   });
 
   it('servidor local guarda o endereço na credencial da conta; assinatura sem chave aponta para o login', async () => {
-    const r = await conectarConta('ollama-local', nova({ alias: 'notebook', credencial: { tipo: 'servidor-local', url: 'http://192.168.0.10:11434' } }), ATOR);
+    // Endereço interno só entra liberado pela instância (MR_DESTINOS_INTERNOS): sem isso, recusa sem gravar nada.
+    const local = nova({ alias: 'notebook', credencial: { tipo: 'servidor-local', url: 'http://192.168.0.10:11434' } });
+    await expect(conectarConta('ollama-local', local, ATOR)).rejects.toThrow(/é interno/);
+    expect(await db().provider.findUnique({ where: { id: 'ollama-local' } })).toBeNull();
+    const antes = process.env.MR_DESTINOS_INTERNOS;
+    process.env.MR_DESTINOS_INTERNOS = `${antes},192.168.0.10:11434`;
+    esquecerDestinos();
+    const r = await conectarConta('ollama-local', local, ATOR).finally(() => {
+      process.env.MR_DESTINOS_INTERNOS = antes;
+      esquecerDestinos();
+    });
     expect(await credencialDe(r.contaId)).toEqual({ providerSpecificData: { baseUrl: 'http://192.168.0.10:11434' } });
     expect((await db().provider.findUniqueOrThrow({ where: { id: 'ollama-local' } })).kind).toBe('local');
     await conectarConta('deepseek', nova({ alias: 'uso', credencial: { tipo: 'chave', valor: 'sk-deepseek-123456' } }), ATOR);
@@ -114,14 +125,16 @@ describe('conectar', () => {
         prefixo,
         nome: 'Meu vLLM',
         formato: 'openai-chat',
-        baseUrl: 'http://10.0.0.5:8000/v1',
+        baseUrl: 'http://203.0.113.5:8000/v1',
         modelos: ['qwen3-coder', 'qwen3-coder'],
         conta: { alias: 'gpu', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, credencial: { tipo: 'sem-credencial' } },
       });
     await expect(criarProvedorCompativel(dados('cc'), ATOR)).rejects.toThrow(/prefixo cc\/ já é de Claude Code/);
     await expect(criarProvedorCompativel(dados('pa'), ATOR)).rejects.toThrow(/Provedor A/);
+    // Endereço para dentro do servidor (outro container, o painel do proxy): recusado ao gravar.
+    await expect(criarProvedorCompativel({ ...dados('interno'), baseUrl: 'http://10.90.20.3:8080/v1' }, ATOR)).rejects.toThrow(/é interno/);
     const r = await criarProvedorCompativel(dados('vllm'), ATOR);
-    expect(await db().provider.findUniqueOrThrow({ where: { id: 'vllm' } })).toMatchObject({ upstreamId: 'openai-compatible-chat-vllm', config: { baseUrl: 'http://10.0.0.5:8000/v1' }, models: ['qwen3-coder'] });
+    expect(await db().provider.findUniqueOrThrow({ where: { id: 'vllm' } })).toMatchObject({ upstreamId: 'openai-compatible-chat-vllm', config: { baseUrl: 'http://203.0.113.5:8000/v1' }, models: ['qwen3-coder'] });
     expect(await credencialDe(r.contaId)).toEqual({});
     expect(await acoes()).toEqual(['provedor.criado', 'conta.conectada']);
   });

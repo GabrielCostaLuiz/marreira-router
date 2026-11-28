@@ -47,6 +47,10 @@ lê, decifra só na tentativa e renova antes de expirar.
   por `mensagemLegivel` (`@/engine/falhas`), que tira o `[429]: {"error":{...}}` do motor e deixa o texto.
 - **Sessão da afinidade:** `X-MR-Session` manda; sem ele, a que o motor do 9router deduz (`x-session-id`, metadados
   do Claude Code). É só a chave da afinidade nossa: o motor continua deduzindo a dele para o cache do provedor.
+- **Destino interno (SSRF), 27/11/2026:** endereço posto por quem configura (`baseUrl` de compatível, servidor local,
+  importado) passa por `problemaNoDestino` (`src/upstream/destino.ts`, sobre o `ssrfGuard` do 9router, com DNS): recusa
+  usuário e senha na URL, `#`, e host interno, a não ser liberado em `MR_DESTINOS_INTERNOS`. Confere ao gravar (painel),
+  a cada tentativa (`chamarConta`, cache de 60 s) e na lista de modelos (sem seguir redirecionamento).
 - **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `cookie`, `x-mr-*`.
 - **IP do cliente:** o Next só preenche `X-Forwarded-For` quando o pedido chega sem ele; se o cliente manda, passa
   intacto (medido por HTTP em 26/11/2026). Exposto direto (`MR_PROXIES_CONFIAVEIS=0`) o IP é desconhecido e a chave

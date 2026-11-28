@@ -13,6 +13,7 @@ import { estadoVivo } from '@/server/estado';
 import { estrategiaDoBanco, estrategiaParaOBanco, invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerChaves } from '@/server/proxy/chave';
 import { esquecerCredencial } from '@/server/proxy/credenciais';
+import { problemaNaFormaDoDestino, problemaNoDestino } from '@/upstream';
 import { catalogoDeProvedores, itemDoCatalogo, servicoDoModelo, type ItemDoCatalogo, type TipoDoProvedor } from '@/upstream/catalogo';
 import { Recusa, type Ator } from './acao';
 
@@ -38,7 +39,18 @@ export const esquemaDadosDaConta = z.object({
 });
 export type DadosDaConta = z.infer<typeof esquemaDadosDaConta>;
 
-const urlHttp = z.url({ protocol: /^https?$/, error: 'endereço http(s) inválido' });
+const urlHttp = z
+  .url({ protocol: /^https?$/, error: 'endereço http(s) inválido' })
+  .superRefine((valor, ctx) => {
+    const problema = problemaNaFormaDoDestino(valor);
+    if (problema) ctx.addIssue({ code: 'custom', message: problema });
+  });
+
+/** O endereço que a pessoa digitou não pode levar o servidor para dentro dele mesmo (ver `src/upstream/destino.ts`). */
+async function exigirDestinoPublico(url: string): Promise<void> {
+  const problema = await problemaNoDestino(url);
+  if (problema) throw new Recusa(`Não dá para usar este endereço: ${problema}.`, 'Endereço interno');
+}
 
 export const esquemaCredencial = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('chave'), valor: z.string().trim().min(8, 'cole a chave inteira do provedor').max(8192) }),
@@ -201,6 +213,7 @@ export async function conectarConta(upstreamId: string, dados: NovaConta, ator: 
     }
     throw new Recusa(item.pendente ?? `${item.nome} não conecta desse jeito.`, 'Ainda não dá para conectar assim');
   }
+  if (dados.credencial.tipo === 'servidor-local') await exigirDestinoPublico(dados.credencial.url);
   const { provedor } = await garantirProvedorDoCatalogo(item, ator);
   return criarConta(provedor.id, dados, pronta(dados.credencial), ator, provedor.name);
 }
@@ -217,6 +230,7 @@ export async function conectarContaPorLogin(upstreamId: string, dados: Omit<Nova
 export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: Ator) {
   const usado = (await db().provider.findUnique({ where: { id: dados.prefixo } })) ?? catalogoDeProvedores().find((i) => i.prefixo === dados.prefixo);
   if (usado) throw new Recusa(`O prefixo ${dados.prefixo}/ já é de ${'name' in usado ? usado.name : usado.nome}. Escolha outro.`, 'Prefixo em uso');
+  await exigirDestinoPublico(dados.baseUrl);
   const provedor = await db().provider.create({
     data: {
       id: dados.prefixo,
@@ -307,6 +321,7 @@ export async function trocarCredencial(id: string, credencial: Credencial, ator:
   if (!(aceita as readonly string[]).includes(credencial.tipo)) {
     throw new Recusa(item?.pendente ?? 'Esta conta não usa esse tipo de credencial.', 'Credencial errada');
   }
+  if (credencial.tipo === 'servidor-local') await exigirDestinoPublico(credencial.url);
   await gravarCredencialDaConta(conta, pronta(credencial), ator);
 }
 

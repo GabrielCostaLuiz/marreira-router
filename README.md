@@ -71,6 +71,7 @@ autenticador. Sem servidor de e-mail, "esqueci a senha" é o `pnpm senha:redefin
 | `MR_MASTER_KEY` | chave mestra do cofre (32 bytes, `openssl rand -base64 32`); sem ela o app não abre o cofre |
 | `MR_URL_PUBLICA` | endereço público do painel e da API (padrão `http://localhost:20140`); base dos links, dos cookies e da passkey |
 | `MR_PROXIES_CONFIAVEIS` | proxies reversos confiáveis na frente do app (padrão 0). Com 0, o IP do cliente é desconhecido e a lista de IPs de uma chave recusa tudo |
+| `MR_DESTINOS_INTERNOS` | endereços internos que um provedor pode usar (servidor local: `ollama:11434,192.168.0.10`). Fora da lista, endereço de loopback, rede privada ou nome de container é recusado (SSRF) |
 
 O `.env.example` é a lista completa. Nenhum segredo é versionado.
 
