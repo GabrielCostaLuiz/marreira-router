@@ -37,6 +37,11 @@ Como subir, atualizar, fazer backup e restaurar: seção "Produção" do `README
 - **Deploy só pelo `scripts/deploy.sh`**, código pelo git (`fetch` + `reset --hard origin/$BRANCH`); `SEM_GIT=1` só
   para testar uma cópia local. Ordem: imagens → Postgres → backup validado → `prisma migrate deploy` → app → health.
   Falhou backup ou migração, a versão anterior segue no ar.
+- **Sem queda com o edge** (27/11/2026): com `docker-compose.edge.yml` no `MR_COMPOSE_EXTRA`, a versão nova sobe antes
+  como `ponte` (perfil `ponte`, mesmo alias `mrouter-app`, sem porta no host, saudável pelo healthcheck), o Traefik
+  manda para as duas, a app troca (a antiga termina os streams; conexão nova cai na ponte) e a ponte sai depois. Dois
+  processos de pé por alguns segundos: por isso a renovação de token tem trava no banco e as tarefas param no SIGTERM.
+  Migração precisa ser compatível com a versão anterior (ela segue atendendo durante a migração e a troca).
 - **Migração = `prisma migrate deploy`** no estágio `migrador` (serviço `migrar`, perfil `ferramentas`): aplica só o
   pendente, nunca reseta. Nunca `db push` nem `migrate reset` em produção.
 - **Imagem `app`**: standalone + `.next/static` + o worker do DeepSeek (`deepseek-pow-worker.mjs` e o `-hash.js` que

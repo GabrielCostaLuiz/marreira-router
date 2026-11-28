@@ -8,6 +8,25 @@ name: ${COMPOSE_PROJECT_NAME:-mrouter}
 x-banco: &banco
   DATABASE_URL: postgresql://mrouter:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env.prod}@postgres:5432/mrouter
 
+# A app como roda: o serviço `app` e a `ponte` do deploy sem queda são a mesma imagem com a mesma configuração.
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME:-mrouter}-app:latest
+  depends_on:
+    postgres:
+      condition: service_healthy
+  env_file: ${ENV_FILE:-.env.prod}
+  environment:
+    <<: *banco
+  volumes:
+    - dados-do-motor:/app/data
+  # Sem privilégio extra: a app (Node como usuário `node`, porta 20140) não precisa de capacidade nenhuma do kernel nem
+  # de virar root por setuid. Teto de processos e threads contra fork descontrolado (o worker do DeepSeek é thread).
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  pids_limit: 512
+  # Streams longos (raciocínio de minutos) terminam antes de o container ser derrubado numa atualização.
+  stop_grace_period: 60s
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -25,28 +44,25 @@ services:
       retries: 30
 
   app:
+    <<: *app
     build:
       context: .
       target: app
-    image: ${COMPOSE_PROJECT_NAME:-mrouter}-app:latest
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    env_file: ${ENV_FILE:-.env.prod}
-    environment:
-      <<: *banco
     ports:
       - '127.0.0.1:${MR_PORTA:-20140}:20140'
-    volumes:
-      - dados-do-motor:/app/data
-    # Sem privilégio extra: a app (Node como usuário `node`, porta 20140) não precisa de capacidade nenhuma do kernel nem
-    # de virar root por setuid. Teto de processos e threads contra fork descontrolado (o worker do DeepSeek é thread).
-    cap_drop: [ALL]
-    security_opt: ['no-new-privileges:true']
-    pids_limit: 512
-    # Streams longos (raciocínio de minutos) terminam antes de o container ser derrubado numa atualização.
-    stop_grace_period: 60s
+
+  # Deploy sem queda (só com o Traefik da rede edge, ver docker-compose.edge.yml): a versão nova sobe aqui primeiro,
+  # com o mesmo nome na rede; a app troca de versão enquanto a ponte atende, e a ponte sai depois. Sem porta no host.
+  ponte:
+    <<: *app
+    profiles: ['ponte']
+    restart: 'no'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:20140/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
   # Ferramenta: aplica as migrações pendentes (`prisma migrate deploy`). Só roda quando chamada (perfil).
   migrar:

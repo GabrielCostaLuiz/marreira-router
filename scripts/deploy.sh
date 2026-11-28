@@ -10,6 +10,11 @@
 #      deploy para aqui e a versão anterior continua atendendo;
 #   5. app nova no ar e health check em /api/health (exige 200).
 #
+# Sem queda quando a app atende pelo Traefik da rede edge (docker-compose.edge.yml no MR_COMPOSE_EXTRA, o horus): antes
+# do passo 5 a versão nova sobe como `ponte`, com o mesmo nome na rede, e o Traefik passa a mandar para as duas. A app
+# antiga sai (termina os streams em curso; conexão nova cai na ponte), a nova sobe no lugar dela, e só então a ponte
+# sai. Sem o edge (proxy reverso pela porta do host), o passo 5 troca direto, com a queda de alguns segundos.
+#
 # Variáveis: BRANCH (main), ENV_FILE (.env.prod), APP_DIR (a pasta do repositório), SEM_GIT=1 (pula o passo 1:
 # só para testar uma cópia local sem remoto).
 set -euo pipefail
@@ -56,12 +61,40 @@ bash scripts/backup.sh || falha "o backup não validou; nada foi migrado nem tro
 passo "Migrações (prisma migrate deploy)"
 dc --profile ferramentas run --rm migrar || falha "a migração falhou; o banco não foi apagado e a versão anterior segue no ar. Veja o erro acima."
 
+sem_queda=0
+[[ " ${ARQUIVOS_DO_COMPOSE[*]} " == *" docker-compose.edge.yml "* ]] && sem_queda=1
+
+saude_da_ponte() { docker inspect -f '{{.State.Health.Status}}' "$(dc --profile ponte ps -q ponte)" 2>/dev/null || echo ausente; }
+if [[ "$sem_queda" == 1 ]]; then
+  passo "Ponte: a versão nova atende junto com a antiga"
+  dc --profile ponte up -d --no-deps --force-recreate ponte
+  for _ in $(seq 1 60); do
+    [[ "$(saude_da_ponte)" == healthy ]] && break
+    sleep 2
+  done
+  if [[ "$(saude_da_ponte)" != healthy ]]; then
+    dc --profile ponte logs --tail 80 ponte >&2 || true
+    dc --profile ponte rm -sf ponte >/dev/null 2>&1 || true
+    falha "a versão nova não ficou saudável na ponte em 120 s; a antiga segue no ar sem ter sido tocada."
+  fi
+fi
+
 passo "App nova"
-dc up -d --remove-orphans app
+if [[ "$sem_queda" == 1 ]]; then
+  # Sem --remove-orphans: a ponte (perfil) seguiria de pé, mas não é hora de mexer em mais nada.
+  dc up -d --no-deps app
+else
+  dc up -d --remove-orphans app
+fi
 
 passo "Health check em http://127.0.0.1:$APP_PORT/api/health"
 for _ in $(seq 1 45); do
   if curl -fsS -m 5 "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1; then
+    if [[ "$sem_queda" == 1 ]]; then
+      passo "Ponte sai (termina o que estiver atendendo)"
+      dc --profile ponte stop ponte >/dev/null 2>&1 || true
+      dc --profile ponte rm -f ponte >/dev/null 2>&1 || true
+    fi
     printf '\nDeploy concluído: %s no ar.\n' "$(git rev-parse --short HEAD 2>/dev/null || echo 'versão atual')"
     usuarios="$(dc exec -T postgres psql -U mrouter -d mrouter -At -c 'SELECT count(*) FROM "User"' 2>/dev/null || echo '?')"
     if [[ "$usuarios" == 0 ]]; then
@@ -79,4 +112,6 @@ for _ in $(seq 1 45); do
   sleep 2
 done
 dc logs --tail 80 app >&2 || true
+# A ponte (a mesma versão nova) fica de pé atendendo: o tráfego não cai enquanto alguém olha a app.
+[[ "$sem_queda" == 1 && "$(saude_da_ponte)" == healthy ]] && echo "A ponte segue atendendo com a versão nova; a app não subiu." >&2
 falha "a app não respondeu 200 em /api/health em 90 s."

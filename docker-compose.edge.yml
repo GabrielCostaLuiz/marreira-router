@@ -7,6 +7,12 @@ services:
       default: {}
       edge:
         aliases: [mrouter-app]
+  # A ponte do deploy sem queda atende pelo MESMO nome: enquanto as duas estão de pé, o Traefik manda para qualquer uma.
+  ponte:
+    networks:
+      default: {}
+      edge:
+        aliases: [mrouter-app]
 
 networks:
   edge:
