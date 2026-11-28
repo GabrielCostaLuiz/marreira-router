@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: 'Chave de API' };
 export default async function DetalheDaChave({ params }: { params: Promise<{ id: string }> }) {
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
-  const detalhe = await detalheDaChave((await params).id, agora);
+  const detalhe = await detalheDaChave((await params).id, agora, { comRequisicoes: pode(usuario.papel, 'requisicoes.ver') });
   if (!detalhe) notFound();
   const { chave: k, alcance, recentes } = detalhe;
   const { configuracao } = await obterFoto();
@@ -101,47 +101,49 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
               <dd>{rotuloDosModelos(k.modelos)}</dd>
             </dl>
           </Cartao>
-          <Cartao
-            titulo="Últimas requisições desta chave"
-            corpo="colado"
-            acoes={
-              <Link className="btn btn--ghost btn--sm" href={urlDasRequisicoes({ chave: k.id })}>
-                Abrir registro
-                <Icone nome="arrow-right" />
-              </Link>
-            }
-          >
-            {recentes.length ? (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Hora</th>
-                      <th>Pedido</th>
-                      <th>Rota</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentes.map((r) => (
-                      <tr key={r.id}>
-                        <td className="t-mono">
-                          <Link href={urlDasRequisicoes({ chave: k.id, id: r.id })}>{datas.hora(r.at)}</Link>
-                        </td>
-                        <td className="t-mono t-sm">{r.requestedModel}</td>
-                        <td className="t-mono t-sm">{r.conta ?? <span className="t-stop">{motivoLegivel(r.blockReason)}</span>}</td>
-                        <td>
-                          <SeloDeStatus status={r.status} />
-                        </td>
+          {recentes && (
+            <Cartao
+              titulo="Últimas requisições desta chave"
+              corpo="colado"
+              acoes={
+                <Link className="btn btn--ghost btn--sm" href={urlDasRequisicoes({ chave: k.id })}>
+                  Abrir registro
+                  <Icone nome="arrow-right" />
+                </Link>
+              }
+            >
+              {recentes.length ? (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Hora</th>
+                        <th>Pedido</th>
+                        <th>Rota</th>
+                        <th>Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <Vazio icone="list" titulo="Sem requisições ainda" texto="Assim que a chave for usada, as chamadas aparecem aqui." />
-            )}
-          </Cartao>
+                    </thead>
+                    <tbody>
+                      {recentes.map((r) => (
+                        <tr key={r.id}>
+                          <td className="t-mono">
+                            <Link href={urlDasRequisicoes({ chave: k.id, id: r.id })}>{datas.hora(r.at)}</Link>
+                          </td>
+                          <td className="t-mono t-sm">{r.requestedModel}</td>
+                          <td className="t-mono t-sm">{r.conta ?? <span className="t-stop">{motivoLegivel(r.blockReason)}</span>}</td>
+                          <td>
+                            <SeloDeStatus status={r.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <Vazio icone="list" titulo="Sem requisições ainda" texto="Assim que a chave for usada, as chamadas aparecem aqui." />
+              )}
+            </Cartao>
+          )}
         </div>
         <aside className="stack-6">
           <Cartao titulo="Limites">
