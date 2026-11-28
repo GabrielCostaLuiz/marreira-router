@@ -94,8 +94,15 @@ export const esquemaSegurancaDaChave = z.object({
    * nome de conta e a mensagem crua do provedor, que um app de terceiro não precisa ver.
    */
   diagnostico: z.boolean().default(false),
+  /**
+   * API nativa do ElevenLabs (`/v1/elevenlabs/*`). `desligado` (padrão) recusa; `gerar` libera leitura (GET) e os
+   * endpoints de geração (fala, transcrição, efeitos, música…); `tudo` libera qualquer chamada, inclusive clonar e
+   * apagar vozes, dublagem e agentes, que mexem na conta do ElevenLabs.
+   */
+  elevenlabs: z.enum(['desligado', 'gerar', 'tudo']).default('desligado'),
 });
 export type SegurancaDaChave = z.infer<typeof esquemaSegurancaDaChave>;
+export type NivelElevenLabs = SegurancaDaChave['elevenlabs'];
 
 /** Configuração do provedor (coluna `Provider.config`). */
 export const esquemaConfigDoProvedor = z.object({

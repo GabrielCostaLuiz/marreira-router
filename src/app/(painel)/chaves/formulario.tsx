@@ -39,6 +39,12 @@ const VALIDADES = [
   ['0', 'Nunca'],
 ] as const;
 
+const NIVEIS_ELEVENLABS: Array<[SegurancaDaChave['elevenlabs'], string]> = [
+  ['desligado', 'Desligada'],
+  ['gerar', 'Só gerar: fala, transcrição, efeitos, música, troca de voz e leitura'],
+  ['tudo', 'Tudo: também clonar e apagar vozes, dublagem e agentes'],
+];
+
 const texto = (n: number | null | undefined) => (n == null || n === 0 ? '' : String(n));
 const linhas = (s: string) =>
   s
@@ -78,6 +84,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
   const [validade, setValidade] = useState(editando ? '-1' : '90');
   const [ips, setIps] = useState((inicial?.seguranca.ips ?? []).join('\n'));
   const [diagnostico, setDiagnostico] = useState(inicial?.seguranca.diagnostico ?? false);
+  const [elevenlabs, setElevenlabs] = useState<SegurancaDaChave['elevenlabs']>(inicial?.seguranca.elevenlabs ?? 'desligado');
   const [enviando, setEnviando] = useState(false);
 
   const contas = useMemo(() => dados.provedores.flatMap((p) => p.contas), [dados]);
@@ -117,7 +124,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
       escopo,
       modelos: { mode: modoModelos, list: modoModelos === 'list' ? lista : modoModelos === 'pattern' ? linhas(padrao) : [], combos, forced: forcado || null },
       limites: { rpm: numero(rpm) ?? 0, tpm: numero(tpm) ?? 0, conc: numero(conc) ?? 0, budgetDayUsd: numero(tetoDia), budgetMonthUsd: numero(tetoMes), onBudget: noTeto },
-      seguranca: { ...(inicial?.seguranca ?? { pii: false, guard: true, logBodies: false }), ips: linhas(ips), origins: inicial?.seguranca.origins ?? [], diagnostico },
+      seguranca: { ...(inicial?.seguranca ?? { pii: false, guard: true, logBodies: false }), ips: linhas(ips), origins: inicial?.seguranca.origins ?? [], diagnostico, elevenlabs },
       expiraEmDias: Number(validade),
     };
     setEnviando(true);
@@ -468,6 +475,23 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
               </div>
               <Interruptor nome="diagnostico" ligado={diagnostico} rotuloAcessivel="Diagnóstico pela API" aoMudar={setDiagnostico} />
             </div>
+            {dados.elevenlabs || elevenlabs !== 'desligado' ? (
+              <fieldset className="field">
+                <legend className="field__label">API nativa do ElevenLabs</legend>
+                <div className="seg seg--stack" role="radiogroup">
+                  {NIVEIS_ELEVENLABS.map(([v, r]) => (
+                    <label key={v}>
+                      <input type="radio" name="elevenlabs" checked={elevenlabs === v} onChange={() => setElevenlabs(v)} />
+                      {r}
+                    </label>
+                  ))}
+                </div>
+                <span className="field__hint">
+                  Em <code>/v1/elevenlabs/*</code>, com o SDK oficial apontado para o roteador. “Tudo” deixa a chave clonar e apagar vozes, criar dublagens e agentes na conta do
+                  ElevenLabs.
+                </span>
+              </fieldset>
+            ) : null}
           </div>
         </section>
       </div>

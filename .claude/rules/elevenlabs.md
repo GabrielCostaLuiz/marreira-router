@@ -25,3 +25,6 @@ O resto da API é nosso, em `src/upstream/elevenlabs.ts`. Endereço e cabeçalho
 - **Chave restrita** é um caso real: a de produção nasceu com tudo em "Sem Acesso". Permissão que falta é recusa da
   chave, não da conta (`permissaoQueFalta` em `@/engine/falhas`): espera só o modelo, e a mensagem diz qual liberar.
   Para o "Testar conta", a lista de vozes negada por permissão prova que a chave vale (`semVozes`).
+- **Nível da chave do roteador** (`seguranca.elevenlabs`, 28/11/2026): `desligado` (padrão, inclusive nas chaves que
+  já existiam), `gerar` (GET em qualquer caminho e POST nos endpoints de geração) e `tudo` (qualquer chamada: clonar e
+  apagar vozes, dublagem, agentes). O formulário só mostra a escolha quando a instância tem ElevenLabs.

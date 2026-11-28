@@ -187,7 +187,7 @@ export async function dadosDoFormulario() {
   const [provedores, pools, combos, modelos, virtuais, equipe] = await Promise.all([
     db().provider.findMany({
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, kind: true, autoRoute: true, accounts: { orderBy: [{ priority: 'asc' }, { alias: 'asc' }], select: { id: true, alias: true, label: true, plan: true, status: true, tags: true } } },
+      select: { id: true, upstreamId: true, name: true, kind: true, autoRoute: true, accounts: { orderBy: [{ priority: 'asc' }, { alias: 'asc' }], select: { id: true, alias: true, label: true, plan: true, status: true, tags: true } } },
     }),
     db().pool.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, members: { select: { accountId: true } } } }),
     db().combo.findMany({ orderBy: { id: 'asc' }, select: { id: true, description: true } }),
@@ -205,6 +205,8 @@ export async function dadosDoFormulario() {
         contas: p.accounts.map((a) => ({ id: a.id, provedorId: p.id, alias: a.alias, rotulo: a.label, plano: a.plan, status: a.status, tags: a.tags })),
       }),
     ),
+    /** A instância tem ElevenLabs: o formulário mostra o nível da API nativa dele. */
+    elevenlabs: provedores.some((p) => p.upstreamId === 'elevenlabs'),
     pools: pools.map((p) => ({ id: p.id, nome: p.name, membros: p.members.map((m) => m.accountId) })),
     combos: combos.map((c) => ({ id: c.id, descricao: c.description })),
     modelos: modelos.map((m) => m.id),
