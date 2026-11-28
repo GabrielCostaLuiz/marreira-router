@@ -267,9 +267,15 @@ export function TabelaDeContas({
         mensagem: (
           <div className="stack-3">
             <p>
-              A chave foi aceita em {ms(t.latenciaMs)}, sem gastar crédito: {vozes.length === 1 ? '1 voz disponível' : `${vozes.length} vozes disponíveis`}. Se a conta estava em espera ou com erro,
-              voltou para a rota.
+              A chave foi aceita em {ms(t.latenciaMs)}, sem gastar crédito
+              {t.semVozes ? '' : `: ${vozes.length === 1 ? '1 voz disponível' : `${vozes.length} vozes disponíveis`}`}. Se a conta estava em espera ou com erro, voltou para a rota.
             </p>
+            {t.semVozes ? (
+              <p className="t-muted">
+                A lista de vozes não veio: {t.semVozes}. Sem ela, o id da voz (copiado no site do ElevenLabs) vai direto em <code>voice</code>, e a fala depende só da permissão
+                de fala da mesma chave.
+              </p>
+            ) : null}
             {vozes.length ? (
               <>
                 <p className="t-muted">

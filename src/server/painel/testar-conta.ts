@@ -14,7 +14,18 @@ import { aplicarResultadoDaSonda, sondarUmaConta } from '@/server/tarefas/sondag
 import { Recusa, type Ator } from './acao';
 
 export type TesteDaConta =
-  | { ok: true; ref: string; modelo: string; em: number; latenciaMs: number; cota: JanelaLida[] | null; semCota: string | null; vozes: Voz[] | null }
+  | {
+      ok: true;
+      ref: string;
+      modelo: string;
+      em: number;
+      latenciaMs: number;
+      cota: JanelaLida[] | null;
+      semCota: string | null;
+      vozes: Voz[] | null;
+      /** A chave foi aceita, mas não pode listar as vozes (permissão que falta): o porquê. */
+      semVozes: string | null;
+    }
   | { ok: false; ref: string; modelo: string; em: number; status: number; mensagem: string; esperaAte: number | null; soOModelo: boolean; pedeLogin: boolean };
 
 export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaConta> {
@@ -32,7 +43,7 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
 
   const sonda = await sondarUmaConta({ id: `teste-${contaId}-${Date.now()}`, conta: { contaId, upstreamId: p.upstreamId, provedorId: p.id }, modelo, servidor });
   if (!sonda) throw new Recusa('Este provedor ainda não tem um teste que não gaste crédito. Use a conta numa requisição para conferir.', 'Sem teste sem custo');
-  const { resultado, vozes } = sonda;
+  const { resultado, vozes, semVozes = null } = sonda;
   const desfecho = aplicarResultadoDaSonda({ conta, modelo, resultado, servidor, fuso: foto.padroes.fuso });
 
   let teste: TesteDaConta;
@@ -47,7 +58,7 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
       semCota = `Não foi possível ler a cota: ${(erro as Error).message}`;
     }
     invalidarFoto();
-    teste = { ok: true, ref, modelo, em: Date.now(), latenciaMs: resultado.latenciaMs, cota, semCota, vozes };
+    teste = { ok: true, ref, modelo, em: Date.now(), latenciaMs: resultado.latenciaMs, cota, semCota, vozes, semVozes };
   } else {
     const falha = resultado.ok ? { status: 0, mensagem: '' } : resultado;
     teste = {
@@ -67,7 +78,9 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
     atorNome: ator.nome,
     acao: 'conta.testada',
     alvo: ref,
-    detalhe: teste.ok ? `respondeu em ${teste.latenciaMs} ms (${modelo})` : `${teste.status || 'sem resposta'} · ${teste.mensagem.slice(0, 120)}`,
+    detalhe: teste.ok
+      ? `respondeu em ${teste.latenciaMs} ms (${modelo})${teste.semVozes ? ` · sem a lista de vozes: ${teste.semVozes.slice(0, 80)}` : ''}`
+      : `${teste.status || 'sem resposta'} · ${teste.mensagem.slice(0, 120)}`,
     ip: ator.ip,
   });
   return teste;

@@ -217,6 +217,9 @@ async function testarFala(p: Linha, contaId: string, ref: string, modelo: string
   if (!vozes) throw new Recusa('Este provedor ainda não tem como escolher uma voz para o teste de fala.', 'Sem teste de fala');
   if (!vozes.ok) return falhou(vozes.status, vozes.mensagem);
   const voz = vozes.vozes[0];
+  // Chave sem permissão de listar vozes: o teste não tem como escolher uma. A fala pela API pode funcionar com o id
+  // da voz em `voice`; o painel não afirma nem nega isso sem gastar crédito.
+  if (!voz && vozes.semVozes) return falhou(401, `o teste usa a primeira voz da conta, e ${vozes.semVozes}. Pela API, com o id da voz em voice, a fala depende só da permissão de fala`);
   if (!voz) return falhou(0, 'a conta não tem nenhuma voz: adicione uma voz no ElevenLabs para testar a fala');
   const resultado = await chamarConta({
     id: `teste-modelo-${contaId}-${Date.now()}`,
