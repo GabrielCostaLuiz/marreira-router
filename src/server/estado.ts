@@ -3,7 +3,7 @@
 // assíncrona (o painel e um reinício leem de lá), sem segurar a resposta ao cliente.
 import { COTA_ALTA_PCT, pressao } from '@/engine/estrategias';
 import type { EfeitoNaConta } from '@/engine/falhas';
-import type { Conta, Estatistica, Foto } from '@/engine/tipos';
+import type { Conta, EsperaDoModelo, Estatistica, Foto } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
 import { db } from '@/server/db';
 
@@ -23,15 +23,28 @@ type Viva = {
   ultimoErro?: string | null;
   falhasSeguidas: number;
   sondar?: Sondar;
+  /** Espera por modelo vinda daqui (por cima da do banco): `null` = o sucesso desmentiu a espera gravada. */
+  esperas: Record<string, EsperaDoModelo | null>;
   latencias: number[];
   tokens: Array<{ em: number; n: number }>;
 };
+
+type Esperas = Record<string, EsperaDoModelo>;
+
+/** A espera por modelo valendo: a do banco com a viva por cima, sem as desmentidas e sem as vencidas. */
+function juntarEsperas(doBanco: Esperas, vivas: Record<string, EsperaDoModelo | null> | undefined, agora: number): Esperas {
+  const r: Esperas = {};
+  for (const [modelo, e] of Object.entries({ ...doBanco, ...vivas })) if (e && e.ate > agora) r[modelo] = e;
+  return r;
+}
 
 export class EstadoVivo {
   private readonly contas = new Map<string, Viva>();
   private readonly rodizios = new Map<string, number>();
   private readonly afinidades = new Map<string, { contaId: string; ate: number }>();
-  private readonly pendentes = new Map<string, Partial<Pick<Viva, 'status' | 'cooldownAte' | 'circuito' | 'ultimoErro'>> & { usadaEm?: number }>();
+  private readonly pendentes = new Map<string, Partial<Pick<Viva, 'status' | 'cooldownAte' | 'circuito' | 'ultimoErro'>> & { usadaEm?: number; esperas?: true }>();
+  /** A espera por modelo do banco, como veio na última foto: a gravação manda o mapa inteiro (banco + viva). */
+  private readonly esperasDoBanco = new Map<string, Esperas>();
   private gravando: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly gravar: (contaId: string, mudanca: Record<string, unknown>) => Promise<void> = gravarNoBanco) {}
@@ -39,7 +52,7 @@ export class EstadoVivo {
   private viva(contaId: string): Viva {
     let v = this.contas.get(contaId);
     if (!v) {
-      v = { falhasSeguidas: 0, latencias: [], tokens: [] };
+      v = { falhasSeguidas: 0, esperas: {}, latencias: [], tokens: [] };
       this.contas.set(contaId, v);
     }
     return v;
@@ -51,6 +64,7 @@ export class EstadoVivo {
    */
   sobrepor(foto: Foto, agora: number): Foto {
     const contas = foto.contas.map((c) => {
+      this.esperasDoBanco.set(c.id, c.esperasPorModelo);
       const v = this.contas.get(c.id);
       const mesclada: Conta = v
         ? {
@@ -59,8 +73,9 @@ export class EstadoVivo {
             cooldownAte: v.cooldownAte !== undefined ? v.cooldownAte : c.cooldownAte,
             circuito: v.circuito ?? c.circuito,
             ultimoErro: v.ultimoErro !== undefined ? v.ultimoErro : c.ultimoErro,
+            esperasPorModelo: juntarEsperas(c.esperasPorModelo, v.esperas, agora),
           }
-        : c;
+        : { ...c, esperasPorModelo: juntarEsperas(c.esperasPorModelo, undefined, agora) };
       const comCota: Conta = mesclada.status === 'ok' && pressao(mesclada) >= COTA_ALTA_PCT ? { ...mesclada, status: 'warn' } : mesclada;
       if (comCota.circuito === 'open' && comCota.status !== 'error' && comCota.cooldownAte !== null && comCota.cooldownAte <= agora) {
         return { ...comCota, circuito: 'half' as const };
@@ -106,7 +121,8 @@ export class EstadoVivo {
   /**
    * Falha numa tentativa: conta a falha (5xx/tempo) e aplica o efeito que o motor decidiu. Com o modelo, marca a conta
    * para a sondagem quando o efeito pede confirmação (renovação anunciada longe, circuito aberto); a marca só sai num
-   * sucesso, então um 429 seguinte sem a hora anunciada não a apaga.
+   * sucesso, então um 429 seguinte sem a hora anunciada não a apaga. Efeito por modelo (cota, 403) põe em espera SÓ
+   * aquele modelo: a conta segue servindo os outros.
    */
   registrarFalha(contaId: string, efeito: EfeitoNaConta | null, contaComoFalhaSeguida: boolean, modelo?: string): void {
     const v = this.viva(contaId);
@@ -114,6 +130,12 @@ export class EstadoVivo {
     if (!efeito) return;
     if (modelo && efeito.renovacaoAnunciada) v.sondar = { modelo, motivo: 'renovacao' };
     else if (modelo && efeito.circuito === 'open' && efeito.status !== 'error') v.sondar = { modelo, motivo: 'circuito' };
+    if (efeito.porModelo && modelo && efeito.cooldownAte !== undefined) {
+      v.esperas[modelo] = { ate: efeito.cooldownAte, erro: efeito.ultimoErro };
+      v.ultimoErro = efeito.ultimoErro;
+      this.agendar(contaId, { ultimoErro: efeito.ultimoErro, esperas: true });
+      return;
+    }
     const mudanca: Partial<Viva> = { ultimoErro: efeito.ultimoErro };
     if (efeito.status) mudanca.status = efeito.status;
     if (efeito.cooldownAte !== undefined) mudanca.cooldownAte = efeito.cooldownAte;
@@ -123,23 +145,27 @@ export class EstadoVivo {
   }
 
   /**
-   * Sucesso: zera falhas e anota a latência. Limpa só o que o sucesso desmente (espera, erro, circuito): `warn`
-   * (cota alta, informada pela leitura de cota) continua valendo.
+   * Sucesso: zera falhas e anota a latência. Limpa só o que o sucesso desmente (espera da conta, espera DO MODELO
+   * servido, erro, circuito): `warn` (cota alta, da leitura de cota) e a espera dos outros modelos continuam valendo.
    */
-  registrarSucesso(contaId: string, agora: number, latenciaMs: number, atual: Pick<Conta, 'status' | 'circuito'>): void {
+  registrarSucesso(contaId: string, agora: number, latenciaMs: number, atual: Pick<Conta, 'status' | 'circuito'>, modelo?: string): void {
     const v = this.viva(contaId);
     v.latencias.push(latenciaMs);
     if (v.latencias.length > AMOSTRAS_DE_LATENCIA) v.latencias.shift();
-    this.desmentir(contaId, v, atual);
+    this.desmentir(contaId, v, atual, modelo);
     this.agendar(contaId, { usadaEm: agora });
   }
 
   /** A sondagem confirmou que a conta voltou: limpa como um sucesso, sem entrar na latência (a sonda é mínima). */
-  sondagemConfirmou(contaId: string, atual: Pick<Conta, 'status' | 'circuito'>): void {
-    this.desmentir(contaId, this.viva(contaId), atual);
+  sondagemConfirmou(contaId: string, atual: Pick<Conta, 'status' | 'circuito'>, modelo?: string): void {
+    this.desmentir(contaId, this.viva(contaId), atual, modelo);
   }
 
-  private desmentir(contaId: string, v: Viva, atual: Pick<Conta, 'status' | 'circuito'>): void {
+  private desmentir(contaId: string, v: Viva, atual: Pick<Conta, 'status' | 'circuito'>, modelo?: string): void {
+    if (modelo && (v.esperas[modelo] || this.esperasDoBanco.get(contaId)?.[modelo])) {
+      v.esperas[modelo] = null;
+      this.agendar(contaId, { esperas: true });
+    }
     const desmentido = v.falhasSeguidas > 0 || atual.circuito !== 'closed' || atual.status === 'cooldown' || atual.status === 'error';
     v.falhasSeguidas = 0;
     delete v.sondar;
@@ -156,10 +182,17 @@ export class EstadoVivo {
   paraSondar(foto: Foto, agora: number): Array<Sondar & { contaId: string }> {
     const r: Array<Sondar & { contaId: string }> = [];
     for (const c of foto.contas) {
-      const s = this.contas.get(c.id)?.sondar;
-      if (!s || c.status === 'paused' || c.status === 'error') continue;
+      const v = this.contas.get(c.id);
+      const s = v?.sondar;
+      if (!v || !s || c.status === 'paused' || c.status === 'error') continue;
       if (c.cooldownAte !== null && c.cooldownAte > agora) continue;
-      if (s.motivo === 'renovacao' ? c.status === 'cooldown' : c.circuito !== 'closed') r.push({ contaId: c.id, ...s });
+      if (s.motivo === 'circuito') {
+        if (c.circuito !== 'closed') r.push({ contaId: c.id, ...s });
+        continue;
+      }
+      // Renovação anunciada: a espera do modelo venceu e nenhum sucesso a desmentiu (ou a da conta inteira, legado).
+      const doModelo = v.esperas[s.modelo];
+      if (doModelo ? doModelo.ate <= agora : c.status === 'cooldown') r.push({ contaId: c.id, ...s });
     }
     return r;
   }
@@ -190,6 +223,7 @@ export class EstadoVivo {
       delete v.circuito;
       delete v.ultimoErro;
       delete v.sondar;
+      v.esperas = {};
       v.falhasSeguidas = 0;
     }
     const p = this.pendentes.get(contaId);
@@ -220,6 +254,7 @@ export class EstadoVivo {
     this.gravando = null;
     const lote = [...this.pendentes];
     this.pendentes.clear();
+    const agora = Date.now();
     await Promise.all(
       lote.map(async ([contaId, m]) => {
         const dados: Record<string, unknown> = {};
@@ -228,6 +263,8 @@ export class EstadoVivo {
         if (m.circuito !== undefined) dados.circuit = m.circuito;
         if (m.ultimoErro !== undefined) dados.lastError = m.ultimoErro;
         if (m.usadaEm !== undefined) dados.lastUsedAt = new Date(m.usadaEm);
+        // O mapa inteiro (banco + viva), sem as vencidas: a coluna é um Json só.
+        if (m.esperas) dados.modelCooldowns = juntarEsperas(this.esperasDoBanco.get(contaId) ?? {}, this.contas.get(contaId)?.esperas, agora);
         try {
           await this.gravar(contaId, dados);
         } catch (erro) {

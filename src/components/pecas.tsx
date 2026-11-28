@@ -2,7 +2,7 @@
 // estado de conta, medidor, vazio, interruptor. Servem tanto a componente de servidor quanto de cliente.
 import Image from 'next/image';
 import type { ReactNode } from 'react';
-import { pct } from '@/lib/formato';
+import { daqui, pct } from '@/lib/formato';
 import { CIRCUITO, ESTADO_DA_CONTA, estadoDaRequisicao, type Lamp } from '@/lib/rotulos';
 import { Icone, type NomeDoIcone } from './icone';
 
@@ -70,6 +70,27 @@ export function EstadoDaConta({ status, volta }: { status: keyof typeof ESTADO_D
       {e.rotulo}
       {status === 'cooldown' && volta ? <span className="t-faint"> · volta {volta}</span> : null}
     </Estado>
+  );
+}
+
+/**
+ * Os modelos em espera numa conta que segue servindo os outros (cota ou acesso negado num modelo só). O erro que a pôs
+ * em espera fica no `title`.
+ */
+export function EsperasDosModelos({ esperas, agora }: { esperas: Record<string, { ate: number; erro: string }>; agora: number }) {
+  const itens = Object.entries(esperas).filter(([, e]) => e.ate > agora);
+  if (!itens.length) return null;
+  return (
+    <ul className="stack-1 t-xs">
+      {itens.map(([modelo, e]) => (
+        <li key={modelo} title={e.erro}>
+          <Estado lamp="hold">
+            <span className="t-mono">{modelo}</span>
+            <span className="t-faint"> em espera · volta {daqui(e.ate, agora)}</span>
+          </Estado>
+        </li>
+      ))}
+    </ul>
   );
 }
 

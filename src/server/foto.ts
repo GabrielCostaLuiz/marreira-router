@@ -4,7 +4,7 @@
 // O estado VIVO das contas (espera, circuito) vem por cima, do `estado.ts`. As credenciais ficam fora da foto (nem são
 // lidas aqui): o motor nunca as vê; `proxy/credenciais.ts` as decifra só na hora da tentativa.
 import type { Estrategia as EstrategiaDoBanco } from '@/generated/prisma/client';
-import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfiguracao, esquemaEscopoDaChave, esquemaLimitesDaChave, esquemaModelosDaChave, esquemaSegurancaDaChave, type Configuracao, type Estrategia, type PortaoDeAvanco } from '@/engine/esquemas';
+import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfiguracao, esquemaEsperasPorModelo, esquemaEscopoDaChave, esquemaLimitesDaChave, esquemaModelosDaChave, esquemaSegurancaDaChave, type Configuracao, type Estrategia, type PortaoDeAvanco } from '@/engine/esquemas';
 import { esquemaAcao, esquemaCondicoes, type Regra } from '@/engine/regras';
 import type { Chave, Foto } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
@@ -86,6 +86,7 @@ async function tirarFoto(): Promise<FotoDoServidor> {
       ultimoErro: c.lastError,
       circuito: c.circuit,
       cotas: c.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
+      esperasPorModelo: lerJson(esquemaEsperasPorModelo, c.modelCooldowns, `Account ${c.id}.modelCooldowns`) ?? {},
     })),
     pools: pools.map((p) => ({ id: p.id, nome: p.name, estrategia: estrategiaDoBanco(p.strategy), sticky: p.sticky, membros: p.members.map((m) => m.accountId) })),
     modelos: modelos.map((m) => ({ id: m.id, nome: m.name, contexto: m.contextTokens, capacidades: m.capabilities, precoEntrada: Number(m.priceInPerM), precoSaida: Number(m.priceOutPerM) })),

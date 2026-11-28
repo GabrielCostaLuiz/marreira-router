@@ -36,6 +36,9 @@ export type Provedor = {
 
 export type JanelaDeCota = { rotulo: string; usadoPct: number; renovaEm: Instante | null };
 
+/** Espera de UM modelo numa conta (cota do modelo, modelo fora do plano): a conta segue servindo os outros. */
+export type EsperaDoModelo = { ate: Instante; erro: string };
+
 export type Conta = {
   id: string;
   provedorId: string;
@@ -49,6 +52,8 @@ export type Conta = {
   ultimoErro: string | null;
   circuito: 'closed' | 'half' | 'open';
   cotas: JanelaDeCota[];
+  /** Modelo → espera. A espera da conta inteira (401, circuito, 9router importado) fica em `status`/`cooldownAte`. */
+  esperasPorModelo: Record<string, EsperaDoModelo>;
 };
 
 export type Pool = { id: string; nome: string; estrategia: Estrategia; sticky: boolean; membros: string[] };

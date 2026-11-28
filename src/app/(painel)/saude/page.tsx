@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Osso } from '@/components/esqueleto';
 import { ESTADO_DO_BLOCO, FaixaDeDisponibilidade, Linhas, type BlocoDeDisponibilidade } from '@/components/graficos';
-import { CabecalhoDaPagina, EstadoDaConta, EstadoDoCircuito, Lampada, Vazio } from '@/components/pecas';
+import { CabecalhoDaPagina, EsperasDosModelos, EstadoDaConta, EstadoDoCircuito, Lampada, Vazio } from '@/components/pecas';
 import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { daqui, ha, ms, noFuso, pct } from '@/lib/formato';
 import { urlDasRequisicoes } from '@/lib/url';
@@ -104,7 +104,10 @@ export default async function Saude({ searchParams }: Props) {
                               {c.erro}
                             </span>
                           ) : (
-                            <EstadoDaConta status={c.status} volta={c.cooldownAte ? daqui(c.cooldownAte, agora) : null} />
+                            <>
+                              <EstadoDaConta status={c.status} volta={c.cooldownAte ? daqui(c.cooldownAte, agora) : null} />
+                              <EsperasDosModelos esperas={c.esperasPorModelo} agora={agora} />
+                            </>
                           )}
                         </span>
                       </td>

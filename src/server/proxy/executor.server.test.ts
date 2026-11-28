@@ -169,9 +169,14 @@ describe('chat/completions', () => {
     expect(diario[0]).toMatchObject({ accountId: 'conta-fa-boa', model: 'modelo-a', requests: 2 });
 
     await estadoVivo().descarregar();
+    // O 429 põe em espera SÓ o modelo pedido: a conta segue servindo os outros (o `modelLock_` do 9router).
     const ruim = await db().account.findUniqueOrThrow({ where: { id: 'conta-fa-ruim' } });
-    expect(ruim.status).toBe('cooldown');
-    expect(ruim.cooldownUntil).not.toBeNull();
+    expect(ruim.status).toBe('ok');
+    expect(ruim.cooldownUntil).toBeNull();
+    const esperas = ruim.modelCooldowns as Record<string, { ate: number; erro: string }>;
+    expect(Object.keys(esperas)).toEqual(['modelo-a']);
+    expect(esperas['modelo-a']!.ate).toBeGreaterThan(Date.now());
+    expect(esperas['modelo-a']!.erro).toContain('429');
   });
 
   it('5xx passageiro: repete na MESMA conta (novas tentativas do provedor) e serve sem trocar de conta', async () => {

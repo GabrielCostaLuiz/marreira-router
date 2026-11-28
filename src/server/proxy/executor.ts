@@ -485,7 +485,7 @@ function entregar(
   const { estado, foto } = ctx;
   const agora = Date.now();
   const servida = foto.contas.find((c) => c.id === candidata.contaId);
-  if (servida) estado.registrarSucesso(candidata.contaId, agora, resultado.latenciaMs, servida);
+  if (servida) estado.registrarSucesso(candidata.contaId, agora, resultado.latenciaMs, servida, estagio.modelo);
   estado.avancarRodizio(estagio.chaveDoAlvo);
   if (ctx.sessao && estagio.sticky) estado.lembrar(ctx.sessao, estagio.chaveDoAlvo, candidata.contaId, agora);
 

@@ -64,12 +64,12 @@ export function aplicarResultadoDaSonda(a: { conta: Conta; modelo: string; resul
   const estado = estadoVivo();
   if (resultado.ok) {
     void resultado.resposta.body?.cancel().catch(() => undefined);
-    estado.sondagemConfirmou(conta.id, conta);
+    estado.sondagemConfirmou(conta.id, conta, a.modelo);
     return { voltou: true };
   }
   const classe = classificarFalha({ status: resultado.status, mensagem: resultado.mensagem, estourouTempo: resultado.estourouTempo });
   if (classe === 'client' || classe === 'context') {
-    estado.sondagemConfirmou(conta.id, conta);
+    estado.sondagemConfirmou(conta.id, conta, a.modelo);
     return { voltou: true };
   }
   const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';

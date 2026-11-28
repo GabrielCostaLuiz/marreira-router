@@ -284,7 +284,7 @@ export async function pausarConta(id: string, ator: Ator) {
 /** Volta a conta para a rota: retoma a pausada, tira da espera, fecha o circuito e limpa o último erro. */
 export async function religarConta(id: string, ator: Ator) {
   const conta = await contaOuRecusa(id);
-  await db().account.update({ where: { id }, data: { status: 'ok', circuit: 'closed', cooldownUntil: null, lastError: null } });
+  await db().account.update({ where: { id }, data: { status: 'ok', circuit: 'closed', cooldownUntil: null, modelCooldowns: {}, lastError: null } });
   mudouOEstado(id);
   await auditar({
     atorId: ator.id,
@@ -329,6 +329,7 @@ async function gravarCredencialDaConta(conta: Awaited<ReturnType<typeof contaOuR
       status: conta.status === 'paused' ? 'paused' : 'ok',
       circuit: 'closed',
       cooldownUntil: null,
+      modelCooldowns: {},
       lastError: null,
     },
   });
@@ -471,6 +472,7 @@ export async function listarProvedores(agora = Date.now()) {
           status: v?.status ?? a.status,
           circuito: v?.circuito ?? a.circuit,
           cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
+          esperasPorModelo: v?.esperasPorModelo ?? {},
           cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
           ...(uso.get(a.id) ?? { requisicoes: 0, tokens: 0 }),
         };
@@ -550,6 +552,7 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         status: v?.status ?? a.status,
         circuito: v?.circuito ?? a.circuit,
         cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
+        esperasPorModelo: v?.esperasPorModelo ?? {},
         ultimoErro: v ? v.ultimoErro : a.lastError,
         tokenExpiraEm: a.tokenExpiresAt?.getTime() ?? null,
         ultimoUso: a.lastUsedAt?.getTime() ?? null,

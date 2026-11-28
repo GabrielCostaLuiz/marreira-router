@@ -60,6 +60,9 @@ export type ModelosDaChave = z.infer<typeof esquemaModelosDaChave>;
 const inteiroNaoNegativo = z.number().int().min(0);
 const dolares = z.number().min(0);
 
+/** Coluna `Account.modelCooldowns`: modelo → até quando (ms) e o erro que a pôs em espera. */
+export const esquemaEsperasPorModelo = z.record(idNaoVazio, z.object({ ate: inteiroNaoNegativo, erro: z.string() }));
+
 export const esquemaLimitesDaChave = z.object({
   /** Requisições por minuto (0 = sem limite). */
   rpm: inteiroNaoNegativo.default(0),

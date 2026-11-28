@@ -171,12 +171,14 @@ describe('Testar conta (a mesma sonda, por clique no painel)', () => {
     expect(await db().auditLog.findFirst({ where: { action: 'conta.testada', target: 'fa@boa' } })).not.toBeNull();
   });
 
-  it('429 no teste põe a conta em espera, como numa requisição', async () => {
+  it('429 no teste põe o modelo testado em espera na conta, como numa requisição', async () => {
     const { testarConta } = await import('@/server/painel/testar-conta');
     const r = await testarConta('conta-429', dono);
-    expect(r).toMatchObject({ ok: false, status: 429, pedeLogin: false });
+    expect(r).toMatchObject({ ok: false, status: 429, pedeLogin: false, soOModelo: true });
     expect(r.ok === false && r.esperaAte).toBeGreaterThan(Date.now());
-    expect(await contaAgora('conta-429')).toMatchObject({ status: 'cooldown' });
+    const conta = await contaAgora('conta-429');
+    expect(conta.status).toBe('ok');
+    expect(Object.keys(conta.esperasPorModelo)).toEqual([r.modelo]);
   });
 
   it('conta com credencial recusada que voltou: o teste a tira do erro; pausada continua pausada', async () => {

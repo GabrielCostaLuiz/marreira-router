@@ -91,6 +91,7 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
       status: v?.status ?? a.status,
       circuito: v?.circuito ?? a.circuit,
       cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
+      esperasPorModelo: v?.esperasPorModelo ?? {},
       erro: v ? v.ultimoErro : a.lastError,
       tokenExpiraEm: a.tokenExpiresAt?.getTime() ?? null,
       cota: maxCota,
@@ -104,7 +105,11 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
     const href = `/provedores/${e.provedorId}`;
     if (e.status === 'error') atencao.push({ lamp: 'stop', titulo: `${e.ref} está fora da rota`, texto: e.erro ?? 'A conta falhou e saiu da rota.', href, acao: 'Ver conta' });
     else if (e.status === 'cooldown') atencao.push({ lamp: 'hold', titulo: `${e.ref} em espera`, texto: `${e.cooldownAte ? `Volta sozinha ${daqui(e.cooldownAte, agora)}` : 'Volta sozinha'}; o tráfego já foi para as outras contas.`, href, acao: 'Ver conta' });
-    else if (e.status !== 'paused' && e.circuito === 'open') atencao.push({ lamp: 'stop', titulo: `${e.ref} com o circuito aberto`, texto: 'Falhou seguidas vezes; o roteador tenta de novo sozinho depois da espera.', href, acao: 'Ver conta' });
+    else if (e.status !== 'paused' && Object.keys(e.esperasPorModelo).length) {
+      const [modelo, espera] = Object.entries(e.esperasPorModelo).sort((x, y) => x[1].ate - y[1].ate)[0]!;
+      const n = Object.keys(e.esperasPorModelo).length;
+      atencao.push({ lamp: 'hold', titulo: `${e.ref}: ${n === 1 ? `${modelo} em espera` : `${n} modelos em espera`}`, texto: `${modelo} volta sozinho ${daqui(espera.ate, agora)}; os outros modelos da conta seguem servindo.`, href, acao: 'Ver conta' });
+    } else if (e.status !== 'paused' && e.circuito === 'open') atencao.push({ lamp: 'stop', titulo: `${e.ref} com o circuito aberto`, texto: 'Falhou seguidas vezes; o roteador tenta de novo sozinho depois da espera.', href, acao: 'Ver conta' });
     else if (e.status !== 'paused' && e.cota && e.cota.usadoPct >= 85) {
       atencao.push({ lamp: 'caution', titulo: `${e.ref} com ${pct(e.cota.usadoPct)} da cota`, texto: `${e.cota.rotulo}${e.cota.renovaEm ? `, renova ${daqui(e.cota.renovaEm, agora)}` : ''}. A estratégia ciente de cota está poupando esta conta.`, href, acao: 'Ver conta' });
     }

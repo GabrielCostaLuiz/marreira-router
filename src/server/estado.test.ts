@@ -28,3 +28,65 @@ describe('estado vivo: gravação em série', () => {
     await segunda;
   });
 });
+
+describe('estado vivo: espera por modelo', () => {
+  const conta = (esperasPorModelo: Record<string, { ate: number; erro: string }> = {}) => ({
+    id: 'c1', provedorId: 'cc', alias: 'a', rotulo: 'a', tags: [], prioridade: 1, peso: 100, status: 'ok' as const,
+    cooldownAte: null, ultimoErro: null, circuito: 'closed' as const, cotas: [], esperasPorModelo,
+  });
+  const foto = (c = conta()) => ({ provedores: [], contas: [c], pools: [], modelos: [], modelosVirtuais: [], combos: [], regras: [], padroes: { estrategia: 'priority' as const, timeoutS: 60, retries: 0, fuso: 'UTC' }, estatisticas: {} });
+  // A gravação descarta a espera vencida pelo relógio de verdade: os instantes partem de agora.
+  const T = Date.now();
+  const cota = { status: 'cooldown' as const, cooldownAte: T + 60_000, ultimoErro: '429 · cota do opus', porModelo: true as const };
+
+  it('cota de um modelo põe em espera SÓ ele; a conta segue ok e o banco recebe o mapa', async () => {
+    const gravados: Array<Record<string, unknown>> = [];
+    const estado = new EstadoVivo(async (_c, dados) => void gravados.push(dados));
+    estado.sobrepor(foto(), T);
+    estado.registrarFalha('c1', cota, false, 'opus');
+    const c = estado.sobrepor(foto(), T).contas[0]!;
+    expect(c.status).toBe('ok');
+    expect(c.cooldownAte).toBeNull();
+    expect(c.esperasPorModelo).toEqual({ opus: { ate: T + 60_000, erro: '429 · cota do opus' } });
+    await estado.descarregar();
+    expect(gravados[0]).toMatchObject({ lastError: '429 · cota do opus', modelCooldowns: { opus: { ate: T + 60_000, erro: '429 · cota do opus' } } });
+    expect(gravados[0]).not.toHaveProperty('status');
+    expect(gravados[0]).not.toHaveProperty('cooldownUntil');
+  });
+
+  it('sucesso no MESMO modelo desmente a espera (também a que veio do banco); em outro modelo, não', async () => {
+    const gravados: Array<Record<string, unknown>> = [];
+    const estado = new EstadoVivo(async (_c, dados) => void gravados.push(dados));
+    const doBanco = conta({ opus: { ate: T + 60_000, erro: '429' }, sonnet: { ate: T + 60_000, erro: '429' } });
+    estado.sobrepor(foto(doBanco), T);
+    estado.registrarSucesso('c1', T + 1, 100, doBanco, 'haiku');
+    expect(Object.keys(estado.sobrepor(foto(doBanco), T + 1).contas[0]!.esperasPorModelo)).toEqual(['opus', 'sonnet']);
+    estado.registrarSucesso('c1', T + 2, 100, doBanco, 'opus');
+    expect(Object.keys(estado.sobrepor(foto(doBanco), T + 2).contas[0]!.esperasPorModelo)).toEqual(['sonnet']);
+    await estado.descarregar();
+    expect(gravados.at(-1)).toMatchObject({ modelCooldowns: { sonnet: { ate: T + 60_000, erro: '429' } } });
+  });
+
+  it('espera vencida some da foto; a renovação anunciada leva à sondagem do modelo', () => {
+    const estado = new EstadoVivo(async () => undefined);
+    estado.sobrepor(foto(), T);
+    estado.registrarFalha('c1', { ...cota, renovacaoAnunciada: T + 9_000_000 }, false, 'opus');
+    expect(estado.paraSondar(estado.sobrepor(foto(), T + 30_000), T + 30_000)).toEqual([]);
+    const depois = estado.sobrepor(foto(), T + 62_000);
+    expect(depois.contas[0]!.esperasPorModelo).toEqual({});
+    expect(estado.paraSondar(depois, T + 62_000)).toEqual([{ contaId: 'c1', modelo: 'opus', motivo: 'renovacao' }]);
+  });
+
+  it('sem o modelo (chamada antiga), o efeito por modelo vale para a conta inteira', () => {
+    const estado = new EstadoVivo(async () => undefined);
+    estado.registrarFalha('c1', cota, false);
+    expect(estado.sobrepor(foto(), T).contas[0]).toMatchObject({ status: 'cooldown', cooldownAte: T + 60_000, esperasPorModelo: {} });
+  });
+
+  it('o admin mexeu na conta (redefinir): some a espera viva dos modelos', () => {
+    const estado = new EstadoVivo(async () => undefined);
+    estado.registrarFalha('c1', cota, false, 'opus');
+    estado.redefinir('c1');
+    expect(estado.sobrepor(foto(), T).contas[0]!.esperasPorModelo).toEqual({});
+  });
+});

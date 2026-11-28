@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { MenuDeAcoes, type ItemDoMenu } from '@/components/menu-de-acoes';
-import { EstadoDaConta, EstadoDoCircuito, Medidor } from '@/components/pecas';
+import { EsperasDosModelos, EstadoDaConta, EstadoDoCircuito, Medidor } from '@/components/pecas';
 import { useResultado } from '@/components/resultado';
 import { daqui, ha, ms, num, pct, plural, tokens } from '@/lib/formato';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
@@ -325,7 +325,7 @@ export function TabelaDeContas({
           <p>
             <code>{t.modelo}</code> · {t.status || 'sem resposta'} · {t.mensagem}
           </p>
-          <p>{t.pedeLogin ? 'O provedor recusou a credencial: a conta saiu da rota até alguém entrar de novo nela.' : t.esperaAte ? `A conta ficou em espera e volta a ser tentada ${daqui(t.esperaAte, t.em)}.` : 'A falha foi registrada na conta.'}</p>
+          <p>{t.pedeLogin ? 'O provedor recusou a credencial: a conta saiu da rota até alguém entrar de novo nela.' : t.esperaAte ? (t.soOModelo ? `O ${t.modelo} ficou em espera nesta conta e volta a ser tentado ${daqui(t.esperaAte, t.em)}; os outros modelos dela seguem servindo.` : `A conta ficou em espera e volta a ser tentada ${daqui(t.esperaAte, t.em)}.`) : 'A falha foi registrada na conta.'}</p>
         </div>
       ),
     });
@@ -427,6 +427,7 @@ export function TabelaDeContas({
                   <div className="stack-2">
                     <span>{c.plano ?? '—'}</span>
                     <EstadoDaConta status={c.status} volta={c.cooldownAte ? daqui(c.cooldownAte, agora) : null} />
+                    <EsperasDosModelos esperas={c.esperasPorModelo} agora={agora} />
                     {c.circuito !== 'closed' ? <EstadoDoCircuito circuito={c.circuito} comNome /> : null}
                     {c.tokenExpiraEm ? <span className="t-xs t-faint">token renova {daqui(c.tokenExpiraEm, agora)}</span> : null}
                   </div>
