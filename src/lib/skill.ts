@@ -23,6 +23,8 @@ const ERROS: Array<[string, string, string]> = [
   ['401', '`chave_invalida`, `chave_revogada`, `chave_expirada`', 'A chave do roteador não vale. Peça outra a quem administra; não tente de novo com a mesma.'],
   ['402', '`orcamento_esgotado`', 'A chave atingiu o teto de gasto do dia ou do mês.'],
   ['403', '`modelo_fora_da_chave`, `seletor_recusado`, `ip_recusado`, `diagnostico_desligado`', 'A chave não libera esse modelo, não deixa escolher conta, não aceita este IP ou não tem o diagnóstico ligado.'],
+  ['403', '`elevenlabs_desligado`, `elevenlabs_so_geracao`', 'A chave não tem a API nativa do ElevenLabs ligada, ou só gera e lê (criar, mudar ou apagar pede o nível "Tudo"). Quem administra muda na chave.'],
+  ['400/413', '`caminho_invalido`, `corpo_grande`', 'Na API nativa do ElevenLabs: o caminho precisa começar pela versão (`/v1/elevenlabs/v1/...`), e o corpo tem teto de 100 MB.'],
   ['404', '`modelo_desconhecido`, `provedor_desconhecido`, `combo_desconhecido`', 'Ninguém serve esse nome. Liste com `GET /v1/models` e use um dos ids.'],
   ['429', '`limite_da_chave`, `upstream_quota`', 'Limite por minuto da chave, ou cota esgotada em todas as contas. Espere o `Retry-After` (segundos) e repita.'],
   ['502/504', '`upstream_5xx`, `upstream_timeout`', 'O provedor falhou ou não respondeu em todas as contas que o roteador tentou. Repetir depois costuma resolver.'],
@@ -61,7 +63,7 @@ orçamento), então duas chaves podem ver listas de modelos diferentes.
 
 Vai num destes cabeçalhos (todos valem em qualquer rota):
 
-${tabela(['Cabeçalho', 'Quem usa'], [['`Authorization: Bearer mr_live_…`', 'OpenAI, Codex, Cursor, OpenCode, a maioria'], ['`x-api-key: mr_live_…`', 'Anthropic, Claude Code'], ['`x-goog-api-key: mr_live_…`', 'Google, Gemini CLI']])}
+${tabela(['Cabeçalho', 'Quem usa'], [['`Authorization: Bearer mr_live_…`', 'OpenAI, Codex, Cursor, OpenCode, a maioria'], ['`x-api-key: mr_live_…`', 'Anthropic, Claude Code'], ['`x-goog-api-key: mr_live_…`', 'Google, Gemini CLI'], ['`xi-api-key: mr_live_…`', 'SDK do ElevenLabs']])}
 
 Regras para o agente: a chave entra por variável de ambiente (\`MR_KEY\`) ou arquivo fora do repositório, nunca num
 arquivo versionado, num comando que fica no histórico ou numa resposta. Não grave a configuração global da ferramenta
@@ -165,6 +167,29 @@ const cliente = new OpenAI({ baseURL: '${v1}', apiKey: process.env.MR_KEY });
 // Anthropic (TypeScript): base SEM o /v1
 import Anthropic from '@anthropic-ai/sdk';
 const claude = new Anthropic({ baseURL: '${base}', apiKey: process.env.MR_KEY });`)}
+
+### ElevenLabs completo (API nativa)
+
+Fala e transcrição também passam pelas rotas compatíveis (\`/v1/audio/*\`). Todo o resto do ElevenLabs (clonar e criar
+voz, música, efeitos, troca de voz, isolamento, dublagem, agentes, histórico) passa por \`${v1}/elevenlabs\`, que
+repassa a chamada da API oficial como veio, com a conta do roteador. É o SDK oficial, só com outro endereço:
+
+${bloco('python', `import os
+from elevenlabs.client import ElevenLabs
+cliente = ElevenLabs(base_url="${v1}/elevenlabs", api_key=os.environ["MR_KEY"])`)}
+
+${bloco('ts', `import { ElevenLabsClient } from '@elevenlabs/elevenlabs-js';
+const eleven = new ElevenLabsClient({ baseUrl: '${v1}/elevenlabs', apiKey: process.env.MR_KEY });`)}
+
+- A chave precisa da API nativa ligada: "Só gerar" (ler e gerar) ou "Tudo" (também criar e apagar vozes, dublagens e
+  agentes). Sem ela, 403 \`elevenlabs_desligado\`.
+- Vozes, dublagens e agentes moram numa conta do ElevenLabs. Com mais de uma conta, fixe a conta com
+  \`X-MR-Accounts: <apelido>\` (a chave precisa deixar o cliente escolher conta). Só a geração troca de conta se uma
+  falhar.
+- WebSocket não passa (texto em tempo real, Scribe em tempo real, conversa com agente). Peça pela passagem a URL
+  assinada ou o token de uso único (\`/v1/convai/conversation/get-signed-url\`, \`/v1/single-use-token/...\`) e
+  conecte direto no ElevenLabs.
+- Erro do pedido (400, 404, 422) volta como o ElevenLabs mandou. O consumo é em créditos da conta, que o painel mostra.
 
 ## Depurar
 

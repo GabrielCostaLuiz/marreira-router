@@ -8,7 +8,7 @@ import { ipDoCliente, saltosDeProxy } from './pedido-http';
 import { respostaDeErro } from './respostas';
 
 const SEM_CACHE = { 'Cache-Control': 'no-store' };
-const MENSAGEM_SEM_CHAVE = 'Falta uma chave de API válida do Marreira Router (Authorization: Bearer mr_live_… ou x-api-key).';
+const MENSAGEM_SEM_CHAVE = 'Falta uma chave de API válida do Marreira Router (Authorization: Bearer mr_live_…, x-api-key ou xi-api-key).';
 
 export async function listarModelos(request: Request): Promise<Response> {
   const formato = request.headers.has('anthropic-version') ? 'anthropic' : 'openai';

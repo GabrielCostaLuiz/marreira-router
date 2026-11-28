@@ -54,7 +54,9 @@ lê, decifra só na tentativa e renova antes de expirar.
 - **Diagnóstico só com a chave liberada** (`seguranca.diagnostico`, 27/11/2026): `X-MR-Dry-Run` sem ele é 403
   `diagnostico_desligado` (nunca ignorado: a chamada iria ao provedor), e `X-MR-Explain` sem ele só não devolve o rastro.
   O plano do dry-run passa por `planoParaOCliente`: conta fora do escopo da chave não aparece (o Simulador mostra).
-- **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `cookie`, `x-mr-*`.
+- **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `xi-api-key`, `cookie`,
+  `x-mr-*`. Na passagem nativa do ElevenLabs vale o contrário: só uma lista permitida segue (`content-type`, `accept`,
+  `accept-language`).
 - **IP do cliente:** o Next só preenche `X-Forwarded-For` quando o pedido chega sem ele; se o cliente manda, passa
   intacto (medido por HTTP em 26/11/2026). Exposto direto (`MR_PROXIES_CONFIAVEIS=0`) o IP é desconhecido e a chave
   com lista de IPs falha FECHADA, com a mensagem dizendo por quê. Atrás de N proxies, vale o item escrito pelo mais
@@ -73,6 +75,10 @@ lê, decifra só na tentativa e renova antes de expirar.
   (`costUsd`); assinatura, grátis e local registram 0 e o equivalente (`equivUsd`) pelo preço do catálogo.
 - **O `usage` devolvido AO CLIENTE segue com +2000 tokens** (`BUFFER_TOKENS` do motor): mantido de propósito, é a
   margem para o cliente compactar antes de estourar num provedor de contexto menor. O registro interno é o real.
+- **Passagem nativa** (`/v1/elevenlabs/*`, 28/11/2026): `atender(..., nativo)` com o pedido CRU (o corpo fica em bytes,
+  até 100 MB, para repetir em outra conta), o modelo `<prefixo>/<recurso>[.<método>]` e a chave planejada com
+  `modelos: all` (quem decide o alcance é `seguranca.elevenlabs`). A tentativa é `chamarElevenLabs` no lugar do motor, e
+  a entrega é `entregarCru` (stream pedaço a pedaço, sem keep-alive). Detalhes em `.claude/rules/elevenlabs.md`.
 - **Mídia** (`/v1/embeddings`, `/v1/images/generations`, `/v1/audio/speech`, `/v1/audio/transcriptions`): mesma rota de
   chave, plano, failover e registro do chat; o serviço por endpoint é `SERVICO_DO_ENDPOINT` e quem o faz,
   `serveOServico` (o mesmo teste do handler do motor). Provedor que não faz fica FORA da rota com o motivo; se nenhum

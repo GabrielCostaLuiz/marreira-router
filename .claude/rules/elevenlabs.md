@@ -28,3 +28,15 @@ O resto da API é nosso, em `src/upstream/elevenlabs.ts`. Endereço e cabeçalho
 - **Nível da chave do roteador** (`seguranca.elevenlabs`, 28/11/2026): `desligado` (padrão, inclusive nas chaves que
   já existiam), `gerar` (GET em qualquer caminho e POST nos endpoints de geração) e `tudo` (qualquer chamada: clonar e
   apagar vozes, dublagem, agentes). O formulário só mostra a escolha quando a instância tem ElevenLabs.
+- **Passagem nativa** (`/v1/elevenlabs/<versão>/<caminho>`, 28/11/2026), em `src/server/proxy/elevenlabs.ts`:
+  - **Caminho** montado dos segmentos e conferido (`lerCaminhoElevenLabs`): começa pela versão, sem `.`, `..`,
+    segmento vazio ou barra; `chamarElevenLabs` ainda confere que a URL não saiu da origem e usa `redirect: 'manual'`.
+  - **Resultado:** 401/403/408/429, 5xx e rede são falha da conta. O resto dos 4xx volta ao cliente como veio (o SDK
+    precisa do `detail`), e o 401 por permissão que falta também: a chave vale, e o cliente vê o que liberar.
+  - **Troca de conta só na geração** (lista `GERACAO`: fala, transcrição, efeitos, música, troca de voz, isolamento,
+    diálogo, alinhamento, prévias de voz). Fora dela, uma tentativa só: um POST que cria algo nunca se repete, e voz,
+    dublagem e agente moram numa conta. Com mais de uma conta, fixar pelo `X-MR-Accounts`.
+  - **Modelo** `<recurso>` no GET e `<recurso>.<método>` no resto: uma permissão de escrita que falta não trava a
+    leitura do mesmo recurso. É o que aparece no registro e no uso diário.
+  - **Sem custo no registro** (o ElevenLabs cobra em créditos; a cota mostra). WebSocket não passa: o caminho é pedir a
+    URL assinada ou o token de uso único pela passagem e conectar direto.

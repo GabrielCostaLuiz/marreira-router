@@ -14,6 +14,7 @@ import { logDaArea } from '@/lib/log';
 import { estadoVivo, type EstadoVivo } from '@/server/estado';
 import { obterFoto, type FotoDoServidor } from '@/server/foto';
 import {
+  chamarElevenLabs,
   chamarMidia,
   comoChegaOSchema,
   comTentativa,
@@ -31,6 +32,8 @@ import {
   SERVICO_DO_ENDPOINT,
   sessaoDoCliente,
   type CredenciaisDoMotor,
+  type ResultadoDoChatCore,
+  type ResultadoNativo,
   type ServicoDeMidia,
   type UsoDeTokens,
 } from '@/upstream';
@@ -56,7 +59,7 @@ const MAX_TENTATIVAS = 10;
 /** Sem stream, o motor só devolve quando a geração inteira acabou: o prazo do estágio não pode cortar resposta longa. */
 const PRAZO_MINIMO_SEM_STREAM_S = 300;
 /** Cabeçalhos do cliente que nunca seguem para o provedor (a chave do Marreira Router, cookies, os nossos X-MR-*). */
-const CABECALHOS_QUE_NAO_SEGUEM = /^(authorization|x-api-key|x-goog-api-key|cookie|x-mr-.*)$/i;
+const CABECALHOS_QUE_NAO_SEGUEM = /^(authorization|x-api-key|x-goog-api-key|xi-api-key|cookie|x-mr-.*)$/i;
 
 export type Resultado =
   | { ok: true; resposta: Response; latenciaMs: number; uso: () => UsoDeTokens | null }
@@ -83,6 +86,8 @@ type Contexto = {
   pedeSchema: boolean;
   /** Cancela quando o cliente fecha a conexão (o Next aborta o `request.signal`): para o laço e o provedor. */
   sinal: AbortSignal;
+  /** Passagem nativa: o pedido cru (método, caminho, bytes do corpo). Null nas rotas compatíveis. */
+  nativo: (PedidoNativo & { corpo: ArrayBuffer | null }) | null;
   registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'rastro' | 'tentativas'>;
 };
 
@@ -97,7 +102,55 @@ export type PedidoInterno = { chave: Chave; ip: string | null };
 /** No formato Gemini o modelo e o stream vêm do CAMINHO (`models/{modelo}:streamGenerateContent`), não do corpo. */
 export type PedidoGemini = { modelo: string; stream: boolean };
 
-export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno, gemini?: PedidoGemini): Promise<Response> {
+/**
+ * Passagem nativa (`/v1/elevenlabs/*`): o pedido segue CRU ao provedor, sem tradução, pela mesma rota de chave, plano,
+ * troca de conta e registro. Quem monta é `src/server/proxy/elevenlabs.ts` (caminho conferido, nível da chave).
+ */
+export type PedidoNativo = {
+  /** O provedor no motor (`elevenlabs`): só ele serve o pedido. */
+  upstreamId: string;
+  nomeDoServico: string;
+  metodo: string;
+  /** `/v1/text-to-speech/<voz>`, já montado e conferido. */
+  caminho: string;
+  consulta: string;
+  /** O "modelo" do pedido (recurso da API + método): separa a espera por modelo e o uso por serviço. */
+  recurso: string;
+  /** Só endpoint de geração sem estado troca de conta; o resto (criar, apagar, listar) é uma tentativa só. */
+  trocaDeConta: boolean;
+  /** Resposta em stream (`…/stream`): o prazo é o do provedor; sem stream, o mínimo de 300 s. */
+  emStream: boolean;
+  limiteDoCorpo: { bytes: number; mensagem: string };
+  /** O nível da chave alcança este pedido? Não = a recusa (403 com o código). */
+  recusaDaChave: (chave: Chave) => { codigo: string; mensagem: string } | null;
+};
+
+/** Lê o corpo cru até o limite, sem guardar mais que isso na memória. `null` = passou do limite. */
+async function lerCorpoCru(request: Request, limite: number): Promise<ArrayBuffer | null> {
+  if (!request.body) return new ArrayBuffer(0);
+  const leitor = request.body.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limite) {
+      void leitor.cancel().catch(() => undefined);
+      return null;
+    }
+    partes.push(value);
+  }
+  const junto = new Uint8Array(total);
+  let pos = 0;
+  for (const parte of partes) {
+    junto.set(parte, pos);
+    pos += parte.byteLength;
+  }
+  return junto.buffer;
+}
+
+export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno, gemini?: PedidoGemini, nativo?: PedidoNativo): Promise<Response> {
   const inicio = Date.now();
   const id = novoIdDeRequisicao();
   const erro = (http: number, mensagem: string, extra: Record<string, string> = {}, codigo?: string) =>
@@ -106,14 +159,26 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   const auth = interno ? { chave: interno.chave } : await autenticar(request.headers);
   if ('erro' in auth) {
     log.warn({ id, endpoint, motivo: auth.erro }, 'pedido sem chave válida');
-    return erro(401, auth.erro === 'ausente' ? `Falta a chave de API do Marreira Router (${gemini ? 'cabeçalho x-goog-api-key' : 'Authorization: Bearer mr_live_… ou x-api-key'}).` : 'Chave de API inválida.', {}, 'chave_invalida');
+    const onde = gemini ? 'cabeçalho x-goog-api-key' : nativo ? 'cabeçalho xi-api-key, como o SDK do ElevenLabs manda, ou Authorization: Bearer' : 'Authorization: Bearer mr_live_… ou x-api-key';
+    return erro(401, auth.erro === 'ausente' ? `Falta a chave de API do Marreira Router (${onde}).` : 'Chave de API inválida.', {}, 'chave_invalida');
   }
   const { chave } = auth;
+  const recusaDaChave = nativo?.recusaDaChave(chave);
+  if (recusaDaChave) return erro(403, recusaDaChave.mensagem, {}, recusaDaChave.codigo);
 
   const servico = servicoDo(endpoint);
   let corpo: Record<string, unknown>;
   let formulario: FormData | null = null;
-  if (servico === 'transcricao') {
+  let corpoNativo: ArrayBuffer | null = null;
+  if (nativo) {
+    // O corpo segue cru (JSON, multipart com o boundary, binário): guardado para poder repetir em outra conta.
+    corpo = {};
+    const declarado = Number(request.headers.get('content-length') ?? 0);
+    const semCorpo = nativo.metodo === 'GET' || nativo.metodo === 'HEAD';
+    const lido = declarado > nativo.limiteDoCorpo.bytes ? null : semCorpo ? new ArrayBuffer(0) : await lerCorpoCru(request, nativo.limiteDoCorpo.bytes);
+    if (!lido) return erro(413, nativo.limiteDoCorpo.mensagem, {}, 'corpo_grande');
+    corpoNativo = lido.byteLength ? lido : null;
+  } else if (servico === 'transcricao') {
     try {
       formulario = await request.formData();
     } catch {
@@ -133,8 +198,8 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   // A especificação (OpenAI e Anthropic) diz: sem `stream`, a resposta é JSON. O motor do 9router trata ausente como
   // stream; aqui o campo vai sempre explícito. Mídia não tem stream. No Gemini o stream vem do caminho e o corpo segue
   // sem `stream` (o motor sempre faz stream nesse formato; o executor junta os pedaços quando o cliente não pediu).
-  const querStream = gemini ? gemini.stream : !servico && corpo.stream === true;
-  if (!servico && !gemini) corpo.stream = querStream;
+  const querStream = gemini ? gemini.stream : !servico && !nativo && corpo.stream === true;
+  if (!servico && !gemini && !nativo) corpo.stream = querStream;
   if (endpoint === '/v1/responses/compact') corpo._compact = true;
 
   const servidor = await obterFoto();
@@ -153,9 +218,13 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   // Gemini entra como Antigravity: o tradutor dele aceita o corpo Gemini puro e tem ida e volta no motor.
   const formato = gemini ? FORMATS.ANTIGRAVITY : (detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI);
   const pedeSchema = pedeJsonSchema(corpo, formato);
+  // Nativo: o "modelo" é o recurso da API, com o prefixo do provedor (explícito, o planejador aceita fora da lista).
+  // A lista de modelos e o modelo fixo da chave não valem aqui: quem decide o alcance é o nível da chave.
+  const prefixoNativo = nativo ? foto.provedores.find((p) => p.upstreamId === nativo.upstreamId)?.id : undefined;
+  const modeloNativo = nativo ? (prefixoNativo ? `${prefixoNativo}/${nativo.recurso}` : nativo.recurso) : null;
   const pedido: Pedido = {
-    chave,
-    modelo: gemini ? gemini.modelo : typeof corpo.model === 'string' ? corpo.model : '',
+    chave: nativo ? { ...chave, modelos: { mode: 'all', list: [], combos: [], forced: null } } : chave,
+    modelo: modeloNativo ?? (gemini ? gemini.modelo : typeof corpo.model === 'string' ? corpo.model : ''),
     contasDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-accounts')),
     excluirDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-exclude')),
     estrategiaDoCabecalho: estrategiaDoCabecalho(request.headers.get('x-mr-strategy')),
@@ -165,7 +234,11 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     temImagem: temImagem(corpo),
     // Paulo, 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
     garanteSchema: pedeSchema ? (p) => comoChegaOSchema(p.upstreamId, formato) === 'nativo' : null,
-    servico: servico ? { nome: NOME_DO_SERVICO[servico], serve: (p) => serveOServico(p.upstreamId, servico) } : null,
+    servico: nativo
+      ? { nome: nativo.nomeDoServico, serve: (p) => p.upstreamId === nativo.upstreamId }
+      : servico
+        ? { nome: NOME_DO_SERVICO[servico], serve: (p) => serveOServico(p.upstreamId, servico) }
+        : null,
     sessao,
     ip: interno ? interno.ip : ipDoCliente(request.headers, saltosDeProxy()),
     gasto,
@@ -233,6 +306,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     explicar: chave.seguranca.diagnostico && cabecalhoLigado(request.headers.get('x-mr-explain')),
     pedeSchema,
     sinal: request.signal,
+    nativo: nativo ? { ...nativo, corpo: corpoNativo } : null,
     registroBase,
   };
   let entregueAoStream = false;
@@ -257,6 +331,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
   let ultima: { status: number; mensagem: string; classe: ClasseDeFalha; ref: string } | null = null;
   let menorVolta: number | null = null;
   const haProximo = (i: number) => plano.estagios.slice(i + 1).some((e) => e.candidatas.length > 0);
+  if (ctx.nativo) passos.push({ tipo: 'estagio', estado: 'info', titulo: 'Passagem nativa', detalhe: cortar(`${ctx.nativo.metodo} ${ctx.nativo.caminho}`, 300) });
   /** O cliente foi embora: nenhuma conta nova é chamada, e a tentativa cortada não conta como falha da conta. */
   const desistiu = () => {
     passos.push({ tipo: 'fim', estado: 'fail', titulo: 'O cliente desistiu', detalhe: 'A conexão fechou antes da resposta: o pedido ao provedor foi cancelado.' });
@@ -304,6 +379,9 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
         estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida, estagio.modelo);
         if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
         log.info({ id: ctx.id, conta: candidata.ref, modelo: estagio.modelo, status: r.status, classe }, 'tentativa falhou');
+        // Nativo fora da geração (criar, apagar, listar): nunca repete nem troca de conta. Um POST que cria algo não
+        // pode acontecer duas vezes, e o recurso (voz, dublagem, agente) mora numa conta só.
+        if (ctx.nativo && !ctx.nativo.trocaDeConta) break laco;
 
         if (tentativas.length >= MAX_TENTATIVAS || !repeteNaMesmaConta({ classe, feitas: repetidas, permitidas, circuitoAbriu: efeito?.circuito === 'open' })) break;
         passos.push({ tipo: 'tentativa', estado: 'info', titulo: `Nova tentativa em ${candidata.ref}`, detalhe: `${repetidas + 1}ª de ${permitidas} na mesma conta: erro ${r.status || 'sem resposta'} do provedor costuma passar.` });
@@ -376,9 +454,10 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
     formato: ctx.formato,
     cabecalhos: ctx.cabecalhos,
     userAgent: ctx.userAgent,
-    prazoS: ctx.querStream ? estagio.timeoutS : Math.max(estagio.timeoutS, PRAZO_MINIMO_SEM_STREAM_S),
+    prazoS: (ctx.nativo ? ctx.nativo.emStream : ctx.querStream) ? estagio.timeoutS : Math.max(estagio.timeoutS, PRAZO_MINIMO_SEM_STREAM_S),
     servidor: ctx.servidor,
     sinal: ctx.sinal,
+    nativo: ctx.nativo ? { metodo: ctx.nativo.metodo, caminho: ctx.nativo.caminho, consulta: ctx.nativo.consulta, corpo: ctx.nativo.corpo } : null,
   });
 }
 
@@ -397,6 +476,8 @@ export type ChamadaAConta = {
   servidor: FotoDoServidor;
   /** O cliente foi embora: cancela o pedido ao provedor (também durante o stream). */
   sinal?: AbortSignal;
+  /** Passagem nativa do ElevenLabs: a chamada crua, no lugar do motor. */
+  nativo?: { metodo: string; caminho: string; consulta: string; corpo: ArrayBuffer | null } | null;
 };
 
 export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
@@ -463,14 +544,19 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
       signal: cancelar.signal,
     });
 
-  const chamada = comTentativa({ id: c.id, aoUsar: (uso) => (medida.uso = uso) }, () =>
-    servico
-      ? chamarMidia({ servico, upstreamId: candidata.upstreamId, modelo: c.modelo, corpo: c.corpo, formulario: c.formulario ?? undefined, credenciais: credentials, aoRenovar }).then((r) => {
-          if (r.uso) medida.uso = r.uso;
-          return r;
-        })
-      : conversar(),
-  );
+  const chamadaPeloMotor = () =>
+    comTentativa({ id: c.id, aoUsar: (uso) => (medida.uso = uso) }, () =>
+      servico
+        ? chamarMidia({ servico, upstreamId: candidata.upstreamId, modelo: c.modelo, corpo: c.corpo, formulario: c.formulario ?? undefined, credenciais: credentials, aoRenovar }).then((r) => {
+            if (r.uso) medida.uso = r.uso;
+            return r;
+          })
+        : conversar(),
+    );
+  // Passagem nativa: a chamada crua à API do ElevenLabs, com o mesmo prazo, cancelamento e forma de resultado.
+  const chamada: Promise<ResultadoDoChatCore | ResultadoNativo> = c.nativo
+    ? chamarElevenLabs({ ...c.nativo, cabecalhos: c.cabecalhos, credenciais: credentials, sinal: cancelar.signal })
+    : chamadaPeloMotor();
 
   let relogio: ReturnType<typeof setTimeout> | undefined;
   const prazo = new Promise<'prazo'>((resolver) => {
@@ -565,6 +651,7 @@ function entregar(
   };
 
   const tipo = cabecalhos.get('content-type') ?? '';
+  if (ctx.nativo) return entregarCru(ctx, resultado.resposta, cabecalhos, a.entregarAoStream, fechar);
   const gemini = ctx.endpoint === ENDPOINT_GEMINI;
   if (gemini && !ctx.querStream) {
     // `generateContent` sem stream: o motor fez stream (sempre faz nesse formato); junta os pedaços numa resposta só.
@@ -597,4 +684,48 @@ function entregar(
     fechar(resultado.resposta.status, Date.now() - ctx.inicio);
     return new Response(bytes, { status: resultado.resposta.status, headers: cabecalhos });
   });
+}
+
+/**
+ * A resposta da passagem nativa, como veio (áudio, JSON, SSE), sem keep-alive e sem juntar na memória: o corpo passa
+ * pedaço a pedaço, a vaga de concorrência fica presa até o fim, e o registro sai no fim (ou no cancelamento, 499).
+ */
+function entregarCru(ctx: Contexto, resposta: Response, cabecalhos: Headers, entregarAoStream: () => () => void, fechar: (status: number, primeiroTokenMs: number | null) => void): Response {
+  for (const nome of ['set-cookie', 'transfer-encoding', 'connection', 'keep-alive']) cabecalhos.delete(nome);
+  const liberar = entregarAoStream();
+  let primeiro: number | null = null;
+  let fechado = false;
+  const terminar = (status: number) => {
+    if (fechado) return;
+    fechado = true;
+    liberar();
+    fechar(status, primeiro);
+  };
+  if (!resposta.body) {
+    terminar(resposta.status);
+    return new Response(null, { status: resposta.status, headers: cabecalhos });
+  }
+  const leitor = resposta.body.getReader();
+  const corpo = new ReadableStream<Uint8Array>({
+    async pull(controle) {
+      try {
+        const { done, value } = await leitor.read();
+        if (done) {
+          terminar(resposta.status);
+          controle.close();
+          return;
+        }
+        primeiro ??= Date.now() - ctx.inicio;
+        controle.enqueue(value);
+      } catch (e) {
+        terminar(502);
+        controle.error(e);
+      }
+    },
+    cancel(motivo) {
+      terminar(499);
+      return leitor.cancel(motivo);
+    },
+  });
+  return new Response(corpo, { status: resposta.status, headers: cabecalhos });
 }

@@ -1,6 +1,7 @@
 // Autenticação da chave de API em `/v1/*` e o gasto dela (para o orçamento). A chave chega em `Authorization:
-// Bearer` (OpenAI, Codex, Cursor), `x-api-key` (Anthropic, Claude Code) ou `x-goog-api-key` (Gemini). A busca é pelo
-// HMAC no índice único; o resultado fica num cache curto para não ir ao banco a cada requisição.
+// Bearer` (OpenAI, Codex, Cursor), `x-api-key` (Anthropic, Claude Code), `x-goog-api-key` (Gemini) ou `xi-api-key`
+// (SDK do ElevenLabs). A busca é pelo HMAC no índice único; o resultado fica num cache curto para não ir ao banco a
+// cada requisição.
 import type { Chave } from '@/engine/tipos';
 import { pareceChaveDeApi } from '@/server/chaves-de-api';
 import { cofre } from '@/server/cofre';
@@ -14,7 +15,7 @@ const cache = new Map<string, { chave: Chave | null; ate: number }>();
 export function extrairChave(headers: Headers): string | null {
   const autorizacao = headers.get('authorization');
   if (autorizacao?.toLowerCase().startsWith('bearer ')) return autorizacao.slice(7).trim();
-  return headers.get('x-api-key')?.trim() || headers.get('x-goog-api-key')?.trim() || null;
+  return headers.get('x-api-key')?.trim() || headers.get('x-goog-api-key')?.trim() || headers.get('xi-api-key')?.trim() || null;
 }
 
 export type ResultadoDaAutenticacao = { chave: Chave } | { erro: 'ausente' | 'invalida' };
