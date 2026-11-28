@@ -7,6 +7,7 @@ import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
+import { itemDoCatalogo } from '@/upstream/catalogo';
 import type { Ator } from './acao';
 import {
   adicionarConta,
@@ -16,6 +17,7 @@ import {
   detalheDoProvedor,
   esquemaNovaConta,
   esquemaProvedorCompativel,
+  garantirProvedorDoCatalogo,
   listarProvedores,
   moverConta,
   pausarConta,
@@ -87,6 +89,13 @@ describe('conectar', () => {
     await expect(conectarConta('openrouter', nova({ credencial: { tipo: 'chave', valor: 'sk-or-v1-outra-chave' } }), ATOR)).rejects.toThrow(/Já existe a conta openrouter@trabalho/);
     const segunda = await adicionarConta('openrouter', nova({ alias: 'pessoal', credencial: { tipo: 'chave', valor: 'sk-or-v1-outra-chave' } }), ATOR);
     expect((await db().account.findUniqueOrThrow({ where: { id: segunda.contaId } })).priority).toBe(2);
+  });
+
+  it('assinatura nasce com afinidade de sessão (o cache de prompt fica na conta); chave de API, não', async () => {
+    const { provedor: assinatura } = await garantirProvedorDoCatalogo(itemDoCatalogo('claude')!, ATOR);
+    expect(assinatura).toMatchObject({ kind: 'oauth', sticky: true });
+    const { provedor: chave } = await garantirProvedorDoCatalogo(itemDoCatalogo('openrouter')!, ATOR);
+    expect(chave).toMatchObject({ kind: 'apikey', sticky: false });
   });
 
   it('servidor local guarda o endereço na credencial da conta; assinatura sem chave aponta para o login', async () => {

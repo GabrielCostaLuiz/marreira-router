@@ -39,6 +39,8 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
   sai com o motivo ("não faz embeddings"); nenhum na rota que faça = 400 `servico_sem_provedor`; quem faz só em espera = 503.
 - **Orçamento:** `null` = sem teto; `0` = só rotas sem custo por uso; teto estourado + `downgrade` = idem; + `block` = 402.
 - **Circuito meio-aberto** serve, mas vai para o fim (sondagem). **Afinidade** de sessão só em estágio `sticky`.
+  Assinatura (`kind = 'oauth'`) nasce com afinidade, e a migração de 27/11/2026 ligou nas que já existiam: trocar de
+  conta no meio da sessão perde o cache de prompt do provedor. Combo importado herda a do provedor.
 - **Falha:** erro do pedido (4xx) devolve na hora; contexto estourado não tenta outra conta com o mesmo modelo; o resto
   tenta a próxima conta do estágio até `tentativas` e só então avança, se o portão incluir a classe.
 - **Novas tentativas (`retries` do provedor)** repetem na MESMA conta só erro 5xx (`repeteNaMesmaConta`), com pausa de
