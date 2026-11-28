@@ -207,6 +207,19 @@ describe('estado das contas', () => {
     expect(refs(depois)).toEqual(['cc@pessoal']);
   });
 
+  it('espera de UM modelo tira a conta só daquele modelo: os outros modelos dela seguem servindo', () => {
+    const chave = chaveDeExemplo({ escopo: { providers: { cc: { mode: 'all' } }, clientSelect: true } });
+    const foto = fotoDeExemplo();
+    foto.contas = foto.contas.map((c) => (c.id === 'cc.principal' ? { ...c, esperasPorModelo: { 'claude-opus-5-5': { ate: AGORA + 20 * 60_000, erro: '429 · cota semanal do Opus' } } } : c));
+    const opus = planejar(foto, pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' }));
+    expect(refs(opus)).toEqual([]);
+    expect(motivoDe(opus, 'cc@principal')).toBe('claude-opus-5-5 em espera nesta conta até 10:50 (429 · cota semanal do Opus)');
+    expect(opus.bloqueio?.mensagem).toContain('A primeira conta volta às 10:50');
+    expect(refs(planejar(foto, pedidoDeExemplo({ chave, modelo: 'cc/claude-sonnet-5-5@principal' })))).toEqual(['cc@principal']);
+    // Vencida a espera, o modelo volta.
+    expect(refs(planejar(foto, pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal', agora: AGORA + 21 * 60_000 })))).toEqual(['cc@principal']);
+  });
+
   it('Kiro (fora do roteamento automático) só atende quando pedido pelo nome', () => {
     const auto = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'claude-sonnet-5-5' }));
     expect(motivoDe(auto, 'kr@gratis')).toContain('fora do roteamento automático');

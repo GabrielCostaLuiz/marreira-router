@@ -53,7 +53,7 @@ describe('efeitoNaConta', () => {
   const base = { status: 429, mensagem: 'Individual quota reached', agora: AGORA, esperaMaximaMin: 30, falhasSeguidas: 1, fuso: 'America/Manaus' };
 
   it('429 com renovação próxima: espera até ela', () => {
-    expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: AGORA + 10 * 60_000 })).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 10 * 60_000 });
+    expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: AGORA + 10 * 60_000 })).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 10 * 60_000, porModelo: true });
   });
 
   it('429 dizendo "volta em 158 h": espera só o teto e anota a renovação anunciada para a sondagem', () => {
@@ -67,19 +67,22 @@ describe('efeitoNaConta', () => {
     expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: null })?.cooldownAte).toBe(AGORA + 30 * 60_000);
   });
 
-  it('401: conta com erro e circuito aberto, pedindo login', () => {
-    expect(efeitoNaConta({ ...base, classe: 'auth', status: 401, renovaEm: null })).toMatchObject({ status: 'error', circuito: 'open' });
+  it('401: conta com erro e circuito aberto, pedindo login (a conta inteira, não só o modelo)', () => {
+    const efeito = efeitoNaConta({ ...base, classe: 'auth', status: 401, renovaEm: null });
+    expect(efeito).toMatchObject({ status: 'error', circuito: 'open' });
+    expect(efeito?.porModelo).toBeUndefined();
   });
 
   it('403 (modelo fora do plano, escopo): só espera, não desliga a conta', () => {
     const efeito = efeitoNaConta({ ...base, classe: 'auth', status: 403, renovaEm: null });
-    expect(efeito).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 30 * 60_000 });
+    expect(efeito).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 30 * 60_000, porModelo: true });
     expect(efeito?.circuito).toBeUndefined();
   });
 
   it('5xx: só anota até a 3ª falha seguida, aí abre o circuito', () => {
     expect(efeitoNaConta({ ...base, classe: '5xx', status: 500, renovaEm: null, falhasSeguidas: 2 })).toEqual({ ultimoErro: '500 · Individual quota reached' });
     expect(efeitoNaConta({ ...base, classe: '5xx', status: 500, renovaEm: null, falhasSeguidas: 3 })).toMatchObject({ circuito: 'open' });
+    expect(efeitoNaConta({ ...base, classe: '5xx', status: 500, renovaEm: null, falhasSeguidas: 3 })?.porModelo).toBeUndefined();
   });
 
   it('erro do pedido não mexe na conta', () => {

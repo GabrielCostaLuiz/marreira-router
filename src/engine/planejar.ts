@@ -341,6 +341,11 @@ export function planejar(foto: Foto, req: Pedido): Plano {
         fora(`em espera até ${hora(conta.cooldownAte, fuso)}${conta.ultimoErro ? ` (${conta.ultimoErro})` : ''}`);
         continue;
       }
+      const esperaDoModelo = conta.esperasPorModelo[bruto.modelo];
+      if (esperaDoModelo && esperaDoModelo.ate > req.agora) {
+        fora(`${bruto.modelo} em espera nesta conta até ${hora(esperaDoModelo.ate, fuso)} (${esperaDoModelo.erro})`);
+        continue;
+      }
       if (conta.status === 'error') {
         fora(`com erro${conta.ultimoErro ? ` (${conta.ultimoErro})` : ''}`);
         continue;
@@ -415,7 +420,13 @@ export function planejar(foto: Foto, req: Pedido): Plano {
     if (req.garanteSchema && !algumGaranteOSchema) {
       return bloquear({ http: 400, codigo: 'schema_sem_garantia', mensagem: MENSAGEM_SEM_SCHEMA }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
     }
-    const voltas = foto.contas.filter((c) => c.status === 'cooldown' && c.cooldownAte !== null && c.cooldownAte > req.agora).map((c) => c.cooldownAte as number);
+    const modelosDaRota = new Set(brutos.map((b) => b.modelo));
+    const voltas = foto.contas.flatMap((c) => [
+      ...(c.status === 'cooldown' && c.cooldownAte !== null && c.cooldownAte > req.agora ? [c.cooldownAte] : []),
+      ...Object.entries(c.esperasPorModelo)
+        .filter(([m, e]) => modelosDaRota.has(m) && e.ate > req.agora)
+        .map(([, e]) => e.ate),
+    ]);
     const volta = voltas.length ? ` A primeira conta volta às ${hora(Math.min(...voltas), fuso)}.` : '';
     return bloquear({ http: 503, codigo: 'sem_rota', mensagem: `Nenhuma conta disponível em nenhum estágio.${volta}` }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
   }

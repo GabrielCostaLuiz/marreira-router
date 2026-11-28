@@ -15,7 +15,7 @@ import { Recusa, type Ator } from './acao';
 
 export type TesteDaConta =
   | { ok: true; ref: string; modelo: string; em: number; latenciaMs: number; cota: JanelaLida[] | null; semCota: string | null; vozes: Voz[] | null }
-  | { ok: false; ref: string; modelo: string; em: number; status: number; mensagem: string; esperaAte: number | null; pedeLogin: boolean };
+  | { ok: false; ref: string; modelo: string; em: number; status: number; mensagem: string; esperaAte: number | null; soOModelo: boolean; pedeLogin: boolean };
 
 export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaConta> {
   const linha = await db().account.findUnique({ where: { id: contaId }, select: { id: true, alias: true, provider: { select: { id: true, upstreamId: true, models: true } } } });
@@ -58,6 +58,7 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
       status: falha.status,
       mensagem: mensagemLegivel(falha.mensagem).slice(0, 300),
       esperaAte: desfecho.efeito?.cooldownAte ?? null,
+      soOModelo: desfecho.efeito?.porModelo === true,
       pedeLogin: desfecho.efeito?.status === 'error',
     };
   }

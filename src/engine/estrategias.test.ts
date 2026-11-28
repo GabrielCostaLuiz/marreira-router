@@ -8,7 +8,7 @@ const AGORA = 1_800_000_000_000;
 const provedor = { id: 'cc', upstreamId: 'claude', nome: 'Claude Code', tipo: 'oauth' } as Provedor;
 const conta = (alias: string, extra: Partial<Conta> = {}): Conta => ({
   id: `cc.${alias}`, provedorId: 'cc', alias, rotulo: alias, tags: [], prioridade: 1, peso: 100,
-  status: 'ok', cooldownAte: null, ultimoErro: null, circuito: 'closed', cotas: [], ...extra,
+  status: 'ok', cooldownAte: null, ultimoErro: null, circuito: 'closed', cotas: [], esperasPorModelo: {}, ...extra,
 });
 const entrada = (c: Conta, extra: Partial<Entrada> = {}): Entrada => ({ conta: c, provedor, estatistica: undefined, custoZero: true, ...extra });
 

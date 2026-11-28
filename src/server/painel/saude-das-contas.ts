@@ -73,6 +73,7 @@ export async function saudeDasContas(provedorDoGrafico: string | null, agora = D
       status: v?.status ?? a.status,
       circuito: v?.circuito ?? a.circuit,
       cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
+      esperasPorModelo: v?.esperasPorModelo ?? {},
       erro: v ? v.ultimoErro : a.lastError,
       blocos: blocos.get(a.id) ?? Array<BlocoDeDisponibilidade>(BLOCOS).fill('off'),
       p50: e?.p50 === null || e?.p50 === undefined ? null : Number(e.p50),

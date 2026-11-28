@@ -75,6 +75,12 @@ export type EfeitoNaConta = {
   cooldownAte?: Instante;
   circuito?: 'open';
   ultimoErro: string;
+  /**
+   * A espera vale só para o MODELO da tentativa (`Conta.esperasPorModelo`), não para a conta: cota e acesso negado são
+   * por modelo (Antigravity tem cota por família; Copilot devolve 403 para modelo fora do plano). Os outros modelos da
+   * conta seguem servindo, como no `modelLock_<modelo>` do 9router.
+   */
+  porModelo?: true;
   /** Quando o provedor anunciou que a cota volta (pode ser dias): a sondagem confirma antes de esperar tanto. */
   renovacaoAnunciada?: Instante;
 };
@@ -107,6 +113,7 @@ export function efeitoNaConta(a: {
       return {
         status: 'cooldown',
         cooldownAte: ate,
+        porModelo: true,
         ultimoErro: anunciada ? `${resumo} (o provedor diz que volta em ${hora(anunciada, a.fuso)}; confirmando por sondagem)` : resumo,
         ...(anunciada ? { renovacaoAnunciada: anunciada } : {}),
       };
@@ -116,7 +123,7 @@ export function efeitoNaConta(a: {
       // 403 nem sempre é credencial morta (Copilot devolve 403 para modelo fora do plano; escopo de OAuth): espera e
       // tenta de novo depois, em vez de desligar a conta.
       if (a.status === 401) return { status: 'error', circuito: 'open', ultimoErro: `${resumo} (credencial recusada; refaça o login da conta)` };
-      return { status: 'cooldown', cooldownAte: a.agora + a.esperaMaximaMin * 60_000, ultimoErro: `${resumo} (acesso negado pelo provedor)` };
+      return { status: 'cooldown', cooldownAte: a.agora + a.esperaMaximaMin * 60_000, porModelo: true, ultimoErro: `${resumo} (acesso negado pelo provedor)` };
     case '5xx':
     case 'timeout':
       return a.falhasSeguidas >= FALHAS_PARA_ABRIR_O_CIRCUITO
