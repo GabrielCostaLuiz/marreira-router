@@ -102,7 +102,7 @@ export async function renovarSePreciso(upstreamId: string, contaId: string, cred
  * mesmo se o processo cair). Quem chega depois espera, relê do banco DENTRO da trava e encontra o token já renovado.
  * A transação fica aberta durante a chamada ao provedor (segundos, e só quando o token está perto de vencer).
  */
-export async function renovarComTravaNoBanco(executor: ExecutorDoMotor, upstreamId: string, contaId: string): Promise<Renovacao> {
+export async function renovarComTravaNoBanco(executor: Pick<ExecutorDoMotor, 'needsRefresh' | 'refreshCredentials'>, upstreamId: string, contaId: string): Promise<Renovacao> {
   const r = await db().$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`renovacao:${contaId}`}, 0))`;
