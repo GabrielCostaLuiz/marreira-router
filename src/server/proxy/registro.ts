@@ -59,9 +59,15 @@ let temporizador: ReturnType<typeof setTimeout> | null = null;
 /** As gravações em fila, uma depois da outra: quem chama `descarregarRegistros` espera também o lote que já ia. */
 let emSerie: Promise<void> = Promise.resolve();
 
+/** No desligamento cada registro vai ao banco na hora: o lote de 1 s se perderia com a saída do processo. */
+let imediato = false;
+export function gravarRegistroNaHora(ligado = true): void {
+  imediato = ligado;
+}
+
 export function registrar(r: Registro): void {
   fila.push(r);
-  if (fila.length >= LOTE_MAXIMO) void descarregarRegistros();
+  if (imediato || fila.length >= LOTE_MAXIMO) void descarregarRegistros();
   else temporizador ??= setTimeout(() => void descarregarRegistros(), INTERVALO_MS);
 }
 

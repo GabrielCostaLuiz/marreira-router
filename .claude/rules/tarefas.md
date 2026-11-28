@@ -19,6 +19,10 @@ execução; nunca duas execuções da mesma ao mesmo tempo, timers com `unref()`
 
 ## Decidido
 
+- **Desligamento** (`src/server/desligamento.ts`, ligado no `instrumentation.ts`): no SIGTERM as tarefas param
+  (`pararTarefas`: nenhuma rodada nova; no deploy sem queda o container novo já renova os tokens), o registro e o estado
+  das contas gravam na hora, e o `process.exit` do Next espera a última gravação (até 5 s).
+
 - **Retenção mínima de 7 dias no painel**: a Visão geral tem período de 7 dias e leria um buraco. O esquema do motor
   aceita 1 (teste e caso extremo), a tela não.
 - **A renovação só pega conta que ESTE roteador usou nos últimos 7 dias** (`lastUsedAt`, que o importador não traz).

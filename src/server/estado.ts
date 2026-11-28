@@ -233,9 +233,13 @@ export class EstadoVivo {
     else this.pendentes.delete(contaId);
   }
 
+  /** No desligamento a mudança vai ao banco na hora (o lote de 0,5 s se perderia com a saída do processo). */
+  gravarNaHora = false;
+
   private agendar(contaId: string, mudanca: Record<string, unknown>): void {
     this.pendentes.set(contaId, { ...this.pendentes.get(contaId), ...mudanca });
-    this.gravando ??= setTimeout(() => void this.descarregar(), 500);
+    if (this.gravarNaHora) void this.descarregar();
+    else this.gravando ??= setTimeout(() => void this.descarregar(), 500);
   }
 
   private emSerie: Promise<void> = Promise.resolve();
