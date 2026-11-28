@@ -129,6 +129,14 @@ describe('entrar com senha', () => {
     expect(await db().user.findUniqueOrThrow({ where: { email: EMAIL } })).toMatchObject({ failedLogins: 0, lockedUntil: null });
   });
 
+  it('senhas erradas em paralelo contam uma a uma: 5 juntas travam a conta', async () => {
+    await criarDono();
+    const r = await Promise.all(Array.from({ length: 5 }, () => entrar('errada-errada-errada', '10.9.9.1')));
+    expect(r.map((x) => x.status)).toEqual([401, 401, 401, 401, 401]);
+    expect((await entrar(SENHA, '10.9.9.1')).status).toBe(403);
+    expect(await db().auditLog.count({ where: { action: 'login.travado' } })).toBe(1);
+  });
+
   it('rotas do better-auth sem tela não existem: ninguém troca o próprio nome (forjaria a auditoria) nem a senha por fora', async () => {
     await criarDono();
     const cookie = cookieDe(await entrar(SENHA, '10.9.9.2'));
