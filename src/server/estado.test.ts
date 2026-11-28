@@ -83,6 +83,14 @@ describe('estado vivo: espera por modelo', () => {
     expect(estado.sobrepor(foto(), T).contas[0]).toMatchObject({ status: 'cooldown', cooldownAte: T + 60_000, esperasPorModelo: {} });
   });
 
+  it('latência só de resposta em stream: sem stream (null) não entra no p95 da estratégia "mais rápida"', () => {
+    const estado = new EstadoVivo(async () => undefined);
+    estado.registrarSucesso('c1', T, null, conta());
+    expect(estado.sobrepor(foto(), T).estatisticas.c1?.p95Ms).toBeNull();
+    estado.registrarSucesso('c1', T, 420, conta());
+    expect(estado.sobrepor(foto(), T).estatisticas.c1?.p95Ms).toBe(420);
+  });
+
   it('o admin mexeu na conta (redefinir): some a espera viva dos modelos', () => {
     const estado = new EstadoVivo(async () => undefined);
     estado.registrarFalha('c1', cota, false, 'opus');

@@ -84,9 +84,11 @@ export function ordenar(entradas: Entrada[], estrategia: Estrategia, ctx: Contex
       return [...entradas].sort((a, b) => tokens(a) - tokens(b) || porPrioridade(a, b)).map((e) => com(e, `${fmtTokens(tokens(e))} tokens nas últimas 5 h`));
     }
     case 'latency': {
-      // Power of two choices: sorteia duas e fica com a de menor p95; as demais seguem por p95.
-      const p95 = (e: Entrada) => e.estatistica?.p95Ms ?? Number.POSITIVE_INFINITY;
-      const motivo = (e: Entrada) => (e.estatistica?.p95Ms == null ? 'latência ainda sem medida' : `p95 de ${Math.round(e.estatistica.p95Ms)} ms`);
+      // Power of two choices: sorteia duas e fica com a de menor p95; as demais seguem por p95. Conta SEM medida vale 0
+      // (otimista): é chamada para ganhar a medida. Valendo infinito, perdia todo sorteio e nunca era medida (num pool
+      // de duas, a segunda não recebia tráfego enquanto a primeira respondesse).
+      const p95 = (e: Entrada) => e.estatistica?.p95Ms ?? 0;
+      const motivo = (e: Entrada) => (e.estatistica?.p95Ms == null ? 'latência ainda sem medida: entra para ser medida' : `p95 de ${Math.round(e.estatistica.p95Ms)} ms`);
       if (entradas.length < 2) return entradas.map((e) => com(e, motivo(e)));
       const [a, b] = embaralhar(entradas, ctx.aleatorio);
       const vencedora = p95(a as Entrada) <= p95(b as Entrada) ? (a as Entrada) : (b as Entrada);

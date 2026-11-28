@@ -145,13 +145,15 @@ export class EstadoVivo {
   }
 
   /**
-   * Sucesso: zera falhas e anota a latência. Limpa só o que o sucesso desmente (espera da conta, espera DO MODELO
+   * Sucesso: zera falhas e anota a latência (`null` = não mede: resposta sem stream). Limpa só o que o sucesso desmente (espera da conta, espera DO MODELO
    * servido, erro, circuito): `warn` (cota alta, da leitura de cota) e a espera dos outros modelos continuam valendo.
    */
-  registrarSucesso(contaId: string, agora: number, latenciaMs: number, atual: Pick<Conta, 'status' | 'circuito'>, modelo?: string): void {
+  registrarSucesso(contaId: string, agora: number, latenciaMs: number | null, atual: Pick<Conta, 'status' | 'circuito'>, modelo?: string): void {
     const v = this.viva(contaId);
-    v.latencias.push(latenciaMs);
-    if (v.latencias.length > AMOSTRAS_DE_LATENCIA) v.latencias.shift();
+    if (latenciaMs !== null) {
+      v.latencias.push(latenciaMs);
+      if (v.latencias.length > AMOSTRAS_DE_LATENCIA) v.latencias.shift();
+    }
     this.desmentir(contaId, v, atual, modelo);
     this.agendar(contaId, { usadaEm: agora });
   }
