@@ -40,6 +40,11 @@ services:
       - '127.0.0.1:${MR_PORTA:-20140}:20140'
     volumes:
       - dados-do-motor:/app/data
+    # Sem privilégio extra: a app (Node como usuário `node`, porta 20140) não precisa de capacidade nenhuma do kernel nem
+    # de virar root por setuid. Teto de processos e threads contra fork descontrolado (o worker do DeepSeek é thread).
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 512
     # Streams longos (raciocínio de minutos) terminam antes de o container ser derrubado numa atualização.
     stop_grace_period: 60s
 
