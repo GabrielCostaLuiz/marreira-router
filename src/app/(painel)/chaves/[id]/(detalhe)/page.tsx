@@ -177,6 +177,16 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
               </dd>
               <dt>Diagnóstico</dt>
               <dd>{k.seguranca.diagnostico ? <span className="t-caution">X-MR-Dry-Run e X-MR-Explain liberados</span> : 'desligado'}</dd>
+              <dt>ElevenLabs nativo</dt>
+              <dd>
+                {k.seguranca.elevenlabs === 'tudo' ? (
+                  <span className="t-caution">tudo, inclusive clonar e apagar vozes</span>
+                ) : k.seguranca.elevenlabs === 'gerar' ? (
+                  'só gerar e ler'
+                ) : (
+                  'desligado'
+                )}
+              </dd>
               <dt>Conteúdo</dt>
               <dd>não guardado (só metadados)</dd>
             </dl>
