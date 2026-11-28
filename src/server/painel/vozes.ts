@@ -74,7 +74,10 @@ export async function apagarVoz(provedorId: string, dados: { contaId: string; vo
   const { vozes, conta } = await listarVozes(provedorId, { contaId: dados.contaId, renovar: true });
   const voz = vozes.find((v) => v.id === dados.vozId);
   if (!voz) throw new Recusa(`A voz ${dados.vozId} não está mais em ${conta.ref}.`, 'Voz não encontrada');
-  if (!voz.propria) throw new Recusa(`${voz.nome} é uma voz pronta do ElevenLabs: não se apaga, só deixa de ser usada.`, 'Voz pronta');
+  if (!voz.propria) {
+    if (voz.tipo === 'library') throw new Recusa(`${voz.nome} veio da biblioteca do ElevenLabs e é de quem a publicou: o painel só apaga as vozes que esta conta criou ou clonou.`, 'Voz da biblioteca');
+    throw new Recusa(`${voz.nome} é uma voz pronta do ElevenLabs: não se apaga, só deixa de ser usada.`, 'Voz pronta');
+  }
   const r = await apagarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), voz.id);
   if (!r.ok) throw new Recusa(`O ElevenLabs não apagou ${voz.nome}: ${r.mensagem}`, 'Não foi possível apagar');
   esquecerVozes(conta.id);

@@ -127,7 +127,10 @@ export async function chamarElevenLabs(c: ChamadaNativa): Promise<ResultadoNativ
 
 // ─── Vozes (painel) ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Uma voz da conta. `propria` = clonada, criada ou profissional: só essas se apagam (as prontas são do ElevenLabs). */
+/**
+ * Uma voz da conta. `propria` = clonada, criada ou profissional DA conta: só essas se apagam. As prontas são do ElevenLabs,
+ * e as da biblioteca (`tipo: library`) são de quem as publicou.
+ */
 export type VozDaConta = { id: string; nome: string; tipo: string; idioma: string | null; descricao: string | null; previa: string | null; propria: boolean };
 export type RespostaDoElevenLabs<T> = { ok: true; dados: T } | { ok: false; status: number; mensagem: string };
 
@@ -149,7 +152,17 @@ async function pedirAoElevenLabs<T>(credenciais: CredenciaisDoMotor, caminho: st
   return { ok: true, dados: (await r.json().catch(() => ({}))) as T };
 }
 
-type VozDaApi = { voice_id?: string; name?: string; category?: string; description?: string | null; preview_url?: string | null; labels?: { language?: string } | null };
+type VozDaApi = { voice_id?: string; name?: string; category?: string; description?: string | null; preview_url?: string | null; labels?: { language?: string } | null; is_owner?: boolean | null };
+
+/**
+ * De quem é a voz. Voz copiada da biblioteca do ElevenLabs vem com a categoria do dono original (`professional`,
+ * `cloned`…) e `is_owner: false`: vira `library` e não é da conta. Sem `is_owner` (API antiga), vale a categoria.
+ */
+function donoDaVoz(v: VozDaApi): { tipo: string; propria: boolean } {
+  const categoria = v.category || 'premade';
+  if (v.is_owner === false && TIPOS_PROPRIOS.has(categoria)) return { tipo: 'library', propria: false };
+  return { tipo: categoria, propria: v.is_owner ?? TIPOS_PROPRIOS.has(categoria) };
+}
 
 /** As vozes da conta (`GET /v1/voices`): as prontas, as clonadas, as criadas e as que vieram da biblioteca. */
 export async function listarVozesElevenLabs(credenciais: CredenciaisDoMotor): Promise<RespostaDoElevenLabs<VozDaConta[]>> {
@@ -161,12 +174,11 @@ export async function listarVozesElevenLabs(credenciais: CredenciaisDoMotor): Pr
           {
             id: v.voice_id,
             nome: v.name || v.voice_id,
-            tipo: v.category || 'premade',
             idioma: v.labels?.language ?? null,
             descricao: v.description || null,
             // A prévia é um mp3 público do ElevenLabs; endereço que não for https não vira <audio>.
             previa: typeof v.preview_url === 'string' && v.preview_url.startsWith('https://') ? v.preview_url : null,
-            propria: TIPOS_PROPRIOS.has(v.category ?? ''),
+            ...donoDaVoz(v),
           },
         ]
       : [],

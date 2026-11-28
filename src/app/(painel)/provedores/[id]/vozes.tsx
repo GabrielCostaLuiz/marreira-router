@@ -36,6 +36,7 @@ const TIPO_DA_VOZ: Record<string, string> = {
   cloned: 'clonada',
   generated: 'criada por descrição',
   professional: 'clonagem profissional',
+  library: 'da biblioteca',
   famous: 'da biblioteca',
   high_quality: 'da biblioteca',
 };

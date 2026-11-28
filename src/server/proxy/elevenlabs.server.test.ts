@@ -72,6 +72,9 @@ async function elevenLabsFalso(entrada: RequestInfo | URL, init?: RequestInit): 
       voices: [
         { voice_id: 'voz-1', name: 'Rachel', category: 'premade', labels: { language: 'pt' }, preview_url: 'https://storage.googleapis.com/eleven-public-prod/rachel.mp3' },
         { voice_id: 'voz-2', name: 'Adam', category: 'cloned', preview_url: 'javascript:alert(1)' },
+        // Copiada da biblioteca: a categoria é a de quem publicou, e o ElevenLabs diz que não é da conta.
+        { voice_id: 'voz-3', name: 'Chuck', category: 'professional', is_owner: false, labels: { language: 'en' } },
+        { voice_id: 'voz-4', name: 'Minha PVC', category: 'professional', is_owner: true },
       ],
     });
   if (url.pathname.startsWith('/v1/text-to-speech/')) return new Response(AUDIO, { headers: { 'content-type': 'audio/mpeg' } });
@@ -193,7 +196,7 @@ describe('ElevenLabs por chave de API', () => {
 
   it('Testar conta: lista as vozes (sem gastar crédito), lê os créditos e nunca manda conversa', async () => {
     const t = await testarConta('voz', dono);
-    expect(t).toMatchObject({ ok: true, ref: 'el@voz', vozes: [{ id: 'voz-1', nome: 'Rachel', idioma: 'pt' }, { id: 'voz-2', nome: 'Adam', idioma: null }] });
+    expect(t).toMatchObject({ ok: true, ref: 'el@voz', vozes: [{ id: 'voz-1', nome: 'Rachel', idioma: 'pt' }, { id: 'voz-2', nome: 'Adam', idioma: null }, { id: 'voz-3' }, { id: 'voz-4' }] });
     expect(chamadas.map((c) => new URL(c.url).pathname)).toEqual(['/v1/voices', '/v1/user/subscription']);
     // Os créditos viram a janela da conta (com os números) e o plano vai para a conta.
     expect(t.ok && t.cota).toEqual([{ rotulo: 'Créditos', usadoPct: 12.3, renovaEm: new Date(1_795_000_000_000), usado: 12_300, total: 100_000 }]);
@@ -320,6 +323,8 @@ describe('vozes no painel', () => {
     expect(r.vozes).toEqual([
       { id: 'voz-1', nome: 'Rachel', tipo: 'premade', idioma: 'pt', descricao: null, previa: 'https://storage.googleapis.com/eleven-public-prod/rachel.mp3', propria: false },
       { id: 'voz-2', nome: 'Adam', tipo: 'cloned', idioma: null, descricao: null, previa: null, propria: true },
+      { id: 'voz-3', nome: 'Chuck', tipo: 'library', idioma: 'en', descricao: null, previa: null, propria: false },
+      { id: 'voz-4', nome: 'Minha PVC', tipo: 'professional', idioma: null, descricao: null, previa: null, propria: true },
     ]);
     await listarVozes('el', { contaId: 'voz' });
     expect(chamadas).toHaveLength(1);
@@ -331,8 +336,9 @@ describe('vozes no painel', () => {
     await expect(listarVozes('el', { contaId: 'restrita' })).rejects.toThrow(/a chave não tem a permissão voices_read/);
   });
 
-  it('voz pronta não se apaga; a própria sai da conta, com auditoria, e a lista é perguntada de novo', async () => {
+  it('voz pronta e voz da biblioteca não se apagam; a própria sai da conta, com auditoria, e a lista é perguntada de novo', async () => {
     await expect(apagarVoz('el', { contaId: 'voz', vozId: 'voz-1' }, dono)).rejects.toThrow(Recusa);
+    await expect(apagarVoz('el', { contaId: 'voz', vozId: 'voz-3' }, dono)).rejects.toThrow(/veio da biblioteca do ElevenLabs/);
     chamadas = [];
     await expect(apagarVoz('el', { contaId: 'voz', vozId: 'voz-2' }, dono)).resolves.toEqual({ nome: 'Adam' });
     expect(chamadas.map((c) => `${c.metodo} ${new URL(c.url).pathname}`)).toEqual(['GET /v1/voices', 'DELETE /v1/voices/voz-2']);
