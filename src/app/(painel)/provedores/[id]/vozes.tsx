@@ -19,7 +19,8 @@ import { SeletorDeConta } from '../buscador-de-modelos';
 type Desfecho<T> = { ok: true; dados: T } | { ok: false; titulo?: string; mensagem: string };
 type VozClonada = { vozId: string; nome: string; precisaVerificar: boolean };
 
-const megas = (bytes: number) => `${dec(bytes / 1024 / 1024)} MB`;
+/** "50 MB", "3,4 MB" (sem o ",0" de número redondo). */
+const megas = (bytes: number) => `${dec(bytes / 1024 / 1024).replace(/,0$/, '')} MB`;
 
 /** As amostras vão pela rota de envio (passam de 1 MB, o teto das server actions). */
 async function enviarClonagem(fd: FormData): Promise<Desfecho<VozClonada>> {

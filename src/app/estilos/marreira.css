@@ -50,6 +50,24 @@ button.link {
 .row-end { align-items: flex-end; }
 .campo-largo { flex: 1 1 240px; }
 
+/* Campo de arquivo (o protótipo não tem): o botão nativo ganha a cara do .btn--sm e fica no meio da caixa, em vez de
+   colado no alto e com o visual do sistema (Importar do 9router, Clonar voz). */
+.input[type="file"] { padding: 4px; font-size: var(--fs-sm); color: var(--ink-2); cursor: pointer; }
+.input[type="file"]::file-selector-button {
+  height: var(--control-h-sm);
+  margin-right: var(--sp-3);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease);
+}
+.input[type="file"]:hover::file-selector-button { border-color: var(--track); }
+
 /* Formulário que ocupa o diálogo inteiro (cabeçalho, corpo e rodapé dentro do <form>): o corpo continua rolando. */
 .dlg__form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
