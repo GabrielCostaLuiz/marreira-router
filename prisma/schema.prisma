@@ -102,6 +102,9 @@ model Account {
   cooldownUntil      DateTime?
   lastError          String?
   circuit            Circuito      @default(closed)
+  /// Espera por MODELO (cota ou acesso negado num modelo só): `{ "<modelo>": { "ate": <ms>, "erro": "<texto>" } }`.
+  /// A conta segue servindo os outros modelos. A espera da conta inteira continua em `status`/`cooldownUntil`.
+  modelCooldowns     Json          @default("{}")
   /// Credenciais (token OAuth, chave de API, dados do provedor) cifradas pelo cofre: AES-256-GCM, ligadas ao id da
   /// conta (AAD). Nunca em texto puro no banco, no log ou numa resposta da API.
   credentials        Bytes
