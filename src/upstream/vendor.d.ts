@@ -60,6 +60,8 @@ declare module 'open-sse/handlers/chatCore.js' {
     onDisconnect?: () => void;
     providerThinking?: { mode?: string } | null;
     providerOverrides?: Record<string, unknown> | null;
+    /** Patch 005: cancela o pedido ao provedor (cliente que saiu, prazo do estágio vencido). */
+    signal?: AbortSignal;
   };
 
   export type ResultadoDoChatCore =

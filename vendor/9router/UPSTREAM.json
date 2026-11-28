@@ -18,6 +18,7 @@
     "001-uso-real-substitui-estimativa.patch",
     "002-estimativa-preserva-a-marca.patch",
     "003-caminho-do-worker-deepseek-configuravel.patch",
-    "004-saida-estruturada-nao-some-na-traducao.patch"
+    "004-saida-estruturada-nao-some-na-traducao.patch",
+    "005-sinal-do-host-cancela-o-provedor.patch"
   ]
 }

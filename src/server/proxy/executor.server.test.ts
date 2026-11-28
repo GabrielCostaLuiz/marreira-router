@@ -36,7 +36,7 @@ async function semear() {
   const baseUrl = `${provedor.url}/v1`;
   await db().settings.create({ data: { id: 1, data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 } } } });
   // fa: cobrada por uso (compatível com OpenAI); fb: "assinatura" (compatível com Anthropic, custo zero); fc: credencial morta.
-  await db().provider.create({ data: { id: 'fa', upstreamId: 'openai-compatible-chat-fa', name: 'Falso A', kind: 'apikey', strategy: 'priority', models: ['modelo-a', 'erro-500', 'sem-uso', 'oscila-1', 'oscila-2'], config: { baseUrl } } });
+  await db().provider.create({ data: { id: 'fa', upstreamId: 'openai-compatible-chat-fa', name: 'Falso A', kind: 'apikey', strategy: 'priority', models: ['modelo-a', 'erro-500', 'sem-uso', 'oscila-1', 'oscila-2', 'mudo-5000'], config: { baseUrl } } });
   await db().provider.create({ data: { id: 'fb', upstreamId: 'anthropic-compatible-fb', name: 'Falso B', kind: 'oauth', strategy: 'priority', models: ['modelo-a'], config: { baseUrl } } });
   await db().provider.create({ data: { id: 'fc', upstreamId: 'openai-compatible-chat-fc', name: 'Falso C', kind: 'apikey', strategy: 'priority', autoRoute: false, models: ['modelo-a'], config: { baseUrl } } });
   await criarConta('conta-fa-ruim', 'fa', 'ruim', 1, { apiKey: 'chave-erro-429' });
@@ -44,6 +44,18 @@ async function semear() {
   await criarConta('conta-fb', 'fb', 'assinatura', 1, { apiKey: 'chave-boa-b' });
   await criarConta('conta-fc', 'fc', 'morta', 1, { apiKey: 'chave-erro-401' });
   await db().model.create({ data: { id: 'modelo-a', name: 'Modelo A', family: 'teste', contextTokens: 100_000, capabilities: ['tools'], priceInPerM: 1, priceOutPerM: 2 } });
+  // Prazo de 1 s numa conta muda, depois a assinatura: o prazo vencido tem de CANCELAR o pedido à primeira.
+  await db().combo.create({
+    data: {
+      id: 'combo-prazo',
+      stages: {
+        create: [
+          { position: 0, model: 'mudo-5000', target: { type: 'accounts', ids: ['conta-fa-boa'] }, strategy: 'priority', advanceOn: ['timeout'], timeoutS: 1, tries: 1 },
+          { position: 1, model: 'modelo-a', target: { type: 'provider', id: 'fb' }, strategy: 'priority', advanceOn: ['5xx'], timeoutS: 30, tries: 1 },
+        ],
+      },
+    },
+  });
   await db().combo.create({
     data: {
       id: 'combo-x',
@@ -90,6 +102,7 @@ beforeEach(async () => {
   zerarLimitador();
   for (const id of ['conta-fa-ruim', 'conta-fa-boa', 'conta-fb', 'conta-fc']) estadoVivo().esquecer(id);
   provedor.pedidos.length = 0;
+  provedor.cancelados.length = 0;
 });
 
 afterAll(async () => {
@@ -217,6 +230,37 @@ describe('chat/completions', () => {
     await r.arrayBuffer();
     await descarregarRegistros();
     expect(await db().requestLog.findFirst()).toMatchObject({ inputTokens: null, outputTokens: null, costUsd: null });
+  });
+});
+
+describe('cancelamento: ninguém paga por resposta que ninguém lê', () => {
+  const ate = async (condicao: () => boolean, ms = 3_000) => {
+    for (const fim = Date.now() + ms; !condicao() && Date.now() < fim; ) await new Promise((r) => setTimeout(r, 25));
+  };
+
+  it('prazo do estágio vencido: CANCELA o pedido à conta muda e serve pela seguinte', async () => {
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'combo-prazo', stream: true, messages: mensagens }));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-mr-served')).toBe('fb@assinatura modelo-a');
+    await r.text();
+    await ate(() => provedor.cancelados.includes('mudo-5000'));
+    expect(provedor.cancelados).toContain('mudo-5000');
+  });
+
+  it('o cliente fechou a conexão: cancela o provedor, não chama outra conta e não culpa a conta', async () => {
+    const cliente = new AbortController();
+    const pedido = new Request(pedir('/v1/chat/completions', { model: 'fa/mudo-5000@boa', messages: mensagens }), { signal: cliente.signal });
+    const resposta = chatCompletions(pedido);
+    await ate(() => provedor.pedidos.length > 0);
+    cliente.abort();
+    const r = await resposta;
+    expect(r.status).toBe(499);
+    await ate(() => provedor.cancelados.includes('mudo-5000'));
+    expect(provedor.cancelados).toEqual(['mudo-5000']);
+    expect(provedor.pedidos).toHaveLength(1); // nenhuma outra conta foi chamada
+    expect(estadoVivo().falhasSeguidas('conta-fa-boa')).toBe(0);
+    await descarregarRegistros();
+    expect(await db().requestLog.findFirst()).toMatchObject({ status: 499, blockReason: 'cliente_desistiu', servedAccountId: null });
   });
 });
 
