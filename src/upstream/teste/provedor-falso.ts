@@ -2,11 +2,13 @@
 // `/v1/embeddings`) e o da Anthropic (`/v1/messages`), com e sem stream. O cenário vem no NOME do modelo pedido:
 //   erro-429 · erro-500 · erro-401 → responde com esse status
 //   lento-<ms>                     → espera <ms> antes de responder (stream: espera entre o 1º e o 2º pedaço)
+//   mudo-<ms>                      → espera <ms> antes de mandar QUALQUER byte, até o cabeçalho (stream ou não)
 //   oscila-<tag>                   → o PRIMEIRO pedido de cada tag responde 500; os seguintes, sucesso (falha passageira)
 //   sem-uso                        → responde sem o campo `usage` (o motor precisa estimar)
 //   qualquer outro                 → sucesso, com o texto "Olá mundo"
 // GET /v1/models devolve MODELOS_LISTADOS no formato da OpenAI (o buscador de modelos do painel lê daqui).
 // O `model` da resposta é sempre MODELO_SERVIDO, para os testes verem o que o motor faz com ele.
+// `cancelados` guarda o modelo de cada pedido cuja conexão o roteador fechou antes de a resposta terminar.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -22,6 +24,7 @@ export type PedidoRecebido = { caminho: string; corpo: Record<string, unknown>; 
 export type ProvedorFalso = {
   url: string;
   pedidos: PedidoRecebido[];
+  cancelados: string[];
   fechar(): Promise<void>;
 };
 
@@ -111,6 +114,7 @@ async function responderAnthropic(res: ServerResponse, corpo: Record<string, unk
 
 export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
   const pedidos: PedidoRecebido[] = [];
+  const cancelados: string[] = [];
   const oscilaram = new Set<string>();
   const servidor = createServer(async (req, res) => {
     try {
@@ -134,6 +138,12 @@ export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
         oscilaram.add(oscila);
         return json(res, 500, { error: { message: 'Upstream hiccup', type: 'api_error', code: '500' } });
       }
+      res.on('close', () => {
+        if (!res.writableFinished) cancelados.push(modelo);
+      });
+      const mudo = Number(/mudo-(\d+)/.exec(modelo)?.[1] ?? 0);
+      if (mudo) await esperar(mudo);
+      if (res.destroyed) return;
       const atraso = Number(/lento-(\d+)/.exec(modelo)?.[1] ?? 0);
       if (req.method === 'GET' && caminho.endsWith('/models')) return json(res, 200, { object: 'list', data: MODELOS_LISTADOS });
       if (caminho.endsWith('/chat/completions')) return await responderOpenAI(res, corpo, atraso);
@@ -152,6 +162,7 @@ export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
   return {
     url: `http://127.0.0.1:${port}`,
     pedidos,
+    cancelados,
     fechar: () =>
       new Promise((resolver) => {
         servidor.closeAllConnections();

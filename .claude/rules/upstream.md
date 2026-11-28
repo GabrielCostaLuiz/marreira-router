@@ -82,6 +82,10 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   tradutores largavam o schema calados (OpenAI→Claude virava pedido no prompt; OpenAI→Responses e Responses→OpenAI não
   copiavam). O schema para o Claude passa pelo subconjunto dele (sem limites de tamanho, objeto fechado). O executor
   padrão do motor REBAIXA `json_schema` para `json_object` + instrução em `openai-compatible-*`: de propósito, mantido.
+- **Cancelamento (patch 005):** o `handleChatCore` não recebia sinal de fora; o `AbortController` dele é interno. O patch
+  aceita `signal` e liga ao `handleDisconnect` (aborta o fetch 500 ms depois). Sem isso, prazo vencido ou cliente que
+  saiu deixavam o provedor gerando (e cobrando) enquanto a próxima conta já era chamada. Mídia (`chamarMidia`) ainda
+  não recebe o sinal.
 - O motor decide stream por `body.stream !== false`: pedido **sem** o campo vira stream. O executor normaliza
   `stream` pelo endpoint antes de chamar (a spec da OpenAI e da Anthropic dizem `false` por padrão).
 - O detalhe que o motor relata traz o corpo do pedido e da resposta: o adaptador DESCARTA (só metadados).

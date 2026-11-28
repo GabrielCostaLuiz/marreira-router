@@ -36,6 +36,9 @@ lê, decifra só na tentativa e renova antes de expirar.
 - **`stream` sempre explícito** antes do motor: ausente = `false` (o motor do 9router trata ausente como stream).
 - **Troca de conta só antes do primeiro byte:** a decisão sai do resultado de `handleChatCore`, que volta antes do
   corpo. Falha no meio do stream vai ao cliente como está.
+- **Cancelar o provedor** (27/11/2026): cada tentativa tem um `AbortController` ligado ao `request.signal` (o Next o
+  aborta quando o cliente fecha a conexão) e ao prazo do estágio, e o passa ao motor (patch 005). Cliente que saiu
+  encerra o laço com 499 `cliente_desistiu`, sem chamar outra conta e sem contar falha na conta.
 - **Prazo do estágio** (`timeoutS`): até a resposta começar, com stream. Sem stream o motor só devolve no fim da
   geração, então o prazo mínimo é 300 s (senão corta resposta longa e paga duas vezes).
 - **401/403 do PROVEDOR volta como 503**, nunca 401: o Claude Code acharia que a chave do Marreira Router morreu.

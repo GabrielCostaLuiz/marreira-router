@@ -80,6 +80,8 @@ type Contexto = {
   explicar: boolean;
   /** O cliente pediu saída num JSON schema (`response_format`, `text.format` ou `output_config.format`). */
   pedeSchema: boolean;
+  /** Cancela quando o cliente fecha a conexão (o Next aborta o `request.signal`): para o laço e o provedor. */
+  sinal: AbortSignal;
   registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'rastro' | 'tentativas'>;
 };
 
@@ -224,6 +226,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     plano,
     explicar: cabecalhoLigado(request.headers.get('x-mr-explain')),
     pedeSchema,
+    sinal: request.signal,
     registroBase,
   };
   let entregueAoStream = false;
@@ -248,6 +251,12 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
   let ultima: { status: number; mensagem: string; classe: ClasseDeFalha; ref: string } | null = null;
   let menorVolta: number | null = null;
   const haProximo = (i: number) => plano.estagios.slice(i + 1).some((e) => e.candidatas.length > 0);
+  /** O cliente foi embora: nenhuma conta nova é chamada, e a tentativa cortada não conta como falha da conta. */
+  const desistiu = () => {
+    passos.push({ tipo: 'fim', estado: 'fail', titulo: 'O cliente desistiu', detalhe: 'A conexão fechou antes da resposta: o pedido ao provedor foi cancelado.' });
+    registrar({ ...ctx.registroBase, status: 499, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - ctx.inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: 'cliente_desistiu', rastro: passos, tentativas });
+    return respostaDeErro(ctx.endpoint, 499, 'O cliente fechou a conexão antes da resposta.', { codigo: 'cliente_desistiu', cabecalhos: { 'X-MR-Request-Id': ctx.id } });
+  };
 
   laco: for (const [i, estagio] of plano.estagios.entries()) {
     let noEstagio = 0;
@@ -260,6 +269,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
       const permitidas = foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0;
       let classe: ClasseDeFalha = 'client';
       for (let repetidas = 0; ; repetidas++) {
+        if (ctx.sinal.aborted) return desistiu();
         const r = await tentar(ctx, candidata, estagio, tentativas.length + 1);
 
         if (r.ok) {
@@ -269,6 +279,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
           return entregar(ctx, chaveId, { estagio, indice: i, candidata, resultado: r, passos, tentativas, entregarAoStream });
         }
 
+        if (ctx.sinal.aborted) return desistiu();
         tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
         passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${r.status || 'sem resposta'} · ${mensagemLegivel(r.mensagem)}`, 300), ms: r.latenciaMs });
         classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
@@ -361,6 +372,7 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
     userAgent: ctx.userAgent,
     prazoS: ctx.querStream ? estagio.timeoutS : Math.max(estagio.timeoutS, PRAZO_MINIMO_SEM_STREAM_S),
     servidor: ctx.servidor,
+    sinal: ctx.sinal,
   });
 }
 
@@ -377,6 +389,8 @@ export type ChamadaAConta = {
   userAgent: string;
   prazoS: number;
   servidor: FotoDoServidor;
+  /** O cliente foi embora: cancela o pedido ao provedor (também durante o stream). */
+  sinal?: AbortSignal;
 };
 
 export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
@@ -407,6 +421,12 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
     providerSpecificData: { ...credenciais.providerSpecificData, ...(config?.baseUrl ? { baseUrl: config.baseUrl } : {}) },
   };
   const medida: { uso: UsoDeTokens | null } = { uso: null };
+  // Prazo vencido ou cliente que saiu CANCELAM o pedido ao provedor (patch 005 do motor): sem isso ele seguia gerando
+  // uma resposta que ninguém lê, a conta pagava, e a cota ficava ocupada enquanto a próxima conta já era chamada.
+  const cancelar = new AbortController();
+  const aoSairOCliente = () => cancelar.abort();
+  if (c.sinal?.aborted) cancelar.abort();
+  else c.sinal?.addEventListener('abort', aoSairOCliente, { once: true });
   const servico = servicoDo(c.endpoint);
   const gemini = c.endpoint === ENDPOINT_GEMINI;
   const aoRenovar = (novas: CredenciaisDoMotor) => aoRenovarNoMotor(candidata.contaId, credenciais, novas);
@@ -427,6 +447,7 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
       providerThinking: config && config.thinking !== 'auto' ? { mode: config.thinking } : null,
       providerOverrides: config && Object.keys(config.headers).length ? { headers: config.headers } : null,
       onCredentialsRefreshed: aoRenovar,
+      signal: cancelar.signal,
     });
 
   const chamada = comTentativa({ id: c.id, aoUsar: (uso) => (medida.uso = uso) }, () =>
@@ -444,7 +465,9 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
   });
   try {
     const r = await Promise.race([chamada, prazo]);
+    if (r === 'prazo' || !r.success) c.sinal?.removeEventListener('abort', aoSairOCliente);
     if (r === 'prazo') {
+      cancelar.abort();
       // A chamada segue no motor até o tempo de conexão dele; se ainda vier resposta, é descartada (corpo cancelado).
       chamada.then(
         (tarde) => {
@@ -457,6 +480,7 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
     if (!r.success) return falhou(r.status, r.error || 'erro do provedor', { renovaEm: r.resetsAtMs ?? null });
     return { ok: true, resposta: r.response, latenciaMs: Date.now() - t0, uso: () => medida.uso };
   } catch (e) {
+    c.sinal?.removeEventListener('abort', aoSairOCliente);
     return falhou(0, (e as Error).message || 'falha de rede');
   } finally {
     clearTimeout(relogio);
