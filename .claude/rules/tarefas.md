@@ -30,6 +30,6 @@ execução; nunca duas execuções da mesma ao mesmo tempo, timers com `unref()`
   deslogaria o outro lado (é o que protege as contas reais do banco de dev). Conta parada renova na próxima requisição.
 - **Sondagem só de conta marcada, e a marca é da memória:** existe só para conta que falhou AQUI (tráfego deste
   roteador), sai no primeiro sucesso ou quando o admin mexe na conta (`redefinir`). 429 curto não é sondado (o tráfego
-  volta sozinho); 401 vira "pede login" e sai. Erro do pedido de teste (400) conta como volta: o provedor atendeu.
+  volta sozinho); 401 vira "pede login" e sai (o de permissão que falta na chave, não: só espera o modelo). Erro do pedido de teste (400) conta como volta: o provedor atendeu.
 - **Falha adia a conta** 15 min, 30, 60 e então 2 h (na memória do processo), para um refresh token recusado não virar
   uma chamada ao provedor a cada rodada. O token atual fica de pé; o proxy segue tentando com ele e trata o 401.

@@ -73,6 +73,14 @@ describe('efeitoNaConta', () => {
     expect(efeito?.porModelo).toBeUndefined();
   });
 
+  it('401 por permissão que falta na chave: espera só o modelo, sem pedir login', () => {
+    const mensagem = '[401]: The API key you used is missing the permission text_to_speech to execute this operation.';
+    const efeito = efeitoNaConta({ ...base, classe: 'auth', status: 401, mensagem, renovaEm: null });
+    expect(efeito).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 30 * 60_000, porModelo: true });
+    expect(efeito?.circuito).toBeUndefined();
+    expect(efeito?.ultimoErro).toBe('401 · a chave não tem a permissão text_to_speech: libere essa permissão na chave, no site do provedor, ou use uma chave sem restrição');
+  });
+
   it('403 (modelo fora do plano, escopo): só espera, não desliga a conta', () => {
     const efeito = efeitoNaConta({ ...base, classe: 'auth', status: 403, renovaEm: null });
     expect(efeito).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 30 * 60_000, porModelo: true });
@@ -109,6 +117,20 @@ describe('mensagem do provedor para ler', () => {
     expect(mensagemLegivel('[429]: {"type":"error","error":{"type":"api_error","message":"Rate limit reached for requests"}}')).toBe('Rate limit reached for requests');
     expect(mensagemLegivel('[400]: {"error":"prompt is too long"}')).toBe('prompt is too long');
     expect(mensagemLegivel('Upstream: {"message":"quota exceeded"}')).toBe('Upstream: quota exceeded');
+  });
+
+  it('tira o detail.message do ElevenLabs', async () => {
+    const { mensagemLegivel } = await import('./falhas');
+    expect(mensagemLegivel('[400]: {"detail":{"status":"voice_not_found","message":"A voice with this id was not found."}}')).toBe('A voice with this id was not found.');
+    expect(mensagemLegivel('[422]: {"detail":"text is required"}')).toBe('text is required');
+  });
+
+  it('permissão que falta na chave vira o que fazer, em pt-BR', async () => {
+    const { mensagemLegivel } = await import('./falhas');
+    const esperado = (p: string) => `a chave não tem a permissão ${p}: libere essa permissão na chave, no site do provedor, ou use uma chave sem restrição`;
+    expect(mensagemLegivel('The API key you used is missing the permission voices_read to execute this operation.')).toBe(esperado('voices_read'));
+    expect(mensagemLegivel('[401]: {"detail":{"status":"missing_permissions","message":"The API key you used is missing the permission speech_to_text to execute this operation."}}')).toBe(esperado('speech_to_text'));
+    expect(mensagemLegivel('[401]: {"error":{"message":"You have insufficient permissions for this operation. Missing scopes: api.model.read. Check that you have the correct role."}}')).toBe(esperado('api.model.read'));
   });
 
   it('o que não tem esse formato fica como veio', async () => {

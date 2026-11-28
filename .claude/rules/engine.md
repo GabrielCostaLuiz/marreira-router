@@ -49,7 +49,10 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
   ativa (`src/server/tarefas/sondagem.ts`) confirma ao fim da espera (o "Resets in 158h" do Antigravity voltou em 30 min).
 - 3 falhas seguidas de 5xx/tempo abrem o circuito. 401 (depois de o motor do 9router tentar renovar) = conta com erro
   e circuito aberto, pedindo login. 403 só põe em espera: Copilot devolve 403 para modelo fora do plano.
+- **401 por permissão que falta na chave** (`permissaoQueFalta`, 28/11/2026) é tratado como o 403: chave restrita do
+  ElevenLabs ("missing the permission voices_read") ou da OpenAI ("Missing scopes: …"). A chave vale; refazer login
+  não resolve. `mensagemLegivel` troca o texto do provedor pelo que fazer, em pt-BR, com o nome da permissão.
 - **Espera por MODELO** (27/11/2026): cota (429) e 403 põem em espera só o modelo da tentativa (`porModelo` no efeito,
   `Conta.esperasPorModelo`, coluna `Account.modelCooldowns`); a conta segue servindo os outros (Antigravity tem cota
   por família; o 9router faz o mesmo com `modelLock_<modelo>`). Sucesso no modelo desmente a espera dele. A conta
-  inteira para só no 401, no circuito aberto e na espera que veio do 9router importado.
+  inteira para só no 401 de credencial, no circuito aberto e na espera que veio do 9router importado.
