@@ -34,7 +34,12 @@ export function corpoDaSonda(modelo: string): Record<string, unknown> {
  * A sonda de UMA conta: o pedido mínimo de conversa ou, em provedor só de mídia (ElevenLabs), o teste sem custo dele
  * (que devolve as vozes). `null` = provedor só de mídia sem teste sem custo: não há como sondar sem gastar.
  */
-export async function sondarUmaConta(a: { id: string; conta: { contaId: string; upstreamId: string; provedorId: string }; modelo: string; servidor: FotoDoServidor }): Promise<{ resultado: Resultado; vozes: Voz[] | null } | null> {
+export async function sondarUmaConta(a: {
+  id: string;
+  conta: { contaId: string; upstreamId: string; provedorId: string };
+  modelo: string;
+  servidor: FotoDoServidor;
+}): Promise<{ resultado: Resultado; vozes: Voz[] | null; semVozes?: string } | null> {
   if (!itemDoCatalogo(a.conta.upstreamId)?.soMidia) {
     const resultado = await chamarConta({ id: a.id, conta: a.conta, modelo: a.modelo, endpoint: '/v1/chat/completions', corpo: corpoDaSonda(a.modelo), formato: 'openai', cabecalhos: {}, userAgent: '', prazoS: PRAZO_DA_SONDA_S, servidor: a.servidor });
     return { resultado, vozes: null };
@@ -49,7 +54,7 @@ export async function sondarUmaConta(a: { id: string; conta: { contaId: string; 
   }
   if (!teste) return null;
   if (!teste.ok) return { resultado: falhou(teste.status, teste.mensagem), vozes: null };
-  return { resultado: { ok: true, resposta: new Response(null), latenciaMs: Date.now() - t0, uso: () => null }, vozes: teste.vozes };
+  return { resultado: { ok: true, resposta: new Response(null), latenciaMs: Date.now() - t0, uso: () => null }, vozes: teste.vozes, ...(teste.semVozes ? { semVozes: teste.semVozes } : {}) };
 }
 
 export type DesfechoDaSonda = { voltou: true } | { voltou: false; classe: ClasseDeFalha; efeito: EfeitoNaConta | null };

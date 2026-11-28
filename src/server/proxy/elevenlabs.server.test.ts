@@ -10,7 +10,7 @@ import { gerarChaveDeApi } from '@/server/chaves-de-api';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
-import { invalidarFoto } from '@/server/foto';
+import { invalidarFoto, obterFoto } from '@/server/foto';
 import { Recusa } from '@/server/painel/acao';
 import { esquecerListasDeModelos, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
@@ -31,13 +31,25 @@ let chave = '';
 const dono = { id: 'dono', nome: 'Paulo', email: 'dono@exemplo.com', papel: 'owner' as const, doisFatores: true, ip: '127.0.0.1' };
 const fetchDeVerdade = globalThis.fetch;
 
-/** O ElevenLabs de mentira: vozes, fala e transcrição; a chave `xi-chave-morta` responde 401. */
+/** O 401 do ElevenLabs para chave restrita, sem a permissão do serviço pedido. */
+const semPermissao = (permissao: string) =>
+  Response.json({ detail: { status: 'missing_permissions', message: `The API key you used is missing the permission ${permissao} to execute this operation.` } }, { status: 401 });
+
+/**
+ * O ElevenLabs de mentira: vozes, fala e transcrição; a chave `xi-chave-morta` responde 401. A `xi-chave-restrita` só
+ * tem a permissão de fala (o caso de produção de 27/11/2026): vozes, modelos e transcrição respondem 401 por permissão.
+ */
 async function elevenLabsFalso(entrada: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(entrada instanceof Request ? entrada.url : String(entrada));
   if (url.hostname !== 'api.elevenlabs.io') return fetchDeVerdade(entrada, init);
   const cabecalhos = new Headers(init?.headers);
   chamadas.push({ url: url.toString(), metodo: init?.method ?? 'GET', cabecalhos, corpo: init?.body });
   if (cabecalhos.get('xi-api-key') === 'xi-chave-morta') return Response.json({ detail: { status: 'invalid_api_key', message: 'Invalid API key' } }, { status: 401 });
+  if (cabecalhos.get('xi-api-key') === 'xi-chave-restrita') {
+    if (url.pathname === '/v1/voices') return semPermissao('voices_read');
+    if (url.pathname === '/v1/models') return semPermissao('models_read');
+    if (url.pathname === '/v1/speech-to-text') return semPermissao('speech_to_text');
+  }
   if (url.pathname === '/v1/voices') return Response.json({ voices: [{ voice_id: 'voz-1', name: 'Rachel', labels: { language: 'pt' } }, { voice_id: 'voz-2', name: 'Adam' }] });
   if (url.pathname.startsWith('/v1/text-to-speech/')) return new Response(AUDIO, { headers: { 'content-type': 'audio/mpeg' } });
   if (url.pathname === '/v1/speech-to-text') return Response.json({ text: 'olá mundo', language_code: 'por' });
@@ -72,6 +84,7 @@ beforeEach(async () => {
   await db().provider.create({ data: { id: 'el', upstreamId: 'elevenlabs', name: 'ElevenLabs', kind: 'apikey', strategy: 'priority', models: item?.modelos.map((m) => m.id) ?? [] } });
   await criarConta('voz', 'xi-chave-boa');
   await criarConta('morta', 'xi-chave-morta');
+  await criarConta('restrita', 'xi-chave-restrita');
   const gerada = gerarChaveDeApi();
   chave = gerada.valor;
   await db().apiKey.create({
@@ -81,7 +94,7 @@ beforeEach(async () => {
   esquecerChaves();
   esquecerCredencial();
   zerarLimitador();
-  for (const id of ['voz', 'morta']) estadoVivo().esquecer(id);
+  for (const id of ['voz', 'morta', 'restrita']) estadoVivo().esquecer(id);
   esquecerListasDeModelos();
   chamadas = [];
   vi.stubGlobal('fetch', elevenLabsFalso);
@@ -164,7 +177,44 @@ describe('ElevenLabs por chave de API', () => {
     const t = await testarConta('morta', dono);
     expect(t).toMatchObject({ ok: false, status: 401, mensagem: 'Invalid API key', pedeLogin: true });
   });
+
+  it('Testar conta com chave restrita (sem voices_read): a chave vale, a lista vem vazia com o porquê em pt-BR', async () => {
+    const t = await testarConta('restrita', dono);
+    expect(t).toMatchObject({ ok: true, ref: 'el@restrita', vozes: [] });
+    expect(t.ok && t.semVozes).toBe('a chave não tem a permissão voices_read: libere essa permissão na chave, no site do provedor, ou use uma chave sem restrição');
+    const conta = await contaAgora('restrita');
+    expect(conta).toMatchObject({ status: 'ok', circuito: 'closed' });
+  });
+
+  it('401 por permissão numa requisição: só o modelo espera, a conta segue servindo a fala e não pede login', async () => {
+    const formulario = new FormData();
+    formulario.append('model', 'el/scribe_v1@restrita');
+    formulario.append('file', new File([AUDIO], 'fala.mp3', { type: 'audio/mpeg' }));
+    const r = await transcricao(new Request('http://127.0.0.1/v1/audio/transcriptions', { method: 'POST', headers: { authorization: `Bearer ${chave}` }, body: formulario }));
+    expect(r.status).toBe(503); // 401 do provedor nunca volta como 401 (o cliente acharia que a chave do roteador morreu)
+    const conta = await contaAgora('restrita');
+    expect(conta).toMatchObject({ status: 'ok', circuito: 'closed' });
+    expect(Object.keys(conta.esperasPorModelo)).toEqual(['scribe_v1']);
+    expect(conta.esperasPorModelo.scribe_v1?.erro).toContain('a chave não tem a permissão speech_to_text');
+
+    const voz = await fala(
+      new Request('http://127.0.0.1/v1/audio/speech', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${chave}` },
+        body: JSON.stringify({ model: 'el/eleven_v4@restrita', input: 'Olá', voice: 'voz-1' }),
+      }),
+    );
+    expect(voz.status).toBe(200);
+    expect(voz.headers.get('x-mr-served')).toBe('el@restrita eleven_v4');
+  });
 });
+
+/** A conta como o roteador a enxerga agora (foto do banco + estado vivo). */
+async function contaAgora(id: string) {
+  return estadoVivo()
+    .sobrepor((await obterFoto()).foto, Date.now())
+    .contas.find((c) => c.id === id)!;
+}
 
 describe('ElevenLabs no buscador e no testador de modelos', () => {
   it('lista ao vivo: /v1/models com xi-api-key, só o que faz fala, somada ao catálogo', async () => {
@@ -200,6 +250,19 @@ describe('ElevenLabs no buscador e no testador de modelos', () => {
     const t = await testarModelo('el', { modelo: 'eleven_v4', contaId: 'morta' }, dono);
     expect(t).toMatchObject({ ok: false, status: 401, mensagem: 'Invalid API key', conta: 'el@morta' });
     expect(chamadas.map((c) => new URL(c.url).pathname)).toEqual(['/v1/voices']);
+  });
+
+  it('teste de fala com chave restrita (sem voices_read): diz por que não escolhe a voz, sem gerar áudio', async () => {
+    const t = await testarModelo('el', { modelo: 'eleven_v4', contaId: 'restrita' }, dono);
+    expect(t).toMatchObject({ ok: false, status: 401, conta: 'el@restrita' });
+    expect(t.ok === false && t.mensagem).toContain('o teste usa a primeira voz da conta, e a chave não tem a permissão voices_read');
+    expect(chamadas.map((c) => new URL(c.url).pathname)).toEqual(['/v1/voices']);
+  });
+
+  it('lista ao vivo com chave restrita: diz a permissão que falta, em pt-BR', async () => {
+    const r = await modelosDoProvedor('el', { contaId: 'restrita' });
+    expect(r.aoVivo).toMatchObject({ tipo: 'falhou', conta: 'el@restrita' });
+    expect(r.aoVivo.tipo === 'falhou' && r.aoVivo.mensagem).toContain('a chave não tem a permissão models_read');
   });
 
   it('transcrição não testa daqui (precisa de áudio): recusa sem chamar o ElevenLabs', async () => {
