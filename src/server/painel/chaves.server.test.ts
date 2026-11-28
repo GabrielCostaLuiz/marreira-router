@@ -75,7 +75,7 @@ describe('criar', () => {
   it('recusa chave sem alcance, conta de outro provedor e IP inválido', async () => {
     await expect(criarChave(formulario({ escopo: { providers: {}, pools: [], clientSelect: false, autoNew: true } }), ATOR)).rejects.toThrow(/não alcança nenhuma conta/);
     await expect(criarChave(formulario({ escopo: { providers: { pa: { mode: 'selected', accounts: ['b1'] } }, pools: [], clientSelect: false, autoNew: true } }), ATOR)).rejects.toThrow(/não existe no provedor pa/);
-    expect(() => formulario({ seguranca: { ips: ['10.0.0.0/33'], origins: [], pii: false, guard: true, logBodies: false } })).toThrow(/IP ou rede inválida/);
+    expect(() => formulario({ seguranca: { ips: ['10.0.0.0/33'], origins: [], pii: false, guard: true, logBodies: false, diagnostico: false } })).toThrow(/IP ou rede inválida/);
     expect(await db().apiKey.count()).toBe(0);
   });
 });

@@ -173,6 +173,8 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                   <span className="t-caution">qualquer origem</span>
                 )}
               </dd>
+              <dt>Diagnóstico</dt>
+              <dd>{k.seguranca.diagnostico ? <span className="t-caution">X-MR-Dry-Run e X-MR-Explain liberados</span> : 'desligado'}</dd>
               <dt>Conteúdo</dt>
               <dd>não guardado (só metadados)</dd>
             </dl>

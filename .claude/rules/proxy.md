@@ -51,6 +51,9 @@ lê, decifra só na tentativa e renova antes de expirar.
   importado) passa por `problemaNoDestino` (`src/upstream/destino.ts`, sobre o `ssrfGuard` do 9router, com DNS): recusa
   usuário e senha na URL, `#`, e host interno, a não ser liberado em `MR_DESTINOS_INTERNOS`. Confere ao gravar (painel),
   a cada tentativa (`chamarConta`, cache de 60 s) e na lista de modelos (sem seguir redirecionamento).
+- **Diagnóstico só com a chave liberada** (`seguranca.diagnostico`, 27/11/2026): `X-MR-Dry-Run` sem ele é 403
+  `diagnostico_desligado` (nunca ignorado: a chamada iria ao provedor), e `X-MR-Explain` sem ele só não devolve o rastro.
+  O plano do dry-run passa por `planoParaOCliente`: conta fora do escopo da chave não aparece (o Simulador mostra).
 - **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `cookie`, `x-mr-*`.
 - **IP do cliente:** o Next só preenche `X-Forwarded-For` quando o pedido chega sem ele; se o cliente manda, passa
   intacto (medido por HTTP em 26/11/2026). Exposto direto (`MR_PROXIES_CONFIAVEIS=0`) o IP é desconhecido e a chave

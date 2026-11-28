@@ -79,7 +79,7 @@ async function semear() {
       scope: { providers: { fa: { mode: 'all' }, fb: { mode: 'all' }, fc: { mode: 'all' } }, clientSelect: true },
       models: { mode: 'all' },
       limits: {},
-      security: {},
+      security: { diagnostico: true },
     },
   });
 }
@@ -361,6 +361,35 @@ describe('messages (Claude Code)', () => {
     await r.arrayBuffer();
     const rastro = JSON.parse(decodeURIComponent(r.headers.get('x-mr-trace') ?? '[]')) as string[][];
     expect(rastro.at(-1)?.[1]).toBe('Servido por fb@assinatura');
+  });
+
+  it('sem o diagnóstico na chave: dry-run é recusado (nunca ignorado: iria ao provedor) e o rastro não sai', async () => {
+    const outra = gerarChaveDeApi();
+    await db().apiKey.create({
+      data: { name: 'app de fora', prefix: outra.prefixo, last4: outra.ultimos4, hash: cofre().hashDaChaveDeApi(outra.valor), scope: { providers: { fb: { mode: 'all' } } }, models: { mode: 'all' }, limits: {}, security: {} },
+    });
+    const comOutra = { authorization: `Bearer ${outra.valor}` };
+    const ensaio = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', messages: mensagens }, { ...comOutra, 'x-mr-dry-run': '1' }));
+    expect(ensaio.status).toBe(403);
+    expect(await ensaio.json()).toMatchObject({ error: { message: expect.stringContaining('diagnóstico') } });
+    expect(provedor.pedidos).toHaveLength(0);
+    const servida = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: mensagens }, { ...comOutra, 'x-mr-explain': '1' }));
+    await servida.arrayBuffer();
+    expect(servida.status).toBe(200);
+    expect(servida.headers.get('x-mr-trace')).toBeNull();
+  });
+
+  it('dry-run nunca mostra conta fora do escopo da chave (o Simulador do painel mostra)', async () => {
+    const restrita = gerarChaveDeApi();
+    await db().apiKey.create({
+      data: { name: 'só fb', prefix: restrita.prefixo, last4: restrita.ultimos4, hash: cofre().hashDaChaveDeApi(restrita.valor), scope: { providers: { fb: { mode: 'all' } } }, models: { mode: 'all' }, limits: {}, security: { diagnostico: true } },
+    });
+    const r = await messages(pedir('/v1/messages', { model: 'modelo-a', messages: mensagens }, { authorization: `Bearer ${restrita.valor}`, 'x-mr-dry-run': '1' }));
+    const texto = await r.text();
+    expect(r.status).toBe(200);
+    expect(texto).toContain('fb@assinatura');
+    expect(texto).not.toContain('fa@');
+    expect(texto).not.toContain('fora do escopo');
   });
 
   it('count_tokens estima localmente', async () => {
