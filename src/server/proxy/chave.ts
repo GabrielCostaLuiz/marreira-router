@@ -8,6 +8,7 @@ import { db } from '@/server/db';
 import { chaveDoBanco } from '@/server/foto';
 
 const VALIDADE_MS = 15_000;
+export const LIMITE_DO_CACHE = 5_000;
 const cache = new Map<string, { chave: Chave | null; ate: number }>();
 
 export function extrairChave(headers: Headers): string | null {
@@ -39,7 +40,14 @@ export async function autenticar(headers: Headers, agora = Date.now()): Promise<
     } else chave = chaveDoBanco({ ...linha, status: naJanelaDeTroca ? 'active' : linha.status });
   }
   cache.set(hash, { chave, ate: agora + VALIDADE_MS });
-  if (cache.size > 5_000) for (const [k, v] of cache) if (v.ate <= agora) cache.delete(k);
+  if (cache.size > LIMITE_DO_CACHE) {
+    for (const [k, v] of cache) if (v.ate <= agora) cache.delete(k);
+    // Chaves inválidas (bem formadas) chegando aos milhares em 15 s: o mapa não cresce sem teto. Sai a mais antiga.
+    for (const k of cache.keys()) {
+      if (cache.size <= LIMITE_DO_CACHE) break;
+      cache.delete(k);
+    }
+  }
   return chave ? { chave } : { erro: 'invalida' };
 }
 
