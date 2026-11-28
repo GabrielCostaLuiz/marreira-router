@@ -30,13 +30,14 @@ function totp(segredoBase32: string, instante = Date.now()): string {
 const cabecalhos = (extra: Record<string, string> = {}) => new Headers({ 'x-mr-ip-do-cliente': '10.1.2.3', origin: 'http://localhost:20140', ...extra });
 
 /** Pelo handler HTTP, como o navegador: erro de hook vira resposta (chamando `auth.api` direto, ele é lançado). */
-function postar(caminho: string, corpo: unknown, cookie?: string) {
-  const headers = cabecalhos({ 'content-type': 'application/json', ...(cookie ? { cookie } : {}) });
+function postar(caminho: string, corpo: unknown, cookie?: string, ip?: string) {
+  const headers = cabecalhos({ 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...(ip ? { 'x-mr-ip-do-cliente': ip } : {}) });
   return auth().handler(new Request(`http://localhost:20140/api/auth${caminho}`, { method: 'POST', headers, body: JSON.stringify(corpo) }));
 }
 
-function entrar(senha = SENHA) {
-  return postar('/sign-in/email', { email: EMAIL, password: senha });
+/** `ip`: outro balde do limite de tentativas por IP do better-auth (memória do processo, compartilhada entre os testes). */
+function entrar(senha = SENHA, ip?: string) {
+  return postar('/sign-in/email', { email: EMAIL, password: senha }, undefined, ip);
 }
 
 const cookieDe = (r: Response) => r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
@@ -126,6 +127,15 @@ describe('entrar com senha', () => {
     await db().user.update({ where: { email: EMAIL }, data: { lockedUntil: new Date(Date.now() - 1000) } });
     expect((await entrar()).status).toBe(200);
     expect(await db().user.findUniqueOrThrow({ where: { email: EMAIL } })).toMatchObject({ failedLogins: 0, lockedUntil: null });
+  });
+
+  it('rotas do better-auth sem tela não existem: ninguém troca o próprio nome (forjaria a auditoria) nem a senha por fora', async () => {
+    await criarDono();
+    const cookie = cookieDe(await entrar(SENHA, '10.9.9.2'));
+    expect((await postar('/update-user', { name: 'Paulo Marreira' }, cookie)).status).toBe(404);
+    expect((await postar('/change-password', { currentPassword: SENHA, newPassword: 'curta-mas-12', revokeOtherSessions: false }, cookie)).status).toBe(404);
+    expect((await db().user.findUniqueOrThrow({ where: { email: EMAIL } })).name).toBe('Dono');
+    expect((await auth().handler(new Request('http://localhost:20140/api/auth/get-session', { headers: cabecalhos({ cookie }) }))).status).toBe(200);
   });
 
   it('senha certa no meio zera a contagem de erros', async () => {
