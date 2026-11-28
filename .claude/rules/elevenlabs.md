@@ -40,3 +40,6 @@ O resto da API é nosso, em `src/upstream/elevenlabs.ts`. Endereço e cabeçalho
     leitura do mesmo recurso. É o que aparece no registro e no uso diário.
   - **Sem custo no registro** (o ElevenLabs cobra em créditos; a cota mostra). WebSocket não passa: o caminho é pedir a
     URL assinada ou o token de uso único pela passagem e conectar direto.
+- **Vozes no painel** (cartão "Vozes" na página do provedor): `listarVozesElevenLabs` (`GET /v1/voices`) e as operações em
+  `src/server/painel/vozes.ts`. Só a voz própria (clonada, criada, profissional) se apaga; a pronta é do ElevenLabs. A
+  prévia só vira `<audio>` com endereço `https://`. Toda mudança audita (`conta.voz-*`) e esquece a lista da conta.

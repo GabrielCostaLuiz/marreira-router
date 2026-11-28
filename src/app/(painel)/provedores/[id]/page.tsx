@@ -10,9 +10,11 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { detalheDoProvedor } from '@/server/painel/provedores';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
+import { UPSTREAM_ELEVENLABS } from '@/upstream';
 import { BotaoAdicionarConta } from '../conectar';
 import { AjustesDoProvedor } from './ajustes';
 import { TabelaDeContas } from './contas';
+import { CartaoDeVozes } from './vozes';
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -98,6 +100,10 @@ export default async function DetalheDoProvedor({ params }: Props) {
           </div>
         )}
       </section>
+
+      {p.upstreamId === UPSTREAM_ELEVENLABS && p.contas.length && permissoes.operar ? (
+        <CartaoDeVozes provedorId={p.id} contas={p.contas.map((c) => ({ id: c.id, ref: `${p.id}@${c.alias}`, status: c.status }))} podeEditar={permissoes.editar} />
+      ) : null}
 
       <AjustesDoProvedor provedor={p} podeEditar={permissoes.editar} />
     </div>

@@ -14,6 +14,7 @@ import { invalidarFoto, obterFoto } from '@/server/foto';
 import { Recusa } from '@/server/painel/acao';
 import { esquecerListasDeModelos, modelosDeTodosOsProvedores, modelosDoProvedor, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
+import { apagarVoz, esquecerVozes, listarVozes } from '@/server/painel/vozes';
 import { esquecerProvedoresSemLeitor, lerCotas } from '@/server/tarefas/cotas';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
@@ -53,7 +54,14 @@ async function elevenLabsFalso(entrada: RequestInfo | URL, init?: RequestInit): 
     if (url.pathname === '/v1/user/subscription') return semPermissao('user_read');
   }
   if (url.pathname === '/v1/user/subscription') return Response.json({ tier: 'creator', character_count: 12_300, character_limit: 100_000, next_character_count_reset_unix: 1_795_000_000 });
-  if (url.pathname === '/v1/voices') return Response.json({ voices: [{ voice_id: 'voz-1', name: 'Rachel', labels: { language: 'pt' } }, { voice_id: 'voz-2', name: 'Adam' }] });
+  if (init?.method === 'DELETE' && url.pathname.startsWith('/v1/voices/')) return Response.json({ status: 'ok' });
+  if (url.pathname === '/v1/voices')
+    return Response.json({
+      voices: [
+        { voice_id: 'voz-1', name: 'Rachel', category: 'premade', labels: { language: 'pt' }, preview_url: 'https://storage.googleapis.com/eleven-public-prod/rachel.mp3' },
+        { voice_id: 'voz-2', name: 'Adam', category: 'cloned', preview_url: 'javascript:alert(1)' },
+      ],
+    });
   if (url.pathname.startsWith('/v1/text-to-speech/')) return new Response(AUDIO, { headers: { 'content-type': 'audio/mpeg' } });
   if (url.pathname === '/v1/speech-to-text') return Response.json({ text: 'olá mundo', language_code: 'por' });
   // Lista de modelos: os de fala e um só de conversão de voz (que o roteador não serve).
@@ -99,6 +107,7 @@ beforeEach(async () => {
   zerarLimitador();
   for (const id of ['voz', 'morta', 'restrita']) estadoVivo().esquecer(id);
   esquecerListasDeModelos();
+  esquecerVozes();
   chamadas = [];
   vi.stubGlobal('fetch', elevenLabsFalso);
 });
@@ -289,5 +298,37 @@ describe('ElevenLabs no buscador e no testador de modelos', () => {
   it('transcrição não testa daqui (precisa de áudio): recusa sem chamar o ElevenLabs', async () => {
     await expect(testarModelo('el', { modelo: 'scribe_v1' }, dono)).rejects.toThrow(Recusa);
     expect(chamadas).toHaveLength(0);
+  });
+});
+
+describe('vozes no painel', () => {
+  it('lista as vozes da conta com tipo, idioma e prévia (só https), e guarda 5 min', async () => {
+    const r = await listarVozes('el', { contaId: 'voz' });
+    expect(r.conta).toMatchObject({ id: 'voz', ref: 'el@voz' });
+    expect(r.vozes).toEqual([
+      { id: 'voz-1', nome: 'Rachel', tipo: 'premade', idioma: 'pt', descricao: null, previa: 'https://storage.googleapis.com/eleven-public-prod/rachel.mp3', propria: false },
+      { id: 'voz-2', nome: 'Adam', tipo: 'cloned', idioma: null, descricao: null, previa: null, propria: true },
+    ]);
+    await listarVozes('el', { contaId: 'voz' });
+    expect(chamadas).toHaveLength(1);
+    await listarVozes('el', { contaId: 'voz', renovar: true });
+    expect(chamadas).toHaveLength(2);
+  });
+
+  it('chave sem voices_read: a recusa diz a permissão que falta', async () => {
+    await expect(listarVozes('el', { contaId: 'restrita' })).rejects.toThrow(/a chave não tem a permissão voices_read/);
+  });
+
+  it('voz pronta não se apaga; a própria sai da conta, com auditoria, e a lista é perguntada de novo', async () => {
+    await expect(apagarVoz('el', { contaId: 'voz', vozId: 'voz-1' }, dono)).rejects.toThrow(Recusa);
+    chamadas = [];
+    await expect(apagarVoz('el', { contaId: 'voz', vozId: 'voz-2' }, dono)).resolves.toEqual({ nome: 'Adam' });
+    expect(chamadas.map((c) => `${c.metodo} ${new URL(c.url).pathname}`)).toEqual(['GET /v1/voices', 'DELETE /v1/voices/voz-2']);
+    expect(await db().auditLog.findFirstOrThrow({ where: { action: 'conta.voz-excluida' } })).toMatchObject({ target: 'el@voz', detail: 'Adam (voz-2)' });
+  });
+
+  it('provedor que não é o ElevenLabs não tem vozes', async () => {
+    await db().provider.create({ data: { id: 'cc', upstreamId: 'claude', name: 'Claude', kind: 'oauth', models: [] } });
+    await expect(listarVozes('cc', {})).rejects.toThrow(/Vozes são do ElevenLabs/);
   });
 });

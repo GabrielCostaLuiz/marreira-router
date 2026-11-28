@@ -124,3 +124,57 @@ export async function chamarElevenLabs(c: ChamadaNativa): Promise<ResultadoNativ
   const espera = Number(r.headers.get('retry-after'));
   return { success: false, status: r.status, error: motivo, resetsAtMs: r.status === 429 && espera > 0 ? Date.now() + espera * 1000 : null };
 }
+
+// ─── Vozes (painel) ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Uma voz da conta. `propria` = clonada, criada ou profissional: só essas se apagam (as prontas são do ElevenLabs). */
+export type VozDaConta = { id: string; nome: string; tipo: string; idioma: string | null; descricao: string | null; previa: string | null; propria: boolean };
+export type RespostaDoElevenLabs<T> = { ok: true; dados: T } | { ok: false; status: number; mensagem: string };
+
+const TIPOS_PROPRIOS = new Set(['cloned', 'generated', 'professional']);
+
+/** Um pedido do painel à API do ElevenLabs, com a chave da conta. Recusa vira a mensagem legível (pt-BR na permissão). */
+async function pedirAoElevenLabs<T>(credenciais: CredenciaisDoMotor, caminho: string, opcoes: { metodo?: string; json?: unknown; corpo?: FormData } = {}, prazoMs = 30_000): Promise<RespostaDoElevenLabs<T>> {
+  const { origem, cabecalho } = apiDoElevenLabs();
+  const cabecalhos: Record<string, string> = { [cabecalho]: chaveDoElevenLabs(credenciais) };
+  if (opcoes.json !== undefined) cabecalhos['content-type'] = 'application/json';
+  const r = await fetch(`${origem}${caminho}`, {
+    method: opcoes.metodo ?? 'GET',
+    headers: cabecalhos,
+    body: opcoes.json !== undefined ? JSON.stringify(opcoes.json) : opcoes.corpo,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(prazoMs),
+  });
+  if (!r.ok) return { ok: false, status: r.status, mensagem: mensagemLegivel(await erroDoElevenLabs(r)) };
+  return { ok: true, dados: (await r.json().catch(() => ({}))) as T };
+}
+
+type VozDaApi = { voice_id?: string; name?: string; category?: string; description?: string | null; preview_url?: string | null; labels?: { language?: string } | null };
+
+/** As vozes da conta (`GET /v1/voices`): as prontas, as clonadas, as criadas e as que vieram da biblioteca. */
+export async function listarVozesElevenLabs(credenciais: CredenciaisDoMotor): Promise<RespostaDoElevenLabs<VozDaConta[]>> {
+  const r = await pedirAoElevenLabs<{ voices?: VozDaApi[] }>(credenciais, '/v1/voices');
+  if (!r.ok) return r;
+  const vozes = (r.dados.voices ?? []).flatMap((v): VozDaConta[] =>
+    v.voice_id
+      ? [
+          {
+            id: v.voice_id,
+            nome: v.name || v.voice_id,
+            tipo: v.category || 'premade',
+            idioma: v.labels?.language ?? null,
+            descricao: v.description || null,
+            // A prévia é um mp3 público do ElevenLabs; endereço que não for https não vira <audio>.
+            previa: typeof v.preview_url === 'string' && v.preview_url.startsWith('https://') ? v.preview_url : null,
+            propria: TIPOS_PROPRIOS.has(v.category ?? ''),
+          },
+        ]
+      : [],
+  );
+  return { ok: true, dados: vozes };
+}
+
+/** Apaga uma voz da conta (`DELETE /v1/voices/{id}`). Não tem volta. */
+export function apagarVozElevenLabs(credenciais: CredenciaisDoMotor, vozId: string): Promise<RespostaDoElevenLabs<unknown>> {
+  return pedirAoElevenLabs(credenciais, `/v1/voices/${encodeURIComponent(vozId)}`, { metodo: 'DELETE' });
+}

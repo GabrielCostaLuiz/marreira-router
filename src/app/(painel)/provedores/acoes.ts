@@ -26,6 +26,7 @@ import {
 } from '@/server/painel/provedores';
 import { acrescentarModelo, esquemaIdDoModelo, modelosDeTodosOsProvedores, modelosDoProvedor, removerModelo, restaurarModelo, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
+import { apagarVoz, listarVozes } from '@/server/painel/vozes';
 
 const id = z.string().min(1).max(80);
 
@@ -192,4 +193,14 @@ export async function acaoConsultarLogin(loginId: string) {
 
 export async function acaoCancelarLogin(loginId: string) {
   return executar('roteamento.editar', async (ator) => cancelarLogin(id.parse(loginId), ator));
+}
+
+// ─── Vozes do ElevenLabs: listar e ouvir é operação; apagar (sem volta) muda a conta. ─────────────────────────────
+
+export async function acaoVozes(provedorId: string, opcoes?: unknown) {
+  return executar('contas.operar', async () => listarVozes(id.parse(provedorId), z.object({ contaId: id.nullish(), renovar: z.boolean().optional() }).parse(opcoes ?? {})));
+}
+
+export async function acaoApagarVoz(provedorId: string, dados: unknown) {
+  return executar('roteamento.editar', async (ator) => apagarVoz(id.parse(provedorId), z.object({ contaId: id, vozId: z.string().min(1).max(120) }).parse(dados), ator));
 }
