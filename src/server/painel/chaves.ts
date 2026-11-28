@@ -263,14 +263,17 @@ export async function listarChaves(agora = Date.now()) {
 }
 export type ChaveNaLista = Awaited<ReturnType<typeof listarChaves>>[number];
 
-export async function detalheDaChave(id: string, agora = Date.now()) {
+/** `comRequisicoes`: só quem tem `requisicoes.ver` lê as últimas requisições (modelo, conta, status), como na tela delas. */
+export async function detalheDaChave(id: string, agora = Date.now(), { comRequisicoes = true }: { comRequisicoes?: boolean } = {}) {
   const lista = await listarChaves(agora);
   const chave = lista.find((k) => k.id === id);
   if (!chave) return null;
   const desde = new Date(agora - DIA);
   const [uso, recentes, { contas, provedores }] = await Promise.all([
     db().requestLog.aggregate({ where: { keyId: id, at: { gte: desde } }, _count: true, _sum: { inputTokens: true, outputTokens: true } }),
-    db().requestLog.findMany({ where: { keyId: id }, orderBy: { at: 'desc' }, take: 8, select: { id: true, at: true, requestedModel: true, servedAccountId: true, servedModel: true, status: true, blockReason: true } }),
+    comRequisicoes
+      ? db().requestLog.findMany({ where: { keyId: id }, orderBy: { at: 'desc' }, take: 8, select: { id: true, at: true, requestedModel: true, servedAccountId: true, servedModel: true, status: true, blockReason: true } })
+      : null,
     contasEPools(),
   ]);
   const alcance = alcanceDoEscopo(chave.escopo, contas, (await obterFoto()).foto.pools);
@@ -282,7 +285,7 @@ export async function detalheDaChave(id: string, agora = Date.now()) {
     chave,
     requisicoes24h: uso._count,
     tokens24h: (uso._sum.inputTokens ?? 0) + (uso._sum.outputTokens ?? 0),
-    recentes: recentes.map((r) => ({ ...r, conta: ref(r.servedAccountId) })),
+    recentes: recentes?.map((r) => ({ ...r, conta: ref(r.servedAccountId) })) ?? null,
     alcance: provedores
       .map((p) => ({ id: p.id, nome: p.nome, contas: contas.filter((c) => c.provedorId === p.id && alcance.has(c.id)).map((c) => ({ id: c.id, alias: c.alias, rotulo: c.rotulo, status: c.status })), total: contas.filter((c) => c.provedorId === p.id).length }))
       .filter((p) => p.contas.length),
