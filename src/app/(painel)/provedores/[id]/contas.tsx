@@ -312,7 +312,8 @@ export function TabelaDeContas({
               <ul className="stack-2">
                 {t.cota.map((q) => (
                   <li key={q.rotulo}>
-                    <strong>{q.rotulo}</strong>: {pct(q.usadoPct)} usado{q.renovaEm ? `, renova ${daqui(q.renovaEm, t.em)}` : ''}
+                    <strong>{q.rotulo}</strong>: {pct(q.usadoPct)} usado{q.usado !== null && q.total !== null ? ` (${num(q.usado)} de ${num(q.total)})` : ''}
+                    {q.renovaEm ? `, renova ${daqui(q.renovaEm, t.em)}` : ''}
                   </li>
                 ))}
               </ul>
@@ -442,7 +443,13 @@ export function TabelaDeContas({
                   {c.cotas.length ? (
                     <div className="stack-2">
                       {c.cotas.map((q) => (
-                        <Medidor key={q.rotulo} rotulo={q.rotulo} usado={q.usadoPct} direita={q.renovaEm ? `renova ${daqui(q.renovaEm, agora)}` : undefined} />
+                        <Medidor
+                          key={q.rotulo}
+                          rotulo={q.rotulo}
+                          usado={q.usadoPct}
+                          direita={q.renovaEm ? `renova ${daqui(q.renovaEm, agora)}` : undefined}
+                          detalhe={q.usado !== null && q.total !== null ? `${num(q.usado)} de ${num(q.total)}` : undefined}
+                        />
                       ))}
                     </div>
                   ) : (

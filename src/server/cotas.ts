@@ -1,6 +1,7 @@
 // Cota de uma conta: lê no provedor (pelo motor do 9router) e grava as janelas em QuotaWindow, de onde leem a
 // estratégia "Cliente de cota", os medidores do provedor e o "Cotas que acabam primeiro" da Visão geral. Usada pela
-// tarefa de fundo e pelo "Testar conta". Janela que o provedor deixou de informar some junto.
+// tarefa de fundo e pelo "Testar conta". Janela que o provedor deixou de informar some junto. O plano que o provedor
+// informa (o `tier` do ElevenLabs, o plano do Claude) vai para a conta.
 import type { JanelaLida } from '@/upstream';
 import { lerCotaNoProvedor } from '@/upstream';
 import { db } from '@/server/db';
@@ -28,10 +29,11 @@ export async function atualizarCotaDaConta(contaId: string, upstreamId: string):
     ...janelas.map((j) =>
       db().quotaWindow.upsert({
         where: { accountId_label: { accountId: contaId, label: j.rotulo } },
-        create: { accountId: contaId, label: j.rotulo, usedPct: j.usadoPct, resetsAt: j.renovaEm },
-        update: { usedPct: j.usadoPct, resetsAt: j.renovaEm },
+        create: { accountId: contaId, label: j.rotulo, usedPct: j.usadoPct, used: j.usado, total: j.total, resetsAt: j.renovaEm },
+        update: { usedPct: j.usadoPct, used: j.usado, total: j.total, resetsAt: j.renovaEm },
       }),
     ),
+    ...(lida.plano ? [db().account.update({ where: { id: contaId }, data: { plan: lida.plano.slice(0, 80) } })] : []),
   ]);
   return { janelas };
 }

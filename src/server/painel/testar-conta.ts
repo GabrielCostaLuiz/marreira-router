@@ -52,7 +52,8 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
     let semCota: string | null = null;
     try {
       const lida = await atualizarCotaDaConta(contaId, p.upstreamId);
-      if ('semLeitura' in lida) semCota = 'O provedor não informa a cota por API.';
+      // Sem leitor no motor é "o provedor não informa"; o resto (permissão que falta na chave) diz o motivo.
+      if ('semLeitura' in lida) semCota = /not implemented/i.test(lida.semLeitura) ? 'O provedor não informa a cota por API.' : `Não foi possível ler a cota: ${lida.semLeitura}`;
       else cota = lida.janelas;
     } catch (erro) {
       semCota = `Não foi possível ler a cota: ${(erro as Error).message}`;

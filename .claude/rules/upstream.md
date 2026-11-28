@@ -59,8 +59,10 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   `ttsConfig`, com a chave no `authHeader` dele (`xi-api-key`); a resposta vem com `model_id`, e o que só converte voz
   (`can_do_text_to_speech: false`) fica de fora.
 - **Leitura de cota** (`src/upstream/cotas.ts`): `getUsageForProvider` do motor; cada leitor devolve um formato
-  (percentual restante, usado/total, ilimitada) e `normalizarJanelas` reduz a percentual usado + renovação. Número de
-  renovação abaixo de 1e12 é SEGUNDOS (regra do motor). Saldo em dólar e gasto do mês ficam de fora (não é cota).
+  (percentual restante, usado/total, ilimitada) e `normalizarJanelas` reduz a percentual usado + renovação, e guarda
+  o usado e o total em números quando vierem. Número de renovação abaixo de 1e12 é SEGUNDOS (regra do motor). Saldo
+  em dólar e gasto do mês ficam de fora (não é cota). O ElevenLabs não tem leitor no motor: o nosso está em
+  `.claude/rules/elevenlabs.md`.
 - **Login das assinaturas** (`src/upstream/oauth.ts` + `src/server/painel/login-oauth.ts`): o motor monta a URL, troca o
   código e conduz o código de dispositivo; o resto é nosso. Os client ids só aceitam retorno em `localhost`: o retorno é
   `http://localhost:<porta de MR_URL_PUBLICA>/callback` (Codex: fixo em `localhost:1455/auth/callback`). Painel local =
