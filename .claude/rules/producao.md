@@ -36,8 +36,8 @@ Como subir, atualizar, fazer backup e restaurar: seção "Produção" do `README
 
 ## Decidido
 
-- **Deploy só pelo `scripts/deploy.sh`**, código pelo git (`fetch` + `reset --hard origin/$BRANCH`); `SEM_GIT=1` só
-  para testar uma cópia local. Ordem: imagens → Postgres → backup validado → `prisma migrate deploy` → app → health.
+- **Deploy só pelo `scripts/deploy.sh`**, conduzido pela skill `/deploy` (portão local, medidor externo, conferência),
+  código pelo git (`fetch` + `reset --hard origin/$BRANCH`); `SEM_GIT=1` só para testar uma cópia local. Ordem: imagens → Postgres → backup validado → `prisma migrate deploy` → app → health.
   Falhou backup ou migração, a versão anterior segue no ar. O script se atualiza no meio da própria execução (o bash
   lê aos poucos): quando o `deploy.sh` muda, antes do deploy vai um `git pull --ff-only` no servidor.
 - **Sem queda com o edge** (27/11/2026): com `docker-compose.edge.yml` no `MR_COMPOSE_EXTRA`, a versão nova sobe antes
