@@ -1,0 +1,48 @@
+# Portão de todo push e pull request: o mesmo `pnpm verificar` (tipos, lint, testes) que roda antes de cada commit, mais
+# o build de produção (o bundler acha coisas que o Vitest não acha). Os testes de servidor usam o Postgres do serviço
+# abaixo: o Vitest cria sozinho o banco `mrouter_teste` a partir da DATABASE_URL.
+name: Verificar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: verificar-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: mrouter
+          POSTGRES_PASSWORD: ci-somente-teste
+          POSTGRES_DB: mrouter
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U mrouter -d mrouter"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Banco descartável do serviço acima (a senha só existe neste job). Nada de segredo de verdade no CI.
+      DATABASE_URL: postgresql://mrouter:ci-somente-teste@127.0.0.1:5432/mrouter
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verificar
+      - run: pnpm build

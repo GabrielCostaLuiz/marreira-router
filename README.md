@@ -49,7 +49,7 @@ pnpm dev              # http://localhost:20140
 
 | Comando | O que faz |
 |---|---|
-| `pnpm verificar` | typecheck + lint + testes (o portão de cada commit) |
+| `pnpm verificar` | typecheck + lint + testes (o portão de cada commit). O CI ([`.github/workflows/verificar.yml`](.github/workflows/verificar.yml)) roda o mesmo, mais o `pnpm build`, a cada push e pull request |
 | `pnpm test` | só os testes (os `*.server.test.ts` usam o banco `mrouter_teste`, criado sozinho: precisa do `pnpm db:up`) |
 | `pnpm db:deploy` | aplica migrações sem gerar novas (produção) |
 | `SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria a conta de teste do proprietário (a senha vem do ambiente, nunca literal) |
