@@ -7,7 +7,7 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { db } from '@/server/db';
 import { obterFoto } from '@/server/foto';
 import { CABECALHOS } from '../cabecalhos';
-import { GruposDeFerramentas } from './moldura';
+import { GruposDeFerramentas, LinkDaSkill } from './moldura';
 import { CartaoDaFerramenta } from './perfil';
 
 export const metadata: Metadata = { title: 'Integrações' };
@@ -28,7 +28,7 @@ export default async function Integracoes() {
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina {...CABECALHOS.integracoes} />
+      <CabecalhoDaPagina {...CABECALHOS.integracoes} acoes={<LinkDaSkill />} />
       <GruposDeFerramentas cartao={(f) => <CartaoDaFerramenta key={f.id} ferramenta={f} chaves={chaves} modelos={modelos} origem={origem} sistemaPadrao={sistema} />} />
     </div>
   );
