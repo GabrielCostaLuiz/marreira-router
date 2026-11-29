@@ -8,6 +8,7 @@ import { logDaArea } from '@/lib/log';
 import { pode, type Permissao } from '@/server/auth/papeis';
 import { sessaoAtual, type UsuarioDoPainel } from '@/server/auth/sessao';
 import { ipDoCliente, saltosDeProxy } from '@/server/proxy/pedido-http';
+import { recusaDoBanco } from './erro-do-banco';
 
 const log = logDaArea('painel');
 
@@ -38,6 +39,11 @@ export async function executar<T>(permissao: Permissao, fazer: (ator: Ator) => P
       const problema = erro.issues[0];
       const onde = problema?.path.length ? `${problema.path.join('.')}: ` : '';
       return { ok: false, titulo: 'Dados inválidos', mensagem: `${onde}${problema?.message ?? 'confira o formulário'}` };
+    }
+    const doBanco = recusaDoBanco(erro);
+    if (doBanco) {
+      log.warn({ permissao, codigo: doBanco.codigo, erro: (erro as Error).message }, 'ação do painel recusada por uma restrição do banco');
+      return { ok: false, titulo: doBanco.titulo, mensagem: doBanco.mensagem };
     }
     log.error({ permissao, erro: (erro as Error).message, pilha: (erro as Error).stack }, 'ação do painel falhou');
     return { ok: false, titulo: 'Não foi possível concluir', mensagem: 'Falha interna. O detalhe ficou no log do servidor.' };
