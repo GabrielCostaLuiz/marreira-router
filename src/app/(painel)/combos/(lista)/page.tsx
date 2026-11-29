@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Vazio } from '@/components/pecas';
@@ -7,12 +6,14 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { listarCombos, type ComboNaLista } from '@/server/painel/combos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
-import { CABECALHOS } from '../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { AtivoDoCombo, MenuDoCombo } from '../linha';
 import { TIPOS_DE_COMBO } from '../rotulos';
 import { TiposDeCombo } from '../tipos';
+import { tituloDaTela } from '../../titulo';
 
-export const metadata: Metadata = { title: 'Combos' };
+export const generateMetadata = tituloDaTela('combos');
 
 function Trilho({ c }: { c: ComboNaLista }) {
   return (
@@ -31,6 +32,7 @@ function Trilho({ c }: { c: ComboNaLista }) {
 }
 
 export default async function Combos() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const combos = await listarCombos(agoraDaRequisicao());
   const podeEditar = pode(usuario.papel, 'roteamento.editar');
@@ -38,7 +40,7 @@ export default async function Combos() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.combos}
+        {...cabecalhos.combos}
         acoes={
           podeEditar ? (
             <Link className="btn btn--primary" href="/combos/novo">

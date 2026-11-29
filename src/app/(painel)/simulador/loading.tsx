@@ -2,7 +2,8 @@
 import { EsqueletoDeAbas, EsqueletoDeCabecalho, TelaCarregando } from '@/components/esqueleto';
 import { Icone } from '@/components/icone';
 import { EsqueletoPelaBusca } from '@/components/troca-na-url';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { ESQUELETOS_DO_SIMULADOR } from './esqueletos';
 
 const ABAS = [
@@ -16,7 +17,8 @@ const ABAS = [
   </>,
 ];
 
-export default function CarregandoSimulador() {
+export default async function CarregandoSimulador() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
       <EsqueletoPelaBusca
@@ -25,14 +27,14 @@ export default function CarregandoSimulador() {
         porValor={{
           rota: (
             <>
-              <EsqueletoDeCabecalho {...CABECALHOS.simulador} />
+              <EsqueletoDeCabecalho {...cabecalhos.simulador} />
               <EsqueletoDeAbas rotulo="Seções do simulador" abas={ABAS} ativa={0} />
               {ESQUELETOS_DO_SIMULADOR.rota}
             </>
           ),
           conversa: (
             <>
-              <EsqueletoDeCabecalho {...CABECALHOS.conversaDeTeste} />
+              <EsqueletoDeCabecalho {...cabecalhos.conversaDeTeste} />
               <EsqueletoDeAbas rotulo="Seções do simulador" abas={ABAS} ativa={1} />
               {ESQUELETOS_DO_SIMULADOR.conversa}
             </>

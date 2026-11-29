@@ -10,7 +10,8 @@ import { CabecalhoDaPagina } from '@/components/pecas';
 import { semResposta, tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { useTextos } from '@/i18n/cliente';
 
 /** `criadaEm` já vem escrita no fuso da instância. */
 type Chave = { id: string; nome: string | null; criadaEm: string | null; sincronizada: boolean; tipo: string };
@@ -38,6 +39,7 @@ function Cartao({ titulo, descricao, children }: { titulo: string; descricao: Re
 }
 
 export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolean; chaves: Chave[] }) {
+  const cabecalhos = useTextos(textosDosCabecalhos);
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [fluxo, setFluxo] = useState<Fluxo>(null);
@@ -117,7 +119,7 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina {...CABECALHOS.seguranca} />
+      <CabecalhoDaPagina {...cabecalhos.seguranca} />
 
       <Cartao
         titulo="Verificação em duas etapas"

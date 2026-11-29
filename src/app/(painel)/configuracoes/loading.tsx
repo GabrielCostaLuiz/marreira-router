@@ -2,15 +2,17 @@
 import { EsqueletoDeAbas, TelaCarregando } from '@/components/esqueleto';
 import { CabecalhoDaPagina } from '@/components/pecas';
 import { EsqueletoPelaBusca } from '@/components/troca-na-url';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { ABAS } from './abas';
 import { ESQUELETOS_DAS_ABAS } from './esqueletos';
 
-export default function CarregandoConfiguracoes() {
+export default async function CarregandoConfiguracoes() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const abas = Object.keys(ABAS);
   return (
     <TelaCarregando>
-      <CabecalhoDaPagina {...CABECALHOS.configuracoes} />
+      <CabecalhoDaPagina {...cabecalhos.configuracoes} />
       <EsqueletoPelaBusca
         parametro="aba"
         padrao="geral"

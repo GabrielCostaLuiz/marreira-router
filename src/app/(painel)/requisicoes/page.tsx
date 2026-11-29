@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, SeloDeStatus, Vazio } from '@/components/pecas';
@@ -7,15 +6,18 @@ import { motivoLegivel } from '@/lib/rotulos';
 import { urlDasRequisicoes } from '@/lib/url';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { detalheDaRequisicao, FILTROS_DE_STATUS, filtrosDaUrl, LIMITE_DA_LISTA, listarRequisicoes } from '@/server/painel/requisicoes';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { AoVivo, FiltrosDasRequisicoes } from './filtros';
 import { GavetaDaRequisicao } from './gaveta';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Requisições' };
+export const generateMetadata = tituloDaTela('requests');
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Requisicoes({ searchParams }: Props) {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   await exigirPermissao('requisicoes.ver');
   const params = await searchParams;
   const filtros = filtrosDaUrl(params);
@@ -27,7 +29,7 @@ export default async function Requisicoes({ searchParams }: Props) {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.requisicoes}
+        {...cabecalhos.requisicoes}
         acoes={
           <>
             <AoVivo pausado={Boolean(detalhe)} />

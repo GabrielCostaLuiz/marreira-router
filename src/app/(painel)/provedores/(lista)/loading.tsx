@@ -1,6 +1,7 @@
 // Esqueleto de Provedores: as 5 leituras por tipo e uma seção com cartões de provedor (selo, contas, cotas, rodapé).
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeLeituras, Osso, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
 function CartaoDeProvedor() {
   return (
@@ -41,10 +42,11 @@ function CartaoDeProvedor() {
   );
 }
 
-export default function CarregandoProvedores() {
+export default async function CarregandoProvedores() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
-      <EsqueletoDeCabecalho {...CABECALHOS.provedores} acoes={<EsqueletoDeBotao largura={192} />} />
+      <EsqueletoDeCabecalho {...cabecalhos.provedores} acoes={<EsqueletoDeBotao largura={192} />} />
       <EsqueletoDeLeituras leituras={[{ rotulo: 'Assinatura' }, { rotulo: 'Chave de API' }, { rotulo: 'Grátis' }, { rotulo: 'Local' }, { rotulo: 'Sessão web' }]} />
       <section className="stack">
         <div className="section-title">

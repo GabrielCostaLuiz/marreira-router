@@ -1,7 +1,8 @@
 // Esqueleto do detalhe da chave: 4 leituras, alcance + últimas requisições à esquerda e limites, segurança e "Como
 // usar" à direita. O nome da chave vem do banco (osso); os títulos dos cartões são os de verdade.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeLeituras, EsqueletoDeLinhas, EsqueletoDeTabela, Osso, OssoDeSelo, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
 function ParesEmOsso({ rotulos }: { rotulos: string[] }) {
   return (
@@ -18,11 +19,12 @@ function ParesEmOsso({ rotulos }: { rotulos: string[] }) {
   );
 }
 
-export default function CarregandoChave() {
+export default async function CarregandoChave() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
       <EsqueletoDeCabecalho
-        sobretitulo={CABECALHOS.chave.sobretitulo}
+        sobretitulo={cabecalhos.chave.sobretitulo}
         descricao="osso"
         acoes={
           <>

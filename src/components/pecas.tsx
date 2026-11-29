@@ -2,6 +2,7 @@
 // estado de conta, medidor, vazio, interruptor. Servem tanto a componente de servidor quanto de cliente.
 import Image from 'next/image';
 import type { ReactNode } from 'react';
+import { rico } from '@/i18n/rico';
 import { daqui, pct } from '@/lib/formato';
 import { CIRCUITO, ESTADO_DA_CONTA, estadoDaRequisicao, type Lamp } from '@/lib/rotulos';
 import { Icone, type NomeDoIcone } from './icone';
@@ -12,7 +13,8 @@ export function CabecalhoDaPagina({ sobretitulo, titulo, descricao, acoes }: { s
       <div className="page-head__text">
         {sobretitulo && <span className="eyebrow t-label">{sobretitulo}</span>}
         <h1>{titulo}</h1>
-        {descricao && <p>{descricao}</p>}
+        {/* Descrição do dicionário é texto, e o trecho entre crases sai como código. */}
+        {descricao && <p>{typeof descricao === 'string' ? rico(descricao) : descricao}</p>}
       </div>
       {acoes && <div className="page-head__actions">{acoes}</div>}
     </header>

@@ -1,16 +1,18 @@
-import type { Metadata } from 'next';
 import { CabecalhoDaPagina, Vazio } from '@/components/pecas';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { listarPools } from '@/server/painel/pools';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { BotaoNovoPool, CartaoDoPool } from './pools';
 import { ExplicacaoDoPool } from './explicacao';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Pools de contas' };
+export const generateMetadata = tituloDaTela('pools');
 
 export default async function Pools() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const { pools, contas } = await listarPools(agoraDaRequisicao());
   const podeEditar = pode(usuario.papel, 'roteamento.editar');
@@ -18,7 +20,7 @@ export default async function Pools() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.pools}
+        {...cabecalhos.pools}
         acoes={podeEditar && contas.length ? <BotaoNovoPool contas={contas} /> : null}
       />
       <ExplicacaoDoPool />

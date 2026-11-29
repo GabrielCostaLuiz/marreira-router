@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
@@ -14,12 +13,14 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { CLIENTES_DE_EXEMPLO, dadosDoSimulador, simulacaoDaUrl, simularRota, type ResultadoDaSimulacao, type Simulacao } from '@/server/painel/simulador';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { ConversaDeTeste } from './conversa';
 import { ESQUELETOS_DO_SIMULADOR } from './esqueletos';
 import { FormularioDoSimulador } from './formulario';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Simulador de rota' };
+export const generateMetadata = tituloDaTela('simulator');
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -152,6 +153,7 @@ function Resultado({ r, s, podeConversar }: { r: ResultadoDaSimulacao; s: Simula
 }
 
 export default async function Simulador({ searchParams }: Props) {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const params = await searchParams;
@@ -168,7 +170,7 @@ export default async function Simulador({ searchParams }: Props) {
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina {...(aba === 'conversa' ? CABECALHOS.conversaDeTeste : CABECALHOS.simulador)} />
+      <CabecalhoDaPagina {...(aba === 'conversa' ? cabecalhos.conversaDeTeste : cabecalhos.simulador)} />
       <TrocaNaUrl ativo={aba}>
         {podeConversar ? (
           <nav className="tabs" aria-label="Seções do simulador">

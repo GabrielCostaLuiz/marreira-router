@@ -1,6 +1,7 @@
 // Esqueleto de Requisições: filtros com as opções de verdade e a tabela com as 9 colunas da página.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeSeg, EsqueletoDeTabela, Osso, OssoDeSelo, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
 const DUAS_LINHAS = (
   <span className="cell-main">
@@ -9,11 +10,12 @@ const DUAS_LINHAS = (
   </span>
 );
 
-export default function CarregandoRequisicoes() {
+export default async function CarregandoRequisicoes() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
       <EsqueletoDeCabecalho
-        {...CABECALHOS.requisicoes}
+        {...cabecalhos.requisicoes}
         acoes={
           <>
             <Osso largura={96} altura={24} redondo />
