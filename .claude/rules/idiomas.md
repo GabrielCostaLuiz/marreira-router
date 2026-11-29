@@ -18,15 +18,17 @@ texto e é puro, uma biblioteca de i18n do Next não entra lá.
 | `pt/<área>.ts` | **a fonte** dos textos da área. Exporta o objeto e o tipo dele (`TextosDaCasca`) |
 | `en/<área>.ts` | o mesmo objeto em inglês, declarado com `satisfies` do tipo do português: chave faltando ou sobrando não compila |
 | `<área>.ts` | a tabela `{ 'pt-BR': pt, en }` que os componentes importam (`textosDaCasca`) |
-| `servidor.ts` | `idiomaDoPedido()` (uma leitura por pedido), `textosDe(tabela)`, `formatoDoPedido()`, `idiomaDaInstancia()` |
-| `cliente.tsx` | `ProvedorDeIdioma` (posto pelo layout da raiz), `useIdioma()`, `useTextos(tabela)`, `useFormato()`, `useTrocarIdioma()`, `idiomaDaPagina()` |
+| `servidor.ts` | `idiomaDoPedido()` (uma leitura por pedido), `textosDe(tabela)`, `formatoDoPedido()`, `rotulosDoPedido()`, `idiomaDaInstancia()` |
+| `cliente.tsx` | `ProvedorDeIdioma` (posto pelo layout da raiz), `useIdioma()`, `useTextos(tabela)`, `useFormato()`, `useRotulos()`, `useTrocarIdioma()`, `idiomaDaPagina()` |
 | `rico.tsx` | `rico(texto)`: `` `trecho` `` vira `<code>` e `**trecho**` vira `<strong>` (o dicionário guarda só texto) |
 | `texto-solto.test.ts` | guard do texto fora do dicionário, com a lista `AINDA_EM_PT_BR` |
 | `dicionario.test.ts` | guard de pureza: só `servidor.ts`, `cliente.tsx` e `rico.tsx` tocam em framework |
 
 Áreas que já existem: `casca` (trilho, menu, topo, paleta, menu da conta, nome de cada área e tela), `cabecalhos`
 (texto fixo do cabeçalho de cada tela), `login`, `modais`, `geral` (erro, 404, descrição do site), `papeis`, `rotulos`,
-`formato`, `seletor` (o dropdown: busca, "Usar …", nada encontrado, grupos do campo de modelo).
+`formato`, `seletor` (o dropdown: busca, "Usar …", nada encontrado, grupos do campo de modelo), `comum` (o que se repete em
+toda tela: Fechar, Cancelar, Salvando…, Nome, Descrição, e os pares singular/plural) e uma por tela já traduzida
+(`pools`).
 
 ## Como um texto chega à tela
 
@@ -39,6 +41,13 @@ const t = useTextos(textosDaCasca);
 
 - Texto com variável, plural ou ordem que muda entre idiomas é **função** no dicionário (`falta: (n) => …`), nunca
   concatenação na tela.
+- **Tela traduzida de referência: Pools** (`src/app/(painel)/pools/` + `src/i18n/pt/pools.ts`). Um arquivo de
+  dicionário por tela, com blocos pelo pedaço da tela (`cartao`, `dialogo`, `gravacao`, `exclusao`).
+- Botão e campo de sempre vêm de `comum` (`c.fechar`, `c.cancelar`, `c.salvando`, `c.nome`); o que só existe numa tela
+  mora no dicionário dela, mesmo que a palavra pareça genérica.
+- Número com a palavra dele: `plural(n, ...c.plural.conta)` (`"3 contas"` / `"3 accounts"`), com o `plural` do
+  `useFormato()`. Frase que leva esse pedaço recebe o texto já contado (`resumo(nome, contas)`).
+- Separador (` · `, `: `) e pontuação ficam na tela; palavra, nunca.
 - Número, dinheiro, duração e data: `formatoDoPedido()` / `useFormato()` (`src/lib/formato.ts`). Rótulo de estratégia,
   portão, estado e circuito: `rotulosDe(idioma)` (`src/lib/rotulos.ts`). As funções e constantes soltas desses dois
   arquivos são a versão pt-BR, para as telas que ainda não foram traduzidas.

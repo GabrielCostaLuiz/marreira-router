@@ -1,10 +1,11 @@
 // Esqueleto de Pools: o aviso fixo e a grade de cartões (trilho de contas + estratégia, saúde e quem usa).
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, Osso, TelaCarregando } from '@/components/esqueleto';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDosPools } from '@/i18n/pools';
 import { textosDe } from '@/i18n/servidor';
 import { ExplicacaoDoPool } from './explicacao';
 
-function CartaoDePool() {
+function CartaoDePool({ linhas }: { linhas: string[] }) {
   return (
     <div className="card pool-card">
       <div className="card__head">
@@ -24,7 +25,7 @@ function CartaoDePool() {
           ))}
         </div>
         <dl className="kv kv--compact">
-          {['Estratégia', 'Saúde', 'Usado por'].map((r) => (
+          {linhas.map((r) => (
             <div key={r} className="kv-par">
               <dt>{r}</dt>
               <dd>
@@ -39,14 +40,15 @@ function CartaoDePool() {
 }
 
 export default async function CarregandoPools() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosPools)]);
+  const linhas = [t.cartao.estrategia, t.cartao.saude, t.cartao.usadoPor];
   return (
     <TelaCarregando>
       <EsqueletoDeCabecalho {...cabecalhos.pools} acoes={<EsqueletoDeBotao largura={133} />} />
       <ExplicacaoDoPool />
       <div className="grid-2">
-        <CartaoDePool />
-        <CartaoDePool />
+        <CartaoDePool linhas={linhas} />
+        <CartaoDePool linhas={linhas} />
       </div>
     </TelaCarregando>
   );

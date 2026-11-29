@@ -11,16 +11,26 @@ import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { opcoesDoMapa } from '@/components/seletor-lista';
-import { pct, plural } from '@/lib/formato';
-import { ESTADO_DA_CONTA, ESTRATEGIA } from '@/lib/rotulos';
+import type { Estrategia } from '@/engine/esquemas';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosPools } from '@/i18n/pools';
 import { seloDoProvedor } from '@/lib/selos';
 import type { ContaParaPool, PoolDaLista } from '@/server/painel/pools';
 import { acaoCriarPool, acaoEditarPool, acaoExcluirPool } from './acoes';
 
-type Estrategia = keyof typeof ESTRATEGIA;
-const estado = (s: string) => ESTADO_DA_CONTA[s as keyof typeof ESTADO_DA_CONTA] ?? ESTADO_DA_CONTA.ok;
+/** O estado de uma conta (lâmpada e nome), no idioma da tela. Estado que o painel não conhece cai em "ativa". */
+function useEstadoDaConta() {
+  const { ESTADO_DA_CONTA } = useRotulos();
+  return (s: string) => ESTADO_DA_CONTA[s as keyof typeof ESTADO_DA_CONTA] ?? ESTADO_DA_CONTA.ok;
+}
 
 function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista | null; contas: ContaParaPool[]; aberto: boolean; aoFechar: () => void }) {
+  const t = useTextos(textosDosPools);
+  const c = useTextos(textosComuns);
+  const { plural } = useFormato();
+  const { ESTRATEGIA } = useRotulos();
+  const estado = useEstadoDaConta();
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [enviando, chamar] = useEnvio();
@@ -41,12 +51,12 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
       membros: contas.map((c) => c.id).filter((id) => escolhidas.includes(id)),
     };
     const r = await chamar(async () => pool ? await acaoEditarPool(pool.id, dados) : await acaoCriarPool(dados));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar o pool', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.gravacao.falhou, mensagem: r.mensagem });
     aoFechar();
     mostrar({
       ok: true,
-      titulo: pool ? 'Pool salvo' : 'Pool criado',
-      mensagem: `“${dados.nome}” tem ${plural(dados.membros.length, 'conta', 'contas')}. Use-o como alvo de um estágio de combo ou no escopo de uma chave; quem entra ou sai dele vale na próxima requisição.`,
+      titulo: pool ? t.gravacao.salvo : t.gravacao.criado,
+      mensagem: t.gravacao.resumo(dados.nome, plural(dados.membros.length, ...c.plural.conta)),
     });
     roteador.refresh();
   }
@@ -56,10 +66,10 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
       <form noValidate onSubmit={salvar} className="dlg__form">
         <header className="dlg__head">
           <div className="grow">
-            <h2 id={rotuloId}>{pool ? `Editar ${pool.nome}` : 'Novo pool de contas'}</h2>
-            <p>Junte contas de qualquer provedor. O pool vira um alvo único para combos, modelos virtuais e escopos de chave.</p>
+            <h2 id={rotuloId}>{pool ? t.dialogo.tituloEditar(pool.nome) : t.dialogo.tituloNovo}</h2>
+            <p>{t.dialogo.texto}</p>
           </div>
-          <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={aoFechar}>
+          <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={aoFechar}>
             <Icone nome="x" />
           </button>
         </header>
@@ -67,27 +77,27 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
           <div className="form-grid">
             <div className="field">
               <label htmlFor={`${rotuloId}-nome`}>
-                Nome <span className="field__req">*</span>
+                {c.nome} <span className="field__req">*</span>
               </label>
-              <input className="input" id={`${rotuloId}-nome`} name="nome" required maxLength={60} defaultValue={pool?.nome ?? ''} placeholder="Claude do time" />
+              <input className="input" id={`${rotuloId}-nome`} name="nome" required maxLength={60} defaultValue={pool?.nome ?? ''} placeholder={t.dialogo.nomeExemplo} />
             </div>
             <div className="field">
-              <label htmlFor={`${rotuloId}-estrategia`}>Estratégia dentro do pool</label>
+              <label htmlFor={`${rotuloId}-estrategia`}>{t.dialogo.estrategia}</label>
               <Seletor id={`${rotuloId}-estrategia`} name="estrategia" valorInicial={pool?.estrategia ?? 'quota'} opcoes={opcoesDoMapa(ESTRATEGIA)} />
             </div>
             <div className="field span-2">
-              <label htmlFor={`${rotuloId}-descricao`}>Descrição</label>
-              <input className="input" id={`${rotuloId}-descricao`} name="descricao" maxLength={200} defaultValue={pool?.descricao ?? ''} placeholder="Para que serve este pool" />
+              <label htmlFor={`${rotuloId}-descricao`}>{c.descricao}</label>
+              <input className="input" id={`${rotuloId}-descricao`} name="descricao" maxLength={200} defaultValue={pool?.descricao ?? ''} placeholder={t.dialogo.descricaoExemplo} />
             </div>
             <div className="span-2">
-              <Interruptor nome="sticky" ligado={pool?.sticky ?? true} rotulo="Afinidade de sessão" dica="Uma sessão fica na mesma conta do pool enquanto ela estiver saudável (aproveita o cache de prompt)." />
+              <Interruptor nome="sticky" ligado={pool?.sticky ?? true} rotulo={t.dialogo.afinidade} dica={t.dialogo.afinidadeDica} />
             </div>
           </div>
           <fieldset className="field">
             <legend className="field__label">
-              Contas <span className="field__req">*</span>
+              {t.dialogo.contas} <span className="field__req">*</span>
             </legend>
-            <input type="hidden" aria-required="true" data-label="Contas"data-valid={escolhidas.length ? '1' : '0'} />
+            <input type="hidden" aria-required="true" data-label={t.dialogo.contas} data-valid={escolhidas.length ? '1' : '0'} />
             {contas.length ? (
               <div className="acc-picker">
                 {grupos.map(([provedorId, nome]) => (
@@ -117,17 +127,17 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
                 ))}
               </div>
             ) : (
-              <p className="t-sm t-faint">Nenhuma conta conectada. Conecte um provedor antes de montar um pool.</p>
+              <p className="t-sm t-faint">{t.dialogo.semContas}</p>
             )}
           </fieldset>
         </div>
         <footer className="dlg__foot">
           <button type="button" className="btn" onClick={aoFechar}>
-            Cancelar
+            {c.cancelar}
           </button>
           <button type="submit" className="btn btn--primary" disabled={enviando}>
             <Icone nome="check" />
-            {enviando ? 'Salvando…' : pool ? 'Salvar pool' : 'Criar pool'}
+            {enviando ? c.salvando : pool ? t.dialogo.salvar : t.dialogo.criar}
           </button>
         </footer>
       </form>
@@ -136,6 +146,7 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
 }
 
 export function BotaoNovoPool({ contas }: { contas: ContaParaPool[] }) {
+  const t = useTextos(textosDosPools);
   const [aberto, setAberto] = useState(false);
   const [vez, setVez] = useState(0);
   return (
@@ -150,7 +161,7 @@ export function BotaoNovoPool({ contas }: { contas: ContaParaPool[] }) {
         }}
       >
         <Icone nome="plus" />
-        Novo pool
+        {t.novo}
       </button>
       <DialogoDoPool key={vez} pool={null} contas={contas} aberto={aberto} aoFechar={() => setAberto(false)} />
     </>
@@ -158,6 +169,11 @@ export function BotaoNovoPool({ contas }: { contas: ContaParaPool[] }) {
 }
 
 export function CartaoDoPool({ pool, contas, podeEditar }: { pool: PoolDaLista; contas: ContaParaPool[]; podeEditar: boolean }) {
+  const t = useTextos(textosDosPools);
+  const c = useTextos(textosComuns);
+  const { pct, plural } = useFormato();
+  const { ESTRATEGIA } = useRotulos();
+  const estado = useEstadoDaConta();
   const roteador = useRouter();
   const { mostrar, avisar, confirmar } = useResultado();
   const [editando, setEditando] = useState(false);
@@ -166,13 +182,13 @@ export function CartaoDoPool({ pool, contas, podeEditar }: { pool: PoolDaLista; 
 
   async function excluir() {
     if (usos.length) {
-      return mostrar({ ok: false, titulo: 'Este pool está em uso', mensagem: `Tire o pool de ${usos.map((u) => `${u.tipo === 'chave' ? 'chave' : u.tipo === 'virtual' ? 'modelo virtual' : 'combo'} ${u.nome}`).join(', ')} antes de excluir. Assim nenhuma rota fica apontando para o vazio.` });
+      return mostrar({ ok: false, titulo: t.exclusao.emUso, mensagem: t.exclusao.tireAntes(usos.map((u) => t.exclusao.uso[u.tipo](u.nome)).join(', ')) });
     }
-    const sim = await confirmar({ titulo: `Excluir o pool “${pool.nome}”?`, mensagem: 'As contas continuam conectadas; só o agrupamento some.', rotulo: 'Excluir pool', perigo: true });
+    const sim = await confirmar({ titulo: t.exclusao.pergunta(pool.nome), mensagem: t.exclusao.consequencia, rotulo: t.cartao.excluir, perigo: true });
     if (!sim) return;
     const r = await tentar(() => acaoExcluirPool(pool.id));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
-    avisar(`Pool ${pool.nome} excluído`);
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelExcluir, mensagem: r.mensagem });
+    avisar(t.exclusao.excluido(pool.nome));
     roteador.refresh();
   }
 
@@ -185,10 +201,10 @@ export function CartaoDoPool({ pool, contas, podeEditar }: { pool: PoolDaLista; 
         </div>
         {podeEditar ? (
           <MenuDeAcoes
-            rotulo={`Ações do pool ${pool.nome}`}
+            rotulo={t.cartao.acoes(pool.nome)}
             itens={[
               {
-                rotulo: 'Editar pool',
+                rotulo: t.cartao.editar,
                 icone: 'pencil',
                 aoEscolher: () => {
                   setVez((v) => v + 1);
@@ -196,13 +212,13 @@ export function CartaoDoPool({ pool, contas, podeEditar }: { pool: PoolDaLista; 
                 },
               },
               '-',
-              { rotulo: 'Excluir pool', icone: 'trash', perigo: true, aoEscolher: excluir },
+              { rotulo: t.cartao.excluir, icone: 'trash', perigo: true, aoEscolher: excluir },
             ]}
           />
         ) : null}
       </div>
       <div className="card__body">
-        <div className="pool-rail" aria-label="Contas do pool">
+        <div className="pool-rail" aria-label={t.cartao.contasDoPool}>
           {pool.membros.map((m, i) => (
             <div key={m.id} className="pool-rail__stop">
               {i ? <span className="pool-rail__track" aria-hidden="true" /> : null}
@@ -210,21 +226,21 @@ export function CartaoDoPool({ pool, contas, podeEditar }: { pool: PoolDaLista; 
                 <Lampada tipo={estado(m.status).lamp} pulsando={m.status === 'cooldown'} />
                 <span className="t-mono">{m.ref}</span>
               </span>
-              <span className="t-xs t-faint">{[m.plano, m.cotaPct !== null ? `${pct(m.cotaPct)} da cota` : null].filter(Boolean).join(' · ') || estado(m.status).rotulo}</span>
+              <span className="t-xs t-faint">{[m.plano, m.cotaPct !== null ? t.cartao.daCota(pct(m.cotaPct)) : null].filter(Boolean).join(' · ') || estado(m.status).rotulo}</span>
             </div>
           ))}
         </div>
         <dl className="kv kv--compact">
-          <dt>Estratégia</dt>
+          <dt>{t.cartao.estrategia}</dt>
           <dd>
             {ESTRATEGIA[pool.estrategia as Estrategia]?.rotulo ?? pool.estrategia}
-            {pool.sticky ? ' · com afinidade de sessão' : ''}
+            {pool.sticky ? ` · ${t.cartao.comAfinidade}` : ''}
           </dd>
-          <dt>Saúde</dt>
+          <dt>{t.cartao.saude}</dt>
           <dd>
-            {pool.atendendo} de {pool.membros.length} {pool.membros.length === 1 ? 'conta atendendo' : 'contas atendendo'} · {plural(pool.provedores, 'provedor', 'provedores')}
+            {t.cartao.atendendo(pool.atendendo, pool.membros.length)} · {plural(pool.provedores, ...c.plural.provedor)}
           </dd>
-          <dt>Usado por</dt>
+          <dt>{t.cartao.usadoPor}</dt>
           <dd>
             {usos.length ? (
               <span className="chip-list">
@@ -236,7 +252,7 @@ export function CartaoDoPool({ pool, contas, podeEditar }: { pool: PoolDaLista; 
                 ))}
               </span>
             ) : (
-              <span className="t-faint">Nenhum combo, modelo virtual ou chave ainda</span>
+              <span className="t-faint">{t.cartao.semUso}</span>
             )}
           </dd>
         </dl>
