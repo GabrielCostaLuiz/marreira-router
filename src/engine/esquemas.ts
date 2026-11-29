@@ -2,6 +2,7 @@
 // roteamento (puro) e pelo servidor (validação ao gravar e ao ler). Qualquer tela ou rota que enumere estratégias,
 // portões de avanço ou modos de escopo lê daqui. Origem: `js/data/registry.js` e `js/data/seed.js` do protótipo.
 import { z } from 'zod';
+import { IDIOMA_PADRAO, IDIOMAS } from '@/i18n/idioma';
 import { TEMPO_LIMITE_S } from './limites';
 
 const FAIXA_DO_TEMPO_LIMITE = `tempo limite entre ${TEMPO_LIMITE_S.min} e ${TEMPO_LIMITE_S.max} s`;
@@ -138,6 +139,11 @@ export const esquemaConfiguracao = z.object({
   prefs: z
     .object({
       tz: z.string().default('America/Manaus'),
+      /**
+       * Idioma da instância: vale para quem chega sem escolha e sem navegador que diga, e para o que é escrito sem ninguém
+       * olhando (rastro e auditoria gravados, erros de `/v1`). Cada pessoa troca o próprio no menu da conta.
+       */
+      idioma: z.enum(IDIOMAS).default(IDIOMA_PADRAO),
     })
     .prefault({}),
 });
