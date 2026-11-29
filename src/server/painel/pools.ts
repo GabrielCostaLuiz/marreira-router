@@ -49,7 +49,7 @@ export async function criarPool(dados: FormularioDoPool, ator: Ator): Promise<{ 
     },
   });
   mudou();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'pool.criado', alvo: id, detalhe: `${dados.nome}: ${membros.length} conta(s)`, ip: ator.ip, depois: resumo({ ...dados, membros }) });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'pool.criado', alvo: id, detalhe: (t) => t.pool.criado(dados.nome, membros.length), ip: ator.ip, depois: resumo({ ...dados, membros }) });
   return { id };
 }
 

@@ -93,7 +93,7 @@ describe('renomear e excluir', () => {
     expect((await db().virtualModel.findUniqueOrThrow({ where: { id: 'mr/pesado' } })).targets).toEqual([{ type: 'combo', id: 'pesado' }]);
     expect((await db().rule.findFirstOrThrow()).action).toEqual({ tipo: 'route', para: 'pesado' });
     const auditoria = await db().auditLog.findFirstOrThrow({ where: { action: 'combo.renomeado' } });
-    expect(auditoria.detail).toMatch(/era dev-pesado; 3 citação/);
+    expect(auditoria.detail).toMatch(/era dev-pesado; 3 citações atualizadas/);
   });
 
   it('excluir tira das chaves (o fixo vira nenhum) e recusa se for destino de modelo virtual', async () => {

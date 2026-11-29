@@ -49,7 +49,7 @@ describe('estado vivo: espera por modelo', () => {
     id: 'c1', provedorId: 'cc', alias: 'a', rotulo: 'a', tags: [], prioridade: 1, peso: 100, status: 'ok' as const,
     cooldownAte: null, ultimoErro: null, circuito: 'closed' as const, cotas: [], esperasPorModelo,
   });
-  const foto = (c = conta()) => ({ provedores: [], contas: [c], pools: [], modelos: [], modelosVirtuais: [], combos: [], regras: [], padroes: { estrategia: 'priority' as const, timeoutS: 60, retries: 0, fuso: 'UTC' }, estatisticas: {} });
+  const foto = (c = conta()) => ({ provedores: [], contas: [c], pools: [], modelos: [], modelosVirtuais: [], combos: [], regras: [], padroes: { estrategia: 'priority' as const, timeoutS: 60, retries: 0, fuso: 'UTC', idioma: 'pt-BR' as const }, estatisticas: {} });
   // A gravação descarta a espera vencida pelo relógio de verdade: os instantes partem de agora.
   const T = Date.now();
   const cota = { status: 'cooldown' as const, cooldownAte: T + 60_000, ultimoErro: '429 · cota do opus', porModelo: true as const };

@@ -146,7 +146,7 @@ export async function criarCombo(dados: FormularioDoCombo, ator: Ator): Promise<
     data: { id: dados.nome, description: dados.descricao, active: dados.ativo, kind: tipoDoCombo(dados.estagios, m), stages: { create: dadosDosEstagios(dados) } },
   });
   mudou();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'combo.criado', alvo: dados.nome, detalhe: `${dados.estagios.length} estágio(s)`, ip: ator.ip, depois: resumo(dados) });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'combo.criado', alvo: dados.nome, detalhe: (t) => t.combo.estagios(dados.estagios.length), ip: ator.ip, depois: resumo(dados) });
   return { id: dados.nome };
 }
 
@@ -203,7 +203,7 @@ export async function editarCombo(id: string, dados: FormularioDoCombo, ator: At
     atorNome: ator.nome,
     acao: renomeado ? 'combo.renomeado' : 'combo.editado',
     alvo: dados.nome,
-    detalhe: renomeado ? `era ${id}; ${citacoes} citação(ões) atualizada(s)` : `${dados.estagios.length} estágio(s)`,
+    detalhe: (t) => (renomeado ? t.combo.renomeado(id, citacoes) : t.combo.estagios(dados.estagios.length)),
     ip: ator.ip,
     antes: resumo(anterior),
     depois: resumo(dados),
@@ -237,7 +237,7 @@ export async function duplicarCombo(id: string, ator: Ator): Promise<{ id: strin
     },
   });
   mudou();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'combo.duplicado', alvo: novo, detalhe: `cópia de ${id}, nasce desligada`, ip: ator.ip });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'combo.duplicado', alvo: novo, detalhe: (t) => t.combo.copia(id), ip: ator.ip });
   return { id: novo };
 }
 
@@ -257,7 +257,7 @@ export async function excluirCombo(id: string, ator: Ator): Promise<{ chaves: nu
     db().combo.delete({ where: { id } }),
   ]);
   mudou();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'combo.excluido', alvo: id, detalhe: `saiu de ${refs.chaves.length} chave(s)`, ip: ator.ip, antes: { ativo: combo.active } });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'combo.excluido', alvo: id, detalhe: (t) => t.combo.saiuDeChaves(refs.chaves.length), ip: ator.ip, antes: { ativo: combo.active } });
   return { chaves: refs.chaves.length };
 }
 

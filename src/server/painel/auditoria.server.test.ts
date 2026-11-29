@@ -1,7 +1,9 @@
 // Registro de auditoria contra o Postgres de teste: filtro por assunto (prefixo da ação) e pessoa, páginas de 50 pelo
 // cursor e o CSV com os mesmos filtros.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
+import { invalidarFoto } from '@/server/foto';
 import { auditoriaEmCsv, filtrosDaAuditoria, ITENS_POR_PAGINA, listarAuditoria } from './auditoria';
 
 const AGORA = Date.now();
@@ -47,5 +49,17 @@ describe('registro de auditoria', () => {
     expect(linhas[0]).toBe('quando,quem,acao,o_que,alvo,detalhe,ip,antes,depois');
     expect(linhas).toHaveLength(3);
     expect(linhas[1]).toContain("Criou uma chave de API,notebook,'=SOMA(1)");
+  });
+
+  it('o detalhe fica no idioma da instância; quem não entrou é "desconhecido"', async () => {
+    const antes = await db().settings.findUnique({ where: { id: 1 } });
+    await db().settings.upsert({ where: { id: 1 }, create: { id: 1, data: { prefs: { idioma: 'en' } } }, update: { data: { prefs: { idioma: 'en' } } } });
+    invalidarFoto();
+    await auditar({ atorId: null, atorNome: null, acao: 'login.falhou', alvo: 'Dono', detalhe: (t) => t.acesso.senhaErrada(1, 5) });
+    expect(await db().auditLog.findFirstOrThrow({ where: { action: 'login.falhou', target: 'Dono' } })).toMatchObject({ actorName: 'unknown', detail: 'wrong password (1 of 5)' });
+    // A configuração é de todos os testes: volta como estava.
+    if (antes) await db().settings.update({ where: { id: 1 }, data: { data: antes.data as object } });
+    else await db().settings.delete({ where: { id: 1 } });
+    invalidarFoto();
   });
 });

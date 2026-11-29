@@ -165,7 +165,7 @@ async function criarConta(provedorId: string, dados: Omit<NovaConta, 'credencial
     atorNome: ator.nome,
     acao: 'conta.conectada',
     alvo: refDaConta(provedorId, conta.alias),
-    detalhe: `Provedor ${nomeDoProvedor}${credencial.metodo === 'oauth' ? ' · login pela conta' : ''}`,
+    detalhe: (t) => t.conta.conectada(nomeDoProvedor, credencial.metodo === 'oauth'),
     ip: ator.ip,
     depois: resumoDaConta(conta),
   });
@@ -200,7 +200,7 @@ export async function garantirProvedorDoCatalogo(item: ItemDoCatalogo, ator: Ato
       models: ajustes.modelos ?? item.modelos.map((m) => m.id),
     },
   });
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.conectado', alvo: provedor.name, detalhe: `prefixo ${provedor.id}/`, ip: ator.ip });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.conectado', alvo: provedor.name, detalhe: (t) => t.provedor.prefixo(provedor.id), ip: ator.ip });
   // Os modelos dele entram no catálogo com o preço e o contexto do motor (custo, equivalente, contexto estourado).
   await completarCatalogoSemFalhar();
   return { provedor, criado: true };
@@ -263,7 +263,7 @@ export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: A
     atorNome: ator.nome,
     acao: 'provedor.criado',
     alvo: provedor.name,
-    detalhe: `${FORMATOS_COMPATIVEIS[dados.formato].rotulo} em ${dados.baseUrl}`,
+    detalhe: (t) => t.provedor.compativel(FORMATOS_COMPATIVEIS[dados.formato].rotulo, dados.baseUrl),
     ip: ator.ip,
     depois: { prefixo: provedor.id, formato: dados.formato, baseUrl: dados.baseUrl, modelos: provedor.models },
   });
@@ -302,7 +302,7 @@ export async function moverConta(id: string, direcao: 'subir' | 'descer', ator: 
   [lista[i], lista[j]] = [lista[j]!, lista[i]!];
   await db().$transaction(lista.map((c, n) => db().account.update({ where: { id: c.id }, data: { priority: n + 1 } })));
   invalidarFoto();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.prioridade', alvo: refDaConta(conta.providerId, conta.alias), detalhe: `agora na posição ${j + 1} de ${lista.length}`, ip: ator.ip });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.prioridade', alvo: refDaConta(conta.providerId, conta.alias), detalhe: (t) => t.conta.posicao(j + 1, lista.length), ip: ator.ip });
 }
 
 export async function pausarConta(id: string, ator: Ator) {
@@ -368,7 +368,7 @@ async function gravarCredencialDaConta(conta: Awaited<ReturnType<typeof contaOuR
   });
   esquecerCredencial(id);
   mudouOEstado(id);
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.credencial-trocada', alvo: refDaConta(conta.providerId, conta.alias), detalhe: credencial.metodo === 'oauth' ? 'login pela conta' : (credencial.identificacao ?? 'sem credencial'), ip: ator.ip });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.credencial-trocada', alvo: refDaConta(conta.providerId, conta.alias), detalhe: (t) => (credencial.metodo === 'oauth' ? t.conta.loginPelaConta : (credencial.identificacao ?? t.conta.semCredencial)), ip: ator.ip });
 }
 
 /**
@@ -435,12 +435,7 @@ export async function removerConta(id: string, ator: Ator) {
   esquecerChaves();
   estadoVivo().esquecer(id);
   invalidarFoto();
-  const partes = [
-    `${chavesNovas.length} chave(s)`,
-    `${pools} pool(s)`,
-    `${estagiosNovos.length + virtuaisNovos.length} combo(s) ou modelo(s) virtual(is)`,
-  ];
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.removida', alvo: ref, detalhe: `saiu de ${partes.join(', ')}`, ip: ator.ip, antes: resumoDaConta(conta) });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.removida', alvo: ref, detalhe: (t) => t.conta.saiuDe(chavesNovas.length, pools, estagiosNovos.length + virtuaisNovos.length), ip: ator.ip, antes: resumoDaConta(conta) });
   return { ref, chaves: chavesNovas.length, pools, combos: estagiosNovos.length + virtuaisNovos.length };
 }
 

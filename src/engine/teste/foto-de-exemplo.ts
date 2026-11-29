@@ -93,7 +93,7 @@ export function fotoDeExemplo(): Foto {
         acao: { tipo: 'route', para: 'rapido-barato' },
       },
     ],
-    padroes: { estrategia: 'quota', timeoutS: 90, retries: 1, fuso: 'America/Manaus' },
+    padroes: { estrategia: 'quota', timeoutS: 90, retries: 1, fuso: 'America/Manaus', idioma: 'pt-BR' },
     estatisticas: {},
   };
 }

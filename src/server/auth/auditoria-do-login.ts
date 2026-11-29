@@ -5,14 +5,14 @@
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { getSessionCookie } from 'better-auth/cookies';
-import { auditar } from '@/server/auditoria';
+import { auditar, type Evento } from '@/server/auditoria';
 import { aoTerminarLogin } from './trava';
 
 type Pessoa = { id: string; name: string };
 
-const METODO_2FA: Record<string, string> = {
-  '/two-factor/verify-totp': 'app autenticador',
-  '/two-factor/verify-backup-code': 'código de recuperação',
+const METODO_2FA: Record<string, 'app' | 'recuperacao'> = {
+  '/two-factor/verify-totp': 'app',
+  '/two-factor/verify-backup-code': 'recuperacao',
 };
 
 const CAMINHOS = new Set([
@@ -48,7 +48,7 @@ export function auditoriaDoLogin(opcoes: { cabecalhoDoIp: string }) {
             const deuCerto = retorno !== undefined && !(retorno instanceof APIError);
             // Quem fez: a sessão nova (entrada concluída, ou sessão girada ao ligar/desligar o 2FA) ou a da requisição.
             const quem = (): Pessoa | null => (ctx.context.newSession?.user ?? ctx.context.session?.user ?? null) as Pessoa | null;
-            const registrar = (p: Pessoa | null, acao: string, detalhe = '') =>
+            const registrar = (p: Pessoa | null, acao: string, detalhe: Evento['detalhe'] = '') =>
               p ? auditar({ atorId: p.id, atorNome: p.name, acao, alvo: p.name, detalhe, ip }) : Promise.resolve();
 
             if (ctx.path === '/sign-in/email') return void (await aoTerminarLogin(String(ctx.body?.email ?? ''), retorno, ip));
@@ -57,19 +57,19 @@ export function auditoriaDoLogin(opcoes: { cabecalhoDoIp: string }) {
             if (metodo) {
               // Sem cookie de sessão, o código está CONCLUINDO uma entrada; com sessão, está ligando o 2FA.
               if (!getSessionCookie(ctx.headers ?? new Headers())) {
-                if (deuCerto) return void (await registrar(quem(), 'login.ok', `senha + ${metodo}${ctx.body?.trustDevice ? '; navegador confiável por 30 dias' : ''}`));
-                return void (await registrar(await donoDoCookieDe2fa(), 'login.2fa-falhou', `senha certa, ${metodo} recusado`));
+                if (deuCerto) return void (await registrar(quem(), 'login.ok', ({ acesso: t }) => t.senhaMais(t.metodo[metodo], Boolean(ctx.body?.trustDevice))));
+                return void (await registrar(await donoDoCookieDe2fa(), 'login.2fa-falhou', ({ acesso: t }) => t.codigoRecusado(t.metodo[metodo])));
               }
-              if (deuCerto && ctx.context.newSession) await registrar(quem(), '2fa.ligado', 'app autenticador confirmado com o primeiro código');
+              if (deuCerto && ctx.context.newSession) await registrar(quem(), '2fa.ligado', (t) => t.acesso.appConfirmado);
               return;
             }
 
             if (!deuCerto) return;
             if (ctx.path === '/two-factor/disable') return void (await registrar(quem(), '2fa.desligado'));
-            if (ctx.path === '/two-factor/generate-backup-codes') return void (await registrar(quem(), '2fa.codigos-novos', 'os 10 códigos anteriores deixaram de valer'));
+            if (ctx.path === '/two-factor/generate-backup-codes') return void (await registrar(quem(), '2fa.codigos-novos', (t) => t.acesso.codigosAnteriores));
             if (ctx.path === '/passkey/verify-registration') return void (await registrar(quem(), 'passkey.cadastrada', String(ctx.body?.name ?? '')));
             if (ctx.path === '/passkey/delete-passkey') return void (await registrar(quem(), 'passkey.removida'));
-            if (ctx.path === '/passkey/verify-authentication') return void (await registrar(quem(), 'login.ok', 'chave de acesso'));
+            if (ctx.path === '/passkey/verify-authentication') return void (await registrar(quem(), 'login.ok', (t) => t.acesso.chaveDeAcesso));
 
             /** Dono da entrada pendente (cookie assinado do 2FA → valor de verificação → usuário). */
             async function donoDoCookieDe2fa(): Promise<Pessoa | null> {

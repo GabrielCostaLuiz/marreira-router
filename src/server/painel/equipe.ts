@@ -84,7 +84,7 @@ export async function aceitarConvite(dados: { token: string; senha: string; ip?:
     const { count } = await tx.invite.deleteMany({ where: { tokenHash, expiresAt: { gt: new Date(agora) } } });
     if (count !== 1) throw new DadoRecusado('conviteUsado');
   });
-  await auditar({ atorId: criado.id, atorNome: convite.nome, acao: 'equipe.entrou', alvo: convite.email, detalhe: `aceitou o convite como ${convite.papel}`, ip: dados.ip ?? null });
+  await auditar({ atorId: criado.id, atorNome: convite.nome, acao: 'equipe.entrou', alvo: convite.email, detalhe: (t) => t.acesso.aceitouConvite(convite.papel), ip: dados.ip ?? null });
   return { email: convite.email };
 }
 

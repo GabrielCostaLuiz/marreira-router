@@ -7,6 +7,7 @@ import type { Estrategia as EstrategiaDoBanco } from '@/generated/prisma/client'
 import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfiguracao, esquemaEsperasPorModelo, esquemaEscopoDaChave, esquemaLimitesDaChave, esquemaModelosDaChave, esquemaSegurancaDaChave, type Configuracao, type Estrategia, type PortaoDeAvanco } from '@/engine/esquemas';
 import { esquemaAcao, esquemaCondicoes, type Regra } from '@/engine/regras';
 import type { Chave, Foto } from '@/engine/tipos';
+import { IDIOMA_PADRAO, type Idioma } from '@/i18n/idioma';
 import { logDaArea } from '@/lib/log';
 import { db } from '@/server/db';
 import { unicoNoProcesso } from '@/server/unico';
@@ -110,7 +111,7 @@ async function tirarFoto(): Promise<FotoDoServidor> {
       const acao = lerJson(esquemaAcao, r.action, `Rule ${r.id}`);
       return condicoes && acao ? [{ id: r.id, nome: r.name, ativa: r.active, condicoes, acao }] : [];
     }),
-    padroes: { estrategia: config.defaults.strategy, timeoutS: config.defaults.timeoutS, retries: config.defaults.retries, fuso: config.prefs.tz },
+    padroes: { estrategia: config.defaults.strategy, timeoutS: config.defaults.timeoutS, retries: config.defaults.retries, fuso: config.prefs.tz, idioma: config.prefs.idioma },
     estatisticas: {},
   };
 
@@ -170,4 +171,16 @@ export function chaveDoBanco(linha: {
     limites: lerJson(esquemaLimitesDaChave, linha.limits, `ApiKey ${linha.id}.limits`) ?? esquemaLimitesDaChave.parse({}),
     seguranca: lerJson(esquemaSegurancaDaChave, linha.security, `ApiKey ${linha.id}.security`) ?? esquemaSegurancaDaChave.parse({}),
   };
+}
+
+/**
+ * O idioma da instância (`Settings.prefs.idioma`): vale para quem chega sem escolha e sem navegador que diga, e para o
+ * que não tem ninguém olhando (rastro e auditoria gravados, erros de `/v1`). Sem banco (o build do Next), o padrão.
+ */
+export async function idiomaDaInstancia(): Promise<Idioma> {
+  try {
+    return (await obterFoto()).configuracao.prefs.idioma;
+  } catch {
+    return IDIOMA_PADRAO;
+  }
 }
