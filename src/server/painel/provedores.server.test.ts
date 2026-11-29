@@ -186,11 +186,21 @@ describe('remover conta', () => {
     expect(await db().account.count({ where: { id: 'a1' } })).toBe(1);
 
     await db().comboStage.updateMany({ data: { target: { type: 'accounts', ids: ['a1', 'a2'] } } });
+
+    // Pool em que ela é o único membro: ficaria vazio, e o combo, o modelo virtual ou a chave que apontam para ele
+    // ficariam sem rota. O modelo virtual aparece pelo NOME que o cliente chama, não pelo modelo canônico.
+    await db().pool.create({ data: { id: 'so', name: 'Só ela', members: { create: [{ accountId: 'a1', position: 0 }] } } });
+    await db().virtualModel.create({ data: { id: 'mr/rapido', model: 'm', targets: [{ type: 'accounts', ids: ['a1'] }] } });
+    await expect(removerConta('a1', ATOR)).rejects.toThrow(/única conta de: pool Só ela; modelo virtual mr\/rapido\./);
+    expect(await db().account.count({ where: { id: 'a1' } })).toBe(1);
+    await db().poolMember.create({ data: { poolId: 'so', accountId: 'a2', position: 1 } });
+    await db().virtualModel.delete({ where: { id: 'mr/rapido' } });
+
     const r = await removerConta('a1', ATOR);
-    expect(r).toMatchObject({ chaves: 2, pools: 1, combos: 1 });
+    expect(r).toMatchObject({ chaves: 2, pools: 2, combos: 1 });
     expect((await db().apiKey.findUniqueOrThrow({ where: { id: 'so-a1' } })).scope).toMatchObject({ providers: {} });
     expect((await db().apiKey.findUniqueOrThrow({ where: { id: 'a1-a2' } })).scope).toMatchObject({ providers: { pa: { mode: 'selected', accounts: ['a2'] } } });
-    expect(await db().poolMember.findMany()).toMatchObject([{ accountId: 'a2' }]);
+    expect(await db().poolMember.findMany({ orderBy: { poolId: 'asc' } })).toMatchObject([{ poolId: 'pl', accountId: 'a2' }, { poolId: 'so', accountId: 'a2' }]);
     expect((await db().comboStage.findFirstOrThrow()).target).toEqual({ type: 'accounts', ids: ['a2'] });
     expect(await acoes()).toEqual(['conta.removida']);
   });
