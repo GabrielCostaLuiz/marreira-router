@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Osso } from '@/components/esqueleto';
-import { ESTADO_DO_BLOCO, FaixaDeDisponibilidade, Linhas, type BlocoDeDisponibilidade } from '@/components/graficos';
+import { FaixaDeDisponibilidade, Linhas, type BlocoDeDisponibilidade } from '@/components/graficos';
 import { CabecalhoDaPagina, EsperasDosModelos, EstadoDaConta, EstadoDoCircuito, Lampada, Vazio } from '@/components/pecas';
 import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { daqui, ha, ms, noFuso, pct } from '@/lib/formato';
@@ -10,6 +10,7 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { saudeDasContas } from '@/server/painel/saude-das-contas';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDasPecas } from '@/i18n/pecas';
 import { textosDe } from '@/i18n/servidor';
 import { BotaoReligar } from './religar';
 import { tituloDaTela } from '../titulo';
@@ -21,7 +22,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 const ORDEM_DA_LEGENDA: BlocoDeDisponibilidade[] = ['ok', 'warn', 'hold', 'down', 'off'];
 
 export default async function Saude({ searchParams }: Props) {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, pecas] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasPecas)]);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const params = await searchParams;
@@ -70,7 +71,7 @@ export default async function Saude({ searchParams }: Props) {
             {ORDEM_DA_LEGENDA.map((b) => (
               <span key={b}>
                 <i className={`uptime__c uptime__c--${b}`} />
-                {ESTADO_DO_BLOCO[b]}
+                {pecas.grafico.bloco[b]}
               </span>
             ))}
           </div>

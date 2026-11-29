@@ -1,11 +1,15 @@
+'use client';
 // Rastro da decisão do roteador (o `MR.h.trace` do protótipo): um passo por linha, com o estado no marcador. Usado no
 // detalhe da requisição e no Simulador.
 import type { PassoDoRastro } from '@/engine/tipos';
-import { ms } from '@/lib/formato';
+import { useFormato, useTextos } from '@/i18n/cliente';
+import { textosDasPecas } from '@/i18n/pecas';
 import { Icone } from './icone';
 
 export function Rastro({ passos }: { passos: PassoDoRastro[] }) {
-  if (!passos.length) return <p className="t-sm t-faint">Sem rastro gravado para esta requisição.</p>;
+  const t = useTextos(textosDasPecas);
+  const { ms } = useFormato();
+  if (!passos.length) return <p className="t-sm t-faint">{t.semRastro}</p>;
   return (
     <ol className="trace">
       {passos.map((p, i) => (

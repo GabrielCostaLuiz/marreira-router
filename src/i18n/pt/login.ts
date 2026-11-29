@@ -160,6 +160,16 @@ export const login = {
     falhaNoPrimeiroAcesso: 'Falha interna ao criar a conta. Veja o log do servidor.',
     falhaNoConvite: 'Falha interna ao criar a conta. Tente de novo em instantes.',
   },
+  /** `/callback`: para onde o provedor devolve o navegador depois do login de uma assinatura. */
+  retorno: {
+    aba: 'Login da conta',
+    naoConcluido: 'O login não foi concluído',
+    voltar: 'Voltar para Provedores',
+    conectada: 'Conta conectada',
+    renovado: 'Login renovado',
+    texto: (ref: string) => `\`${ref}\` já pode atender. Pode fechar esta aba: o painel que começou o login também foi avisado.`,
+    verProvedor: 'Ver o provedor',
+  },
   contaTravadaAte: (hora: string) => `Conta travada por senhas erradas até ${hora}. Entre com a chave de acesso ou espere.`,
 };
 

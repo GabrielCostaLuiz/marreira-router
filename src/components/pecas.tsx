@@ -1,11 +1,13 @@
 // Peças de tela sem estado (as `MR.h.*` do protótipo): cabeçalho de página, leituras, lâmpada, selo de provedor,
-// estado de conta, medidor, vazio, interruptor. Servem tanto a componente de servidor quanto de cliente.
+// vazio, interruptor. Servem tanto a componente de servidor quanto de cliente. As que escrevem palavra no idioma da tela
+// (estado de conta e de circuito, medidor) moram em `pecas-com-texto.tsx` e saem por aqui.
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { rico } from '@/i18n/rico';
-import { daqui, pct } from '@/lib/formato';
-import { CIRCUITO, ESTADO_DA_CONTA, estadoDaRequisicao, type Lamp } from '@/lib/rotulos';
+import { estadoDaRequisicao, type Lamp } from '@/lib/rotulos';
 import { Icone, type NomeDoIcone } from './icone';
+
+export { EsperasDosModelos, EstadoDaConta, EstadoDoCircuito, Medidor } from './pecas-com-texto';
 
 export function CabecalhoDaPagina({ sobretitulo, titulo, descricao, acoes }: { sobretitulo?: ReactNode; titulo: ReactNode; descricao?: ReactNode; acoes?: ReactNode }) {
   return (
@@ -65,72 +67,10 @@ export function Selo({ selo, tamanho }: { selo: SeloDoProvedor; tamanho?: 'sm' |
   );
 }
 
-export function EstadoDaConta({ status, volta }: { status: keyof typeof ESTADO_DA_CONTA; volta?: string | null }) {
-  const e = ESTADO_DA_CONTA[status] ?? ESTADO_DA_CONTA.ok;
-  return (
-    <Estado lamp={e.lamp} pulsando={status === 'cooldown'}>
-      {e.rotulo}
-      {status === 'cooldown' && volta ? <span className="t-faint"> · volta {volta}</span> : null}
-    </Estado>
-  );
-}
-
-/**
- * Os modelos em espera numa conta que segue servindo os outros (cota ou acesso negado num modelo só). O erro que a pôs
- * em espera fica no `title`.
- */
-export function EsperasDosModelos({ esperas, agora }: { esperas: Record<string, { ate: number; erro: string }>; agora: number }) {
-  const itens = Object.entries(esperas).filter(([, e]) => e.ate > agora);
-  if (!itens.length) return null;
-  return (
-    <ul className="stack-1 t-xs">
-      {itens.map(([modelo, e]) => (
-        <li key={modelo} title={e.erro}>
-          <Estado lamp="hold">
-            <span className="t-mono">{modelo}</span>
-            <span className="t-faint"> em espera · volta {daqui(e.ate, agora)}</span>
-          </Estado>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** `comNome`: "Circuito aberto" em vez de só "Aberto" (fora de uma coluna chamada Circuito). */
-export function EstadoDoCircuito({ circuito, comNome }: { circuito: keyof typeof CIRCUITO; comNome?: boolean }) {
-  const c = CIRCUITO[circuito] ?? CIRCUITO.closed;
-  return (
-    <span className="status" title={c.descricao}>
-      <Lampada tipo={c.lamp} />
-      {comNome ? `Circuito ${c.rotulo.toLowerCase()}` : c.rotulo}
-    </span>
-  );
-}
-
 export function SeloDeStatus({ status }: { status: number }) {
   const e = estadoDaRequisicao(status);
   const tipo = e.lamp === 'off' ? 'info' : e.lamp;
   return <span className={`badge badge--${tipo}`}>{e.rotulo}</span>;
-}
-
-/** Medidor de cota ou orçamento: rótulo, porcentagem, o lado direito (renova em…, teto…) e, embaixo, o detalhe em números. */
-export function Medidor({ rotulo, usado, direita, titulo, detalhe }: { rotulo: string; usado: number; direita?: string; titulo?: string; detalhe?: string }) {
-  const u = Math.min(100, Math.max(0, usado));
-  const tipo = u >= 100 ? ' meter__fill--hold' : u >= 85 ? ' meter__fill--caution' : '';
-  return (
-    <div className="meter" title={titulo}>
-      <div className="meter__label">
-        <span>
-          {rotulo} <b>{pct(u)}</b>
-        </span>
-        <span>{direita ?? ''}</span>
-      </div>
-      <div className="meter__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(u)} aria-label={rotulo}>
-        <span className={`meter__fill${tipo}`} style={{ width: `${u}%` }} />
-      </div>
-      {detalhe ? <span className="t-xs t-faint">{detalhe}</span> : null}
-    </div>
-  );
 }
 
 export function Vazio({ icone, titulo, texto, children }: { icone: NomeDoIcone; titulo: string; texto: ReactNode; children?: ReactNode }) {

@@ -1,7 +1,10 @@
 // Geometria do mapa de rotas: contas agrupadas por provedor, trilho aceso só com tráfego, cor pelo estado da conta e
 // o foco de uma chave alcançando as contas dos combos dela.
 import { describe, expect, it } from 'vitest';
-import { DIRETO, ligadosA, montarMapa, type DadosDoMapa } from './mapa-de-rotas';
+import { DIRETO, ligadosA, montarMapa as montar, type DadosDoMapa } from './mapa-de-rotas';
+
+const textos = { pedidos: (n: number) => `${n} pedidos`, estagios: (n: number) => `${n} estágios`, ultimas24h: '24 h', direto: 'Modelo direto', diretoExemplo: 'prefixo/modelo@conta' };
+const montarMapa = (d: DadosDoMapa) => montar(d, textos);
 
 const conta = (id: string, provedorId: string, status: DadosDoMapa['contas'][number]['status'] = 'ok') => ({ id, ref: `${provedorId}@${id}`, provedorId, sigla: provedorId.toUpperCase(), status, cotaPct: null });
 
@@ -25,6 +28,7 @@ describe('mapa de rotas', () => {
     expect(m.grupos.map((g) => g.sigla)).toEqual(['CC', 'CX']);
     expect(m.nos.filter((n) => n.coluna === 1).map((n) => n.id)).toEqual(['dev', DIRETO]);
     expect(m.arestas).toHaveLength(5); // a que aponta para conta removida some
+    expect(m.nos.flatMap((n) => (n.coluna === 2 ? [] : [n.sub]))).toEqual(['12 pedidos · 24 h', '2 estágios · 12 pedidos', 'prefixo/modelo@conta']);
   });
 
   it('trilho aceso só com tráfego; conta com erro ou em espera pinta o trilho dela', () => {

@@ -25,7 +25,6 @@ const PASTAS = ['app', 'components'];
 
 /** Telas e componentes ainda escritos em pt-BR (Fase 6 do plano de idiomas). Só sai nome daqui, nunca entra. */
 const AINDA_EM_PT_BR: string[] = [
-  'app/(login)/callback/page.tsx',
   'app/(painel)/(inicio)/atalhos.tsx',
   'app/(painel)/(inicio)/esqueleto-da-visao-geral.tsx',
   'app/(painel)/(inicio)/mapa-cartao.tsx',
@@ -77,12 +76,6 @@ const AINDA_EM_PT_BR: string[] = [
   'app/(painel)/simulador/page.tsx',
   'app/(publico)/layout.tsx',
   'app/(publico)/skill/page.tsx',
-  'components/copiar.tsx',
-  'components/esqueleto.tsx',
-  'components/graficos.tsx',
-  'components/mapa-de-rotas.tsx',
-  'components/pecas.tsx',
-  'components/rastro.tsx',
 ];
 
 /** Não é texto para traduzir: marca, nome de tecla, formato de exemplo. */
