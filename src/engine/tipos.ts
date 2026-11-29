@@ -11,6 +11,7 @@ import type {
   PortaoDeAvanco,
   SegurancaDaChave,
 } from './esquemas';
+import type { Idioma } from '@/i18n/idioma';
 import type { Regra } from './regras';
 
 /** Instante em milissegundos desde a época (o motor não lê o relógio: recebe `agora`). */
@@ -99,6 +100,8 @@ export type Padroes = {
   retries: number;
   /** Fuso da instância (regras de horário e horas no rastro). */
   fuso: string;
+  /** O idioma em que o motor escreve (rastro, motivos, recusas): o da instância; no Simulador, o de quem olha. */
+  idioma: Idioma;
 };
 
 /** Estatística viva de uma conta (o servidor mantém em memória). */
@@ -161,6 +164,8 @@ export type PassoDoRastro = {
   estado: EstadoDoPasso;
   titulo: string;
   detalhe: string;
+  /** A regra do passo: é por ela que a tela de Regras conta as vezes que valeu (o título muda de idioma e de nome). */
+  regraId?: string;
   ms?: number;
 };
 
@@ -189,7 +194,7 @@ export type EstagioPlanejado = {
   /** Pedido explícito de provedor (`cc/modelo`): aceita modelo fora da lista do provedor. */
   explicito: boolean;
   candidatas: Candidata[];
-  excluidas: Array<{ ref: string; motivo: string }>;
+  excluidas: Array<{ ref: string; motivo: string; /** Fora do que a chave alcança: o cliente nunca vê o nome dela. */ foraDoEscopo?: true }>;
 };
 
 export type Bloqueio = { http: number; codigo: string; mensagem: string };

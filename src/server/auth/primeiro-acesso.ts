@@ -54,7 +54,7 @@ export async function criarProprietario(dados: { token: string; nome: string; em
     if ((await tx.user.count()) > 0) throw new DadoRecusado('jaConfigurada');
   });
   global.__mrTokenDePrimeiroAcesso = null;
-  await auditar({ atorId: criado.id, atorNome: dados.nome.trim(), acao: 'instancia.criada', alvo: dados.email.trim().toLowerCase(), detalhe: 'proprietário criado no primeiro acesso', ip: dados.ip ?? null });
+  await auditar({ atorId: criado.id, atorNome: dados.nome.trim(), acao: 'instancia.criada', alvo: dados.email.trim().toLowerCase(), detalhe: (t) => t.acesso.primeiroAcesso, ip: dados.ip ?? null });
   log.info('proprietário criado: primeiro acesso encerrado');
   return criado;
 }

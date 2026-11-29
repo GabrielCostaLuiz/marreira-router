@@ -69,7 +69,7 @@ describe('criar', () => {
     expect((await quemAutentica(valor))?.id).toBe(id);
     const auditoria = await db().auditLog.findFirstOrThrow({ where: { action: 'chave.criada' } });
     expect(JSON.stringify(auditoria)).not.toContain(valor);
-    expect(auditoria.detail).toBe('1 conta(s) no alcance');
+    expect(auditoria.detail).toBe('1 conta no alcance');
   });
 
   it('API nativa do ElevenLabs: desligada por padrão; o nível escolhido vale na chave', async () => {
@@ -97,7 +97,7 @@ describe('editar', () => {
     expect('chave' in r && r.chave.escopo.providers.pb).toEqual({ mode: 'all' });
     expect((await db().apiKey.findUniqueOrThrow({ where: { id } })).expiresAt).toEqual(antes);
     const auditoria = await db().auditLog.findFirstOrThrow({ where: { action: 'chave.editada' } });
-    expect(auditoria.detail).toBe('3 conta(s) no alcance');
+    expect(auditoria.detail).toBe('3 contas no alcance');
     expect(auditoria.before).not.toBeNull();
   });
 });

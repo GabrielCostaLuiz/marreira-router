@@ -54,15 +54,15 @@ export async function aoTerminarLogin(email: string, retorno: unknown, ip: strin
       ).count === 1;
     await auditar({
       atorId: null,
-      atorNome: 'desconhecido',
+      atorNome: null,
       acao: travar ? 'login.travado' : 'login.falhou',
       alvo: usuario.name,
-      detalhe: travar ? `${security.lockoutAfter} senhas erradas seguidas: conta travada por ${MINUTOS_DE_TRAVA} min` : `senha errada (${Math.min(falhas, security.lockoutAfter)} de ${security.lockoutAfter})`,
+      detalhe: ({ acesso: t }) => (travar ? t.travou(security.lockoutAfter, MINUTOS_DE_TRAVA) : t.senhaErrada(Math.min(falhas, security.lockoutAfter), security.lockoutAfter)),
       ip,
     });
     return;
   }
   await db().user.update({ where: { id: usuario.id }, data: { failedLogins: 0, lockedUntil: null } });
   const pede2fa = typeof retorno === 'object' && retorno !== null && 'twoFactorRedirect' in retorno;
-  await auditar({ atorId: usuario.id, atorNome: usuario.name, acao: pede2fa ? 'login.senha-ok' : 'login.ok', alvo: usuario.name, detalhe: pede2fa ? 'senha certa; falta a verificação em duas etapas' : '', ip });
+  await auditar({ atorId: usuario.id, atorNome: usuario.name, acao: pede2fa ? 'login.senha-ok' : 'login.ok', alvo: usuario.name, detalhe: pede2fa ? (t) => t.acesso.faltaDuasEtapas : '', ip });
 }

@@ -96,7 +96,7 @@ export async function criarChave(dados: FormularioDaChave, ator: Ator, agora = D
       expiresAt: dados.expiraEmDias ? new Date(agora + dados.expiraEmDias * DIA) : null,
     },
   });
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'chave.criada', alvo: linha.name, detalhe: `${contas} conta(s) no alcance`, ip: ator.ip, depois: resumo(linha) });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'chave.criada', alvo: linha.name, detalhe: (t) => t.chave.alcance(contas), ip: ator.ip, depois: resumo(linha) });
   return { id: linha.id, valor: gerada.valor };
 }
 
@@ -114,7 +114,7 @@ export async function editarChave(id: string, dados: FormularioDaChave, ator: At
   const expiresAt = dados.expiraEmDias === -1 ? antes.expiresAt : dados.expiraEmDias ? new Date(agora + dados.expiraEmDias * DIA) : null;
   const depois = await db().apiKey.update({ where: { id }, data: { ...colunas(dados), expiresAt } });
   esquecerChaves();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'chave.editada', alvo: depois.name, detalhe: `${contas} conta(s) no alcance`, ip: ator.ip, antes: resumo(antes), depois: resumo(depois) });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'chave.editada', alvo: depois.name, detalhe: (t) => t.chave.alcance(contas), ip: ator.ip, antes: resumo(antes), depois: resumo(depois) });
   return { contas };
 }
 
@@ -158,7 +158,7 @@ export async function rotacionarChave(id: string, horasDeTroca: number, ator: At
     atorNome: ator.nome,
     acao: 'chave.rotacionada',
     alvo: chave.name,
-    detalhe: anteriorAte ? `${chave.prefix}…${chave.last4} vale mais ${horasDeTroca} h` : `${chave.prefix}…${chave.last4} encerrada na hora`,
+    detalhe: (t) => (anteriorAte ? t.chave.valeMais(`${chave.prefix}…${chave.last4}`, horasDeTroca) : t.chave.encerrada(`${chave.prefix}…${chave.last4}`)),
     ip: ator.ip,
     antes: { chave: `${chave.prefix}…${chave.last4}` },
     depois: { chave: `${gerada.prefixo}…${gerada.ultimos4}` },

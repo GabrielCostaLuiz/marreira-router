@@ -5,20 +5,10 @@ import { unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 import { formatoDe, type Formato } from '@/lib/formato';
 import { rotulosDe, type Rotulos } from '@/lib/rotulos';
-import { obterFoto } from '@/server/foto';
-import { COOKIE_DO_IDIOMA, escolherIdioma, IDIOMA_PADRAO, idiomaDoNavegador, idiomaValido, type Idioma, type Tabela } from './idioma';
+import { idiomaDaInstancia } from '@/server/foto';
+import { COOKIE_DO_IDIOMA, escolherIdioma, idiomaDoNavegador, idiomaValido, type Idioma, type Tabela } from './idioma';
 
-/**
- * O idioma da instância (`Settings.prefs.idioma`): vale para quem chega sem escolha e sem navegador que diga, e para o
- * que não tem ninguém olhando (rastro e auditoria gravados, erros de `/v1`). Sem banco (o build do Next), o padrão.
- */
-export async function idiomaDaInstancia(): Promise<Idioma> {
-  try {
-    return (await obterFoto()).configuracao.prefs.idioma;
-  } catch {
-    return IDIOMA_PADRAO;
-  }
-}
+export { idiomaDaInstancia };
 
 /**
  * Cookie `mr-idioma` → `Accept-Language` → idioma da instância. Fora de um pedido (tarefa de fundo, script, teste) não
