@@ -8,12 +8,13 @@ import { db } from '@/server/db';
 import { invalidarFoto } from '@/server/foto';
 import { Recusa, type Ator } from './acao';
 import type { FontesDeModelo } from '@/components/seletor-lista';
+import { regra } from './validacao';
 
 export const esquemaDaRegra = z.object({
-  nome: z.string().trim().min(1, 'Dê um nome que explique a regra.').max(80),
+  nome: z.string().trim().min(1, regra('nomeDaRegra')).max(80),
   nota: z.string().trim().max(300).default(''),
   ativa: z.boolean().default(true),
-  condicoes: esquemaCondicoes.max(8, 'no máximo 8 condições'),
+  condicoes: esquemaCondicoes.max(8, regra('condicoesDemais', { max: 8 })),
   acao: esquemaAcao,
 });
 export type FormularioDaRegra = z.infer<typeof esquemaDaRegra>;

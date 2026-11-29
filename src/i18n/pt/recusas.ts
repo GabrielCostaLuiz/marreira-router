@@ -6,6 +6,8 @@
 // que o acompanha ("combo", "chave") é escrita AQUI, nunca montada no servidor. `motivo` e `problema` são texto que
 // veio de fora (o provedor, a validação do endereço) e passa como chegou.
 
+import { destino, type ProblemaDoDestino } from './destino';
+
 /** Itens de uma enumeração que já podem ter vírgula dentro: separados por "; ". */
 const lista = (itens: string[]) => itens.join('; ');
 
@@ -103,8 +105,7 @@ export const recusas = {
   configuracaoIlegivel: { titulo: 'Configuração ilegível', mensagem: 'A configuração gravada no banco está fora da forma esperada. Corrija a linha Settings antes de salvar pelo painel.' },
 
   // ── src/server/painel/provedores.ts ──
-  /** `problema` vem de `src/upstream/destino.ts` (por que o endereço não serve). */
-  enderecoInterno: { titulo: 'Endereço interno', mensagem: (p: { problema: string }) => `Não dá para usar este endereço: ${p.problema}.` },
+  enderecoInterno: { titulo: 'Endereço interno', mensagem: (p: { problema: ProblemaDoDestino }) => `Não dá para usar este endereço: ${destino[p.problema.codigo](p.problema.host)}.` },
   contaNaoExiste: { titulo: 'Conta não encontrada', mensagem: 'Esta conta não existe mais. Ela pode ter sido removida por outra pessoa.' },
   contaApelidoEmUso: { titulo: 'Apelido em uso', mensagem: (p: { ref: string }) => `Já existe a conta ${p.ref}. Escolha outro apelido.` },
   prefixoDoCatalogoEmUso: { titulo: 'Prefixo em uso', mensagem: (p: { prefixo: string; provedor: string }) => `O prefixo ${p.prefixo}/ já é do provedor ${p.provedor}.` },

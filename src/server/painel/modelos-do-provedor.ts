@@ -22,14 +22,15 @@ import { corpoDaSonda, PRAZO_DA_SONDA_S } from '@/server/tarefas/sondagem';
 import { listarModelosAoVivo, testarSemCusto, type ListaAoVivo } from '@/upstream';
 import { itemDoCatalogo, servicoDoModelo, type ServicoDoModeloDeMidia } from '@/upstream/catalogo';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 /** Id de modelo como o provedor escreve: sem espaço (pode ter `/`, `:`, `.`, `@`). Mesmo teto do "Ajustar provedor". */
 export const esquemaIdDoModelo = z
   .string()
   .trim()
-  .min(1, 'Informe o id do modelo.')
-  .max(160, 'Id de modelo com mais de 160 caracteres.')
-  .regex(/^\S+$/, 'Id de modelo não tem espaço.');
+  .min(1, regra('informeOIdDoModelo'))
+  .max(160, regra('idDoModeloLongo', { max: 160 }))
+  .regex(/^\S+$/, regra('idDoModeloComEspaco'));
 
 /** De onde o modelo veio: a lista ao vivo, o catálogo do motor, as duas, ou só a lista servida (acrescentado à mão). */
 export type OrigemDoModelo = 'ao-vivo' | 'catalogo' | 'ambos' | 'manual';

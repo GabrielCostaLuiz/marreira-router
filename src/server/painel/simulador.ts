@@ -11,14 +11,15 @@ import { gastoDaChave } from '@/server/proxy/chave';
 import { custoDoUso, listaDoCabecalho } from '@/server/proxy/pedido-http';
 import { comoChegaOSchema, FORMATS } from '@/upstream';
 import type { FontesDeModelo } from '@/components/seletor-lista';
+import { regra } from './validacao';
 
 export const CLIENTES_DE_EXEMPLO = ['claude-cli/2.4.1', 'codex-cli/0.61', 'cursor/1.9', 'opencode/1.2', 'github-actions', 'curl/8.9'];
 
 const texto = (max: number) => z.string().trim().max(max).default('');
 
 export const esquemaDaSimulacao = z.object({
-  chave: z.string().trim().min(1, 'Escolha a chave.').max(100),
-  modelo: z.string().trim().min(1, 'Informe o modelo.').max(300),
+  chave: z.string().trim().min(1, regra('escolhaAChave')).max(100),
+  modelo: z.string().trim().min(1, regra('informeOModelo')).max(300),
   cliente: texto(200),
   tokens: z.coerce.number().int().min(0).max(10_000_000).default(1000),
   contas: texto(500),

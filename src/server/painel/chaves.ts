@@ -12,6 +12,7 @@ import { db } from '@/server/db';
 import { chaveDoBanco, obterFoto } from '@/server/foto';
 import { esquecerChaves, inicioDoDiaEDoMes } from '@/server/proxy/chave';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 const DIA = 86_400_000;
 
@@ -20,13 +21,13 @@ const DIA = 86_400_000;
 const listaDeTexto = z.array(z.string().trim().min(1));
 
 export const esquemaFormularioDaChave = z.object({
-  nome: z.string().trim().min(1, 'dê um nome à chave').max(60, 'no máximo 60 caracteres'),
+  nome: z.string().trim().min(1, regra('nomeDaChave')).max(60, regra('ateCaracteres', { max: 60 })),
   responsavel: z.string().trim().max(80).nullable(),
   escopo: esquemaEscopoDaChave,
   modelos: esquemaModelosDaChave,
   limites: esquemaLimitesDaChave,
   seguranca: esquemaSegurancaDaChave.extend({
-    ips: listaDeTexto.refine((ips) => ips.every(cidrValido), { message: 'há IP ou rede inválida (use 10.0.0.0/8, 127.0.0.1 ou IPv6)' }),
+    ips: listaDeTexto.refine((ips) => ips.every(cidrValido), { message: regra('ipInvalido') }),
   }),
   /** 0 = nunca expira; -1 = manter a validade atual (só na edição). */
   expiraEmDias: z.number().int().min(-1).max(3650),

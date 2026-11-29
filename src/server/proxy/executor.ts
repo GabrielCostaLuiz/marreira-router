@@ -27,6 +27,7 @@ import {
   logParaOMotor,
   NOME_DO_SERVICO,
   pedeJsonSchema,
+  motivoDoDestino,
   problemaNoDestino,
   serveOServico,
   SERVICO_DO_ENDPOINT,
@@ -501,7 +502,7 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
   const destino = credentials.providerSpecificData?.baseUrl;
   if (typeof destino === 'string') {
     const problema = await problemaNoDestino(destino);
-    if (problema) return falhou(0, problema);
+    if (problema) return falhou(0, motivoDoDestino(problema, 'pt-BR'));
   }
   const medida: { uso: UsoDeTokens | null } = { uso: null };
   // Prazo vencido ou cliente que saiu CANCELAM o pedido ao provedor (patch 005 do motor): sem isso ele seguia gerando

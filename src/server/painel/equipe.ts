@@ -9,16 +9,17 @@ import { auditar } from '@/server/auditoria';
 import { criarUsuarioComSenha, DadoRecusado } from '@/server/auth/usuarios';
 import { db } from '@/server/db';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 export const VALIDADE_DO_CONVITE_MS = 3 * 86_400_000;
 /** Proprietário não se convida: a instância tem um dono, o do primeiro acesso. */
 export const PAPEIS_DA_EQUIPE = ['admin', 'finance', 'operator', 'viewer'] as const satisfies readonly Papel[];
 
-const esquemaPapel = z.enum(PAPEIS_DA_EQUIPE, 'papel inválido');
+const esquemaPapel = z.enum(PAPEIS_DA_EQUIPE, regra('papelInvalido'));
 
 export const esquemaDoConvite = z.object({
-  nome: z.string().trim().min(2, 'Informe o nome de quem você está convidando.').max(80),
-  email: z.string().trim().toLowerCase().pipe(z.email('Informe um e-mail válido.')),
+  nome: z.string().trim().min(2, regra('nomeDoConvidado')).max(80),
+  email: z.string().trim().toLowerCase().pipe(z.email(regra('emailInvalido'))),
   papel: esquemaPapel,
 });
 export type FormularioDoConvite = z.infer<typeof esquemaDoConvite>;

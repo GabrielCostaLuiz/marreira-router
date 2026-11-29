@@ -9,7 +9,7 @@ import './shims/dataDir';
 import { getExecutor } from 'open-sse/executors/index.js';
 import type { CredenciaisDoMotor } from 'open-sse/handlers/chatCore.js';
 import REGISTRY from 'open-sse/providers/registry/index.js';
-import { problemaNoDestino } from './destino';
+import { motivoDoDestino, problemaNoDestino } from './destino';
 
 export type ModeloAoVivo = { id: string; nome: string | null; contexto: number | null };
 export type ListaAoVivo = { ok: true; url: string; modelos: ModeloAoVivo[] } | { ok: false; url: string; status: number; mensagem: string };
@@ -113,7 +113,7 @@ export async function listarModelosAoVivo(upstreamId: string, credenciais: Crede
   // Endereço posto por quem configura (compatível, servidor local): nunca para dentro do servidor.
   if (typeof credenciais.providerSpecificData?.baseUrl === 'string') {
     const problema = await problemaNoDestino(url);
-    if (problema) return { ok: false, url, status: 0, mensagem: problema };
+    if (problema) return { ok: false, url, status: 0, mensagem: motivoDoDestino(problema, 'pt-BR') };
   }
   return buscarLista(url, cabecalhos, prazoMs);
 }

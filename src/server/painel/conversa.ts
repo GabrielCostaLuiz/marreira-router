@@ -9,17 +9,18 @@ import { chaveDoBanco } from '@/server/foto';
 import { atender } from '@/server/proxy/executor';
 import { descarregarRegistros } from '@/server/proxy/registro';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 /** O nome do cliente em Requisições: dá para filtrar e separar o teste do tráfego de verdade. */
 export const AGENTE_DA_CONVERSA = 'marreira-router-painel/conversa-de-teste';
 
 export const esquemaConversa = z.object({
-  chave: z.string().trim().min(1, 'Escolha a chave.').max(100),
-  modelo: z.string().trim().min(1, 'Informe o modelo.').max(200),
+  chave: z.string().trim().min(1, regra('escolhaAChave')).max(100),
+  modelo: z.string().trim().min(1, regra('informeOModelo')).max(200),
   mensagens: z
-    .array(z.object({ papel: z.enum(['user', 'assistant']), texto: z.string().trim().min(1, 'A mensagem está vazia.').max(20_000, 'Mensagem longa demais para o teste.') }))
+    .array(z.object({ papel: z.enum(['user', 'assistant']), texto: z.string().trim().min(1, regra('mensagemVazia')).max(20_000, regra('mensagemLonga')) }))
     .min(1)
-    .max(40, 'A conversa de teste vai até 40 mensagens: comece outra.'),
+    .max(40, regra('conversaLonga', { max: 40 })),
 });
 export type DadosDaConversa = z.infer<typeof esquemaConversa>;
 

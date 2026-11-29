@@ -1,6 +1,6 @@
 // Destino de rede posto por quem configura: nunca para dentro do servidor (SSRF), a não ser liberado pela instância.
 import { afterEach, describe, expect, it } from 'vitest';
-import { destinoLiberado, esquecerDestinos, problemaNaFormaDoDestino, problemaNoDestino } from './destino';
+import { destinoLiberado, esquecerDestinos, motivoDoDestino, problemaNaFormaDoDestino, problemaNoDestino } from './destino';
 
 const original = process.env.MR_DESTINOS_INTERNOS;
 afterEach(() => {
@@ -20,7 +20,7 @@ describe('forma do endereço', () => {
   ])('%s', (url, trecho) => {
     const problema = problemaNaFormaDoDestino(url);
     if (trecho === null) expect(problema).toBeNull();
-    else expect(problema).toContain(trecho);
+    else expect(motivoDoDestino(problema!, 'pt-BR')).toContain(trecho);
   });
 });
 
@@ -29,7 +29,7 @@ describe('destino interno', () => {
     'recusa %s',
     async (url) => {
       process.env.MR_DESTINOS_INTERNOS = '';
-      expect(await problemaNoDestino(url)).toContain('é interno');
+      expect(await problemaNoDestino(url)).toMatchObject({ codigo: 'interno' });
     },
   );
 
@@ -42,7 +42,9 @@ describe('destino interno', () => {
     process.env.MR_DESTINOS_INTERNOS = 'ollama, 192.168.0.10:11434';
     expect(await problemaNoDestino('http://ollama:11434/v1')).toBeNull();
     expect(await problemaNoDestino('http://192.168.0.10:11434')).toBeNull();
-    expect(await problemaNoDestino('http://192.168.0.10:22')).toContain('é interno');
+    const problema = await problemaNoDestino('http://192.168.0.10:22');
+    expect(motivoDoDestino(problema!, 'pt-BR')).toContain('192.168.0.10:22 é interno');
+    expect(motivoDoDestino(problema!, 'en')).toContain('192.168.0.10:22 is internal');
   });
 
   it('liberado por porta: a porta padrão do esquema conta', () => {

@@ -23,7 +23,7 @@ export { comoChegaOSchema, pedeJsonSchema, type ChegadaDoSchema } from './saida-
 export { lerCotaNoProvedor, normalizarJanelas, type CotaLida, type JanelaLida } from './cotas';
 export { desembrulharSseGemini, juntarPedacosGemini, juntarSseGemini, type PedacoGemini } from './gemini';
 export { listarModelosAoVivo, lerListaDeModelos, urlDaListaDeModelos, type ListaAoVivo, type ModeloAoVivo } from './modelos-ao-vivo';
-export { destinoLiberado, esquecerDestinos, problemaNaFormaDoDestino, problemaNoDestino } from './destino';
+export { destinoLiberado, esquecerDestinos, motivoDoDestino, problemaNaFormaDoDestino, problemaNoDestino } from './destino';
 export {
   apagarVozElevenLabs,
   chamarElevenLabs,

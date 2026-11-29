@@ -20,6 +20,7 @@ import { db } from '@/server/db';
 import { unicoNoProcesso } from '@/server/unico';
 import { CredencialIlegivel, garantirTokenValido, lerCredenciais } from '@/server/proxy/credenciais';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 const VALIDADE_DA_LISTA_MS = 5 * 60_000;
 // Uma por processo (ver `unico.ts`): clonar voz passa por uma rota e listar por uma ação, cada uma numa cópia deste
@@ -89,19 +90,19 @@ export async function apagarVoz(provedorId: string, dados: { contaId: string; vo
 }
 
 const { descricao: DESCRICAO, texto: TEXTO } = LIMITES_DO_DESENHO;
-const nomeDaVoz = z.string().trim().min(1, 'Dê um nome à voz.').max(LIMITES_DA_VOZ.nome, `O nome passa de ${LIMITES_DA_VOZ.nome} caracteres.`);
+const nomeDaVoz = z.string().trim().min(1, regra('nomeDaVoz')).max(LIMITES_DA_VOZ.nome, regra('nomeDaVozLongo', { max: LIMITES_DA_VOZ.nome }));
 const descricaoDoDesenho = z
   .string()
   .trim()
-  .min(DESCRICAO.min, `Descreva a voz com pelo menos ${DESCRICAO.min} caracteres.`)
-  .max(DESCRICAO.max, `A descrição passa de ${DESCRICAO.max} caracteres.`);
+  .min(DESCRICAO.min, regra('descrevaAVoz', { min: DESCRICAO.min }))
+  .max(DESCRICAO.max, regra('descricaoDaVozLonga', { max: DESCRICAO.max }));
 const textoDeExemplo = z
   .string()
   .trim()
-  .max(TEXTO.max, `O texto de exemplo passa de ${TEXTO.max} caracteres.`)
+  .max(TEXTO.max, regra('textoDeExemploLongo', { max: TEXTO.max }))
   .nullish()
   .transform((t) => t || null)
-  .refine((t) => t === null || t.length >= TEXTO.min, `O texto de exemplo precisa de pelo menos ${TEXTO.min} caracteres (ou deixe em branco).`);
+  .refine((t) => t === null || t.length >= TEXTO.min, regra('textoDeExemploCurto', { min: TEXTO.min }));
 
 export const esquemaDesenhoDeVoz = z.object({ contaId: z.string().min(1).max(80), descricao: descricaoDoDesenho, texto: textoDeExemplo });
 export const esquemaVozDesenhada = z.object({ contaId: z.string().min(1).max(80), idGerado: z.string().min(1).max(200), nome: nomeDaVoz, descricao: descricaoDoDesenho });
@@ -135,7 +136,7 @@ export const esquemaClonagem = z.object({
   descricao: z
     .string()
     .trim()
-    .max(LIMITES_DA_VOZ.descricaoDaClonagem, `A descrição passa de ${LIMITES_DA_VOZ.descricaoDaClonagem} caracteres.`)
+    .max(LIMITES_DA_VOZ.descricaoDaClonagem, regra('descricaoDaVozLonga', { max: LIMITES_DA_VOZ.descricaoDaClonagem }))
     .nullish()
     .transform((t) => t || null),
   removerRuido: z.boolean(),

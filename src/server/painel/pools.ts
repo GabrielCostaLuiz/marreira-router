@@ -10,13 +10,14 @@ import { estadoVivo } from '@/server/estado';
 import { estrategiaDoBanco, estrategiaParaOBanco, invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerChaves } from '@/server/proxy/chave';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 export const esquemaDoPool = z.object({
-  nome: z.string().trim().min(1, 'Dê um nome ao pool.').max(60),
+  nome: z.string().trim().min(1, regra('nomeDoPool')).max(60),
   descricao: z.string().trim().max(200).default(''),
   estrategia: esquemaEstrategia,
   sticky: z.boolean(),
-  membros: z.array(z.string().trim().min(1)).min(1, 'Escolha pelo menos uma conta.').max(200),
+  membros: z.array(z.string().trim().min(1)).min(1, regra('escolhaUmaConta')).max(200),
 });
 export type FormularioDoPool = z.infer<typeof esquemaDoPool>;
 
