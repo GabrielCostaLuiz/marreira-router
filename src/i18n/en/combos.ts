@@ -104,9 +104,9 @@ export const combos = {
   },
 
   identificacao: {
-    titulo: 'Identification',
+    titulo: 'Identity',
     nomeRegra: '2 to 40 characters: lowercase letters, numbers and hyphens',
-    nomeExemplo: 'heavy-dev',
+    nomeExemplo: 'dev-heavy',
     nomeDica: (renomeia) => `It is what the client sends in the \`model\` field.${renomeia ? ' Renaming updates the keys, virtual models and rules that cite it.' : ''}`,
     descricaoExemplo: 'What it is for',
     ativo: 'Combo active',
