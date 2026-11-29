@@ -7,6 +7,7 @@ import { Dialogo } from '@/components/dialogo';
 import { Osso } from '@/components/esqueleto';
 import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
 import { dec, plural } from '@/lib/formato';
@@ -87,7 +88,7 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
     setCarregando(true);
     setErro(null);
     setLidaNaVersao(versao);
-    const r = await acaoVozes(provedorId, { contaId: contaId || null, renovar });
+    const r = await tentar(() => acaoVozes(provedorId, { contaId: contaId || null, renovar }));
     setCarregando(false);
     if (!r.ok) return setErro(r.mensagem);
     setDados(r.dados);
@@ -110,7 +111,7 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
     });
     if (!sim) return;
     setApagando(v.id);
-    const r = await acaoApagarVoz(provedorId, { contaId: dados.conta.id, vozId: v.id });
+    const r = await tentar(() => acaoApagarVoz(provedorId, { contaId: dados.conta.id, vozId: v.id }));
     setApagando(null);
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível apagar', mensagem: r.mensagem });
     setDados((d) => (d ? { ...d, vozes: d.vozes.filter((x) => x.id !== v.id) } : d));
@@ -244,14 +245,12 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
   const [desenho, setDesenho] = useState<(DesenhoDeVoz & { contaId: string; descricao: string }) | null>(null);
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [nome, setNome] = useState('');
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   async function gerar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!conferir(e.currentTarget)) return;
-    setEnviando(true);
-    const r = await acaoDesenharVoz(provedorId, { contaId, descricao, texto: texto.trim() || null });
-    setEnviando(false);
+    const r = await chamar(async () => await acaoDesenharVoz(provedorId, { contaId, descricao, texto: texto.trim() || null }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível gerar', mensagem: r.mensagem });
     setDesenho({ ...r.dados, contaId, descricao: descricao.trim() });
     setEscolhida(null);
@@ -260,9 +259,7 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!desenho || !conferir(e.currentTarget) || !escolhida) return;
-    setEnviando(true);
-    const r = await acaoSalvarVozDesenhada(provedorId, { contaId: desenho.contaId, idGerado: escolhida, nome, descricao: desenho.descricao });
-    setEnviando(false);
+    const r = await chamar(async () => await acaoSalvarVozDesenhada(provedorId, { contaId: desenho.contaId, idGerado: escolhida, nome, descricao: desenho.descricao }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     setAberto(false);
     setDesenho(null);
@@ -400,7 +397,7 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
 function ClonarVoz({ provedorId, contaId, aoCriar }: { provedorId: string; contaId: string; aoCriar: () => void }) {
   const { mostrar, conferir } = useResultado();
   const [aberto, setAberto] = useState(false);
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [arquivos, setArquivos] = useState<File[]>([]);
   // Muda a cada clonagem: o formulário nasce limpo de novo (campo de arquivo não se limpa pelo React).
   const [vez, setVez] = useState(0);
@@ -421,9 +418,7 @@ function ClonarVoz({ provedorId, contaId, aoCriar }: { provedorId: string; conta
     const fd = new FormData(form);
     fd.set('provedor', provedorId);
     fd.set('conta', contaId);
-    setEnviando(true);
-    const r = await enviarClonagem(fd);
-    setEnviando(false);
+    const r = await chamar(async () => await enviarClonagem(fd));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível clonar', mensagem: r.mensagem });
     setAberto(false);
     setArquivos([]);

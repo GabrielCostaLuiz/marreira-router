@@ -7,6 +7,7 @@ import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { MenuDeAcoes, type ItemDoMenu } from '@/components/menu-de-acoes';
 import { EsperasDosModelos, EstadoDaConta, EstadoDoCircuito, Medidor } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { daqui, ha, ms, num, pct, plural, tokens } from '@/lib/formato';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
@@ -66,21 +67,19 @@ const lista = (texto: string) =>
 function DialogoDeEdicao({ conta, prefixo, cobraPorUso, aoFechar }: { conta: Conta | null; prefixo: string; cobraPorUso: boolean; aoFechar: () => void }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!conta || !conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
     const teto = String(fd.get('teto') ?? '').trim().replace(',', '.');
-    setEnviando(true);
-    const r = await acaoEditarConta(conta.id, {
+    const r = await chamar(async () => await acaoEditarConta(conta.id, {
       rotulo: String(fd.get('rotulo') ?? '').trim(),
       etiquetas: lista(String(fd.get('etiquetas') ?? '')),
       peso: Number(fd.get('peso') ?? 100),
       tetoMensalUsd: cobraPorUso ? (teto ? Number(teto) : null) : conta.tetoMensalUsd,
-    });
-    setEnviando(false);
+    }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     aoFechar();
     mostrar({ ok: true, titulo: 'Conta salva', mensagem: <><code>{`${prefixo}@${conta.alias}`}</code> foi atualizada. Etiquetas e peso valem na próxima requisição.</> });
@@ -147,16 +146,14 @@ function DialogoDeEdicao({ conta, prefixo, cobraPorUso, aoFechar }: { conta: Con
 function DialogoDeCredencial({ conta, prefixo, metodo, aoFechar }: { conta: Conta | null; prefixo: string; metodo: MetodoDeConexao | null; aoFechar: () => void }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const local = metodo === 'servidor-local';
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!conta || !conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
-    setEnviando(true);
-    const r = await acaoTrocarCredencial(conta.id, local ? { tipo: 'servidor-local', url: String(fd.get('url') ?? '').trim() } : { tipo: 'chave', valor: String(fd.get('chave') ?? '').trim() });
-    setEnviando(false);
+    const r = await chamar(async () => await acaoTrocarCredencial(conta.id, local ? { tipo: 'servidor-local', url: String(fd.get('url') ?? '').trim() } : { tipo: 'chave', valor: String(fd.get('chave') ?? '').trim() }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível trocar', mensagem: r.mensagem });
     aoFechar();
     mostrar({ ok: true, titulo: local ? 'Endereço trocado' : 'Chave trocada', mensagem: <><code>{`${prefixo}@${conta.alias}`}</code> volta para a rota com a credencial nova. A anterior saiu do cofre.</> });
@@ -254,7 +251,7 @@ export function TabelaDeContas({
   /** Testar conta: chama o provedor de verdade (até 30 s), aplica o resultado à rota e lê a cota. */
   async function testar(c: Conta) {
     avisar(`Testando ${ref(c)}…`);
-    const r = await acaoTestarConta(c.id);
+    const r = await tentar(() => acaoTestarConta(c.id));
     roteador.refresh();
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível testar', mensagem: r.mensagem });
     const t = r.dados;
@@ -347,7 +344,7 @@ export function TabelaDeContas({
       digitar: c.alias,
     });
     if (!sim) return;
-    const r = await acaoRemoverConta(c.id);
+    const r = await tentar(() => acaoRemoverConta(c.id));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível remover', mensagem: r.mensagem });
     const onde = [
       r.dados.chaves ? plural(r.dados.chaves, 'chave', 'chaves') : null,
@@ -370,9 +367,9 @@ export function TabelaDeContas({
     const religar = rotuloDeReligar(c);
     const operar: ItemDoMenu[] = permissoes.operar
       ? [
-          ...(religar ? [{ rotulo: religar, icone: 'play' as const, aoEscolher: () => void umToque(acaoReligarConta(c.id), `${ref(c)} de volta à rota`) }] : []),
+          ...(religar ? [{ rotulo: religar, icone: 'play' as const, aoEscolher: () => void umToque(tentar(() => acaoReligarConta(c.id)), `${ref(c)} de volta à rota`) }] : []),
           { rotulo: 'Testar conta', icone: 'flask' as const, aoEscolher: () => void testar(c) },
-          ...(c.status !== 'paused' ? [{ rotulo: 'Pausar', icone: 'pause' as const, aoEscolher: () => void umToque(acaoPausarConta(c.id), `${ref(c)} pausada: saiu da rota agora`) }] : []),
+          ...(c.status !== 'paused' ? [{ rotulo: 'Pausar', icone: 'pause' as const, aoEscolher: () => void umToque(tentar(() => acaoPausarConta(c.id)), `${ref(c)} pausada: saiu da rota agora`) }] : []),
         ]
       : [];
     const editar: ItemDoMenu[] = permissoes.editar
@@ -459,13 +456,13 @@ export function TabelaDeContas({
                 <td className="min">
                   <div className="prio">
                     {permissoes.operar ? (
-                      <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Subir a prioridade de ${ref(c)}`} disabled={i === 0} onClick={() => void umToque(acaoMoverConta(c.id, 'subir'), `${ref(c)} subiu na prioridade`)}>
+                      <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Subir a prioridade de ${ref(c)}`} disabled={i === 0} onClick={() => void umToque(tentar(() => acaoMoverConta(c.id, 'subir')), `${ref(c)} subiu na prioridade`)}>
                         <Icone nome="chevron-up" />
                       </button>
                     ) : null}
                     <span className="t-mono">{i + 1}</span>
                     {permissoes.operar ? (
-                      <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Descer a prioridade de ${ref(c)}`} disabled={i === contas.length - 1} onClick={() => void umToque(acaoMoverConta(c.id, 'descer'), `${ref(c)} desceu na prioridade`)}>
+                      <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Descer a prioridade de ${ref(c)}`} disabled={i === contas.length - 1} onClick={() => void umToque(tentar(() => acaoMoverConta(c.id, 'descer')), `${ref(c)} desceu na prioridade`)}>
                         <Icone nome="chevron-down" />
                       </button>
                     ) : null}

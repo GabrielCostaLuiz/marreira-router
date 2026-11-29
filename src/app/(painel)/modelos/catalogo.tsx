@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { dinheiro, plural, tokens } from '@/lib/formato';
 import { seloDoProvedor } from '@/lib/selos';
@@ -41,22 +42,20 @@ function Servidores({ lista }: { lista: Servido }) {
 function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; aoFechar: () => void }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!modelo || !conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
     const numero = (k: string) => Number(String(fd.get(k) ?? '').replace(',', '.'));
-    setEnviando(true);
-    const r = await acaoEditarModeloDoCatalogo(modelo.id, {
+    const r = await chamar(async () => await acaoEditarModeloDoCatalogo(modelo.id, {
       nome: String(fd.get('nome') ?? '').trim(),
       contexto: numero('contexto'),
       precoEntrada: numero('entrada'),
       precoSaida: numero('saida'),
       capacidades: (Object.keys(CAPACIDADES) as Capacidade[]).filter((c) => fd.get(`cap-${c}`) === 'on'),
-    });
-    setEnviando(false);
+    }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     aoFechar();
     mostrar({ ok: true, titulo: 'Modelo salvo', mensagem: <>O preço e o contexto de <code>{modelo.id}</code> valem a partir da próxima requisição. O que já foi registrado não muda.</> });
@@ -147,7 +146,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
 
   async function completar() {
     setCompletando(true);
-    const r = await acaoCompletarCatalogo();
+    const r = await tentar(() => acaoCompletarCatalogo());
     setCompletando(false);
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível completar', mensagem: r.mensagem });
     const { criados, semPreco: faltam } = r.dados;

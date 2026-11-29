@@ -23,6 +23,7 @@ classes do protótipo.
 | `src/app/(painel)/[...tela]/page.tsx` + `o-que-vem.ts` | tela provisória de quem ainda não tem conteúdo (some tela a tela na E6) |
 | `src/app/(painel)/seguranca/` | 2FA (ligar com QR, desligar, códigos novos) e chaves de acesso |
 | `src/components/dialogo.tsx`, `resultado.tsx`, `formulario.ts` | modal nativo, contrato único de resultado (`mostrar`, `avisar`, `conferir`, `confirmar` com palavra digitada), conferência dos obrigatórios |
+| `src/components/envio.ts` | **o jeito único de um componente chamar o servidor**: `useEnvio()` (`[enviando, chamar]`, para quem tem botão a destravar), `tentar(fn)` (para o resto) e `semResposta(r)` (para o cliente de login, que não devolve `ok`) |
 | `src/app/(painel)/provedores/buscador-de-modelos.tsx` + `src/server/painel/modelos-do-provedor.ts` | buscador e testador de modelos: no cartão "Modelos servidos" do provedor e no "Buscar nos provedores" da tela Modelos. Lista = ao vivo do provedor (`listarModelosAoVivo`, guardada 5 min por conta) + catálogo do motor + os já servidos; Testar = a sonda mínima (1 token) pela conta escolhida; modelo de fala gera "Teste." com a 1ª voz da conta (6 caracteres do crédito); transcrição não testa daqui (precisa de áudio) (`contaPadraoDoTeste` quando ninguém escolhe); Acrescentar e Remover (lixeira do cartão) gravam na hora. Removido vai para `Provider.hiddenModels` e some do cartão mesmo vindo do catálogo do motor; o aviso traz "Desfazer" (`avisar(texto, tipo, acao)`) |
 | `src/app/(painel)/provedores/[id]/vozes.tsx` + `src/server/painel/vozes.ts` | cartão "Vozes" só no provedor ElevenLabs: modal com as vozes da conta (prévia em `<audio>`, copiar o id, apagar as próprias com o nome digitado), "Criar por descrição" (gera até 3 prévias, escolhe uma e dá o nome) e "Clonar voz" (envio pela rota `/api/painel/elevenlabs/clonar`, com a marcação de autorização do dono da voz). Lista guardada 5 min por conta e esquecida quando algo muda. Listar = `contas.operar`; apagar, clonar e criar = `roteamento.editar` |
 | `src/server/painel/rota-do-painel.ts` | rota do painel que recebe arquivo (passa do 1 MB das server actions): `recusaDeOrigem` (cabeçalho `x-mr-painel` + `Origin`) antes do `executar` |
@@ -70,6 +71,13 @@ classes do protótipo.
   retorna. Lido dentro da função entregue a um `setState` (o React a executa no render quando já há atualização
   pendente) ou depois de um `await`, quebra: era o crash do construtor de combo ao trocar a estratégia depois do
   modelo. O guard `src/components/evento-lido-tarde.test.ts` reprova as duas formas pelo AST.
+- **Chamada ao servidor sempre por `chamar`/`tentar`** (29/11/2026): ação do servidor e cliente de login REJEITAM
+  quando o pedido não chega (rede, proxy, painel atualizado com a página aberta). Com `setEnviando(true); await acao();
+  setEnviando(false)`, o botão ficava em "Salvando…" para sempre e nada aparecia. `tentar` troca a rejeição por
+  `SEM_RESPOSTA` (um `Desfecho` de recusa, que a tela já sabe mostrar) e deixa passar o redirecionamento do Next. O
+  guard `src/components/envio.test.ts` acha as ações pelo `'use server'` do arquivo importado e reprova a chamada solta
+  (aceita também `.catch(...)` e `.then(ok, erro)`). Espera longa (o login por código de dispositivo) tenta de novo
+  até 5 vezes antes de desistir.
 - **Fronteira de erro** (29/11/2026): `src/app/(painel)/error.tsx` mostra o cartão de erro DENTRO da casca e manda o
   erro do navegador ao log pelo `erro-da-tela.ts` (só com sessão); `not-found.tsx` do painel e o da raiz, `error.tsx`
   e `global-error.tsx` da raiz cobrem o resto. No Next 16.3+ a prop é `retry` (o `reset` só limpa, sem buscar de novo).

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { Interruptor, Vazio } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import type { Acao, Condicao } from '@/engine/regras';
 import { ENDPOINTS_ROTEADOS as ENDPOINTS } from '@/lib/api-publica';
@@ -128,7 +129,7 @@ function ValorDaCondicao({ r, opcoes, mudar, id }: { r: Rascunho; opcoes: Opcoes
 function EditorDaRegra({ regra, opcoes, aberto, aoFechar }: { regra: RegraDaLista | null; opcoes: OpcoesDasRegras; aberto: boolean; aoFechar: () => void }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [condicoes, setCondicoes] = useState<Rascunho[]>(regra?.condicoes.length ? regra.condicoes.map(rascunho) : [rascunho()]);
   const [acao, setAcao] = useState<RascunhoDaAcao>(rascunhoDaAcao(regra?.acao ?? null));
   const rotuloId = regra ? `dlg-regra-${regra.id}` : 'dlg-regra-nova';
@@ -139,9 +140,7 @@ function EditorDaRegra({ regra, opcoes, aberto, aoFechar }: { regra: RegraDaList
     if (!conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
     const dados = { nome: String(fd.get('nome') ?? '').trim(), nota: String(fd.get('nota') ?? '').trim(), ativa: regra?.ativa ?? true, condicoes: condicoes.map(paraCondicao), acao: paraAcao(acao) };
-    setEnviando(true);
-    const r = regra ? await acaoEditarRegra(regra.id, dados) : await acaoCriarRegra(dados);
-    setEnviando(false);
+    const r = await chamar(async () => regra ? await acaoEditarRegra(regra.id, dados) : await acaoCriarRegra(dados));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar a regra', mensagem: r.mensagem });
     aoFechar();
     mostrar({ ok: true, titulo: regra ? 'Regra salva' : 'Regra criada', mensagem: `“${dados.nome}” vale a partir da próxima requisição. Teste no Simulador para ver o rastro com ela.` });
@@ -314,20 +313,20 @@ function CartaoDaRegra({ regra, ordem, total, opcoes, podeEditar }: { regra: Reg
   const nomes = new Map(opcoes.chaves.map((k) => [k.id, k.nome]));
 
   async function alternar(ativa: boolean) {
-    const r = await acaoAlternarRegra(regra.id, ativa);
+    const r = await tentar(() => acaoAlternarRegra(regra.id, ativa));
     if (!r.ok) return avisar(r.mensagem, 'stop');
     avisar(ativa ? 'Regra ligada' : 'Regra desligada');
     roteador.refresh();
   }
   async function mover(direcao: -1 | 1) {
-    const r = await acaoMoverRegra(regra.id, direcao);
+    const r = await tentar(() => acaoMoverRegra(regra.id, direcao));
     if (!r.ok) return avisar(r.mensagem, 'stop');
     roteador.refresh();
   }
   async function excluir() {
     const sim = await confirmar({ titulo: 'Excluir a regra?', mensagem: `“${regra.nome}” deixa de valer na próxima requisição.`, rotulo: 'Excluir regra', perigo: true });
     if (!sim) return;
-    const r = await acaoExcluirRegra(regra.id);
+    const r = await tentar(() => acaoExcluirRegra(regra.id));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
     avisar('Regra excluída');
     roteador.refresh();

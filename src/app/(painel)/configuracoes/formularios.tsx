@@ -4,6 +4,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Icone } from '@/components/icone';
+import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
 import { ESTRATEGIA } from '@/lib/rotulos';
@@ -24,16 +25,14 @@ function Rodape({ enviando, rotulo }: { enviando: boolean; rotulo: string }) {
 export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasil: string[]; todos: string[] } }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
     const dados = { fuso: String(fd.get('fuso')), retencaoDias: Number(fd.get('retencaoDias')), travaApos: Number(fd.get('travaApos')) };
-    setEnviando(true);
-    const r = await acaoSalvarGeral(dados);
-    setEnviando(false);
+    const r = await chamar(async () => await acaoSalvarGeral(dados));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     mostrar({ ok: true, titulo: 'Configurações salvas', mensagem: `Datas no fuso ${dados.fuso}, registro de requisições guardado por ${dados.retencaoDias} dias e conta travada depois de ${dados.travaApos} senhas erradas seguidas.` });
     roteador.refresh();
@@ -91,7 +90,7 @@ export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasi
 export function FormularioPadroes({ padroes }: { padroes: Padroes }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [estrategia, setEstrategia] = useState<Estrategia>(padroes.estrategia);
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
@@ -99,9 +98,7 @@ export function FormularioPadroes({ padroes }: { padroes: Padroes }) {
     if (!conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
     const dados = { estrategia, timeoutS: Number(fd.get('timeoutS')), esperaMaximaMin: Number(fd.get('esperaMaximaMin')), keepAliveS: Number(fd.get('keepAliveS')) };
-    setEnviando(true);
-    const r = await acaoSalvarPadroes(dados);
-    setEnviando(false);
+    const r = await chamar(async () => await acaoSalvarPadroes(dados));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     mostrar({ ok: true, titulo: 'Padrões salvos', mensagem: `Estratégia padrão: ${ESTRATEGIA[estrategia].rotulo.toLowerCase()}, tempo limite de ${dados.timeoutS} s. Provedores e estágios com configuração própria não mudam. Valem a partir da próxima requisição.` });
     roteador.refresh();

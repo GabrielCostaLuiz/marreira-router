@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { CopiaEmLinha } from '@/components/copiar';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import type { Papel } from '@/generated/prisma/client';
 import { daqui, ha } from '@/lib/formato';
@@ -28,7 +29,7 @@ function useConvite() {
   const roteador = useRouter();
   const { mostrar } = useResultado();
   return async (dados: { nome: string; email: string; papel: PapelDaEquipe }, papeis: RotulosDosPapeis, depois?: () => void) => {
-    const r = await acaoConvidar(dados);
+    const r = await tentar(() => acaoConvidar(dados));
     if (!r.ok) {
       mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível convidar', mensagem: r.mensagem });
       return false;
@@ -58,15 +59,13 @@ export function BotaoConvidar({ papeis, podeConvidar }: { papeis: RotulosDosPape
   const [aberto, setAberto] = useState(false);
   const [vez, setVez] = useState(0);
   const [papel, setPapel] = useState<PapelDaEquipe>('operator');
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
-    setEnviando(true);
-    await convidar({ nome: String(fd.get('nome')).trim(), email: String(fd.get('email')).trim(), papel }, papeis, () => setAberto(false));
-    setEnviando(false);
+    await chamar(() => convidar({ nome: String(fd.get('nome')).trim(), email: String(fd.get('email')).trim(), papel }, papeis, () => setAberto(false)));
   }
 
   return (
@@ -140,7 +139,7 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
   const convidar = useConvite();
 
   async function trocar(id: string, nome: string, papel: PapelDaEquipe) {
-    const r = await acaoMudarPapel(id, papel);
+    const r = await tentar(() => acaoMudarPapel(id, papel));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível mudar o papel', mensagem: r.mensagem });
     avisar(`${nome} agora é ${papeis[papel].rotulo.toLowerCase()}`);
     roteador.refresh();
@@ -148,7 +147,7 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
   async function remover(id: string, nome: string, email: string) {
     const sim = await confirmar({ titulo: `Remover ${nome}?`, mensagem: 'A pessoa sai do painel na hora (as sessões abertas caem) e perde a verificação em duas etapas e as chaves de acesso. Para voltar, só com um convite novo.', rotulo: 'Remover da equipe', perigo: true, digitar: email });
     if (!sim) return;
-    const r = await acaoRemoverDaEquipe(id);
+    const r = await tentar(() => acaoRemoverDaEquipe(id));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível remover', mensagem: r.mensagem });
     avisar(`${nome} saiu da equipe`);
     roteador.refresh();
@@ -156,7 +155,7 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
   async function revogar(id: string, nome: string) {
     const sim = await confirmar({ titulo: `Revogar o convite de ${nome}?`, mensagem: 'O link deixa de funcionar. Dá para convidar de novo quando quiser.', rotulo: 'Revogar convite', perigo: true });
     if (!sim) return;
-    const r = await acaoRevogarConvite(id);
+    const r = await tentar(() => acaoRevogarConvite(id));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível revogar', mensagem: r.mensagem });
     avisar('Convite revogado');
     roteador.refresh();

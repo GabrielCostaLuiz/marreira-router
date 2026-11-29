@@ -14,18 +14,26 @@ const assinarFragmento = (aviso: () => void) => {
 
 export function ConviteDoLink() {
   const token = tokenDoFragmento(useSyncExternalStore(assinarFragmento, () => window.location.hash, () => ''));
-  const [lido, setLido] = useState<{ token: string; convite: ConviteLido | null } | null>(null);
+  const [lido, setLido] = useState<{ token: string; convite: ConviteLido | null; semResposta?: boolean } | null>(null);
+  const [vez, setVez] = useState(0);
 
   useEffect(() => {
     if (!token) return;
     let vivo = true;
-    void acaoLerConvite(token).then((convite) => {
-      if (vivo) setLido({ token, convite });
-    });
+    // Sem o segundo argumento, a consulta que não chegava ao servidor deixava a tela em "Conferindo o convite…" para
+    // sempre. E "não respondeu" não é "não vale mais": cada um tem a sua mensagem.
+    void acaoLerConvite(token).then(
+      (convite) => {
+        if (vivo) setLido({ token, convite });
+      },
+      () => {
+        if (vivo) setLido({ token, convite: null, semResposta: true });
+      },
+    );
     return () => {
       vivo = false;
     };
-  }, [token]);
+  }, [token, vez]);
 
   if (token && lido?.token !== token) {
     return (
@@ -33,6 +41,27 @@ export function ConviteDoLink() {
         <span className="t-label">Convite</span>
         <h2>Conferindo o convite…</h2>
       </header>
+    );
+  }
+  if (token && lido?.semResposta) {
+    return (
+      <>
+        <header className="auth__head">
+          <span className="t-label">Convite</span>
+          <h2>Não foi possível conferir o convite</h2>
+          <p>O servidor não respondeu. Confira a conexão e tente de novo.</p>
+        </header>
+        <button
+          type="button"
+          className="btn btn--primary btn--block btn--lg"
+          onClick={() => {
+            setLido(null);
+            setVez((v) => v + 1);
+          }}
+        >
+          Tentar de novo
+        </button>
+      </>
     );
   }
   if (!token || !lido?.convite) {

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CopiaEmLinha } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { Estado } from '@/components/pecas';
+import { semResposta, tentar } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import type { DestinoDoLogin, InicioDoLogin, LoginConcluido } from '@/server/painel/login-oauth';
 import { acaoCancelarLogin, acaoComecarLogin, acaoConcluirLogin, acaoConsultarLogin } from './acoes';
@@ -35,7 +36,8 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
 
   useEffect(
     () => () => {
-      if (emAndamento.current && !concluido.current) void acaoCancelarLogin(emAndamento.current);
+      const id = emAndamento.current;
+      if (id && !concluido.current) void tentar(() => acaoCancelarLogin(id));
     },
     [],
   );
@@ -60,10 +62,18 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
     if (!consultaAtiva || !loginId) return;
     let parar = false;
     let relogio: ReturnType<typeof setTimeout>;
+    let semRespostaSeguidas = 0;
     const consultar = async () => {
-      const r = await acaoConsultarLogin(loginId);
+      const r = await tentar(() => acaoConsultarLogin(loginId));
       if (parar) return;
+      // A espera pode durar 15 minutos: uma consulta que não chegou ao servidor não cancela o login. Tenta de novo, e
+      // só desiste depois de 5 seguidas. (Antes a consulta rejeitava e o modal ficava em "Aguardando…" para sempre.)
+      if (semResposta(r) && ++semRespostaSeguidas < 5) {
+        relogio = setTimeout(consultar, intervaloMs);
+        return;
+      }
       if (!r.ok) return falhar(r.titulo ?? 'O login não foi concluído', r.mensagem);
+      semRespostaSeguidas = 0;
       if (r.dados.estado === 'pronto') return terminar(r.dados);
       relogio = setTimeout(consultar, intervaloMs);
     };
@@ -81,7 +91,7 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
     if (!conferir(e.currentTarget)) return;
     const destino: DestinoDoLogin = contaId ? { tipo: 'conta', contaId } : { tipo: 'nova', alias: apelido.trim(), rotulo: '' };
     setOcupado(true);
-    const r = await acaoComecarLogin(upstreamId, destino);
+    const r = await tentar(() => acaoComecarLogin(upstreamId, destino));
     setOcupado(false);
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'O login não começou', mensagem: r.mensagem });
     emAndamento.current = r.dados.id;
@@ -96,7 +106,7 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
     const form = e.currentTarget;
     if (!inicio || !conferir(form)) return;
     setOcupado(true);
-    const r = await acaoConcluirLogin(inicio.id, String(new FormData(form).get('retorno') ?? ''));
+    const r = await tentar(() => acaoConcluirLogin(inicio.id, String(new FormData(form).get('retorno') ?? '')));
     setOcupado(false);
     if (!r.ok) {
       // Endereço sem código ou de outro login: o login continua de pé, dá para colar de novo. Código recusado: recomeça.

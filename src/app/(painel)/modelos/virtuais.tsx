@@ -7,6 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone, type NomeDoIcone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { plural } from '@/lib/formato';
 import type { AlvoDoModeloVirtual } from '@/engine/esquemas';
@@ -32,7 +33,7 @@ function rotuloDoAlvo(a: AlvoDoModeloVirtual, o: Opcoes): string {
 function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtual | null; opcoes: Opcoes; aberto: boolean; aoFechar: () => void }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [alvos, setAlvos] = useState<AlvoDoModeloVirtual[]>(virtual?.alvos.map((a) => a.alvo) ?? []);
   const [tipo, setTipo] = useState<AlvoDoModeloVirtual['type']>(opcoes.combos.length ? 'combo' : 'provider');
   const [escolha, setEscolha] = useState('');
@@ -68,9 +69,7 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
     const fd = new FormData(e.currentTarget);
     const modelo = String(fd.get('modelo') ?? '').trim();
     const dados = { id: String(fd.get('id') ?? '').trim(), descricao: String(fd.get('descricao') ?? '').trim(), modelo: modelo || null, alvos };
-    setEnviando(true);
-    const r = virtual ? await acaoEditarModeloVirtual(virtual.id, dados) : await acaoCriarModeloVirtual(dados);
-    setEnviando(false);
+    const r = await chamar(async () => virtual ? await acaoEditarModeloVirtual(virtual.id, dados) : await acaoCriarModeloVirtual(dados));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     aoFechar();
     // Só a edição devolve quantas chaves e regras levaram o nome novo junto.
@@ -232,7 +231,7 @@ function CartaoDoVirtual({ v, opcoes, podeEditar }: { v: Virtual; opcoes: Opcoes
   async function excluir() {
     const sim = await confirmar({ titulo: `Excluir ${v.id}?`, mensagem: 'Quem chama este nome passa a receber 404, e ele sai da lista de modelos das chaves. Não dá para desfazer.', rotulo: 'Excluir modelo virtual', perigo: true, digitar: v.id });
     if (!sim) return;
-    const r = await acaoExcluirModeloVirtual(v.id);
+    const r = await tentar(() => acaoExcluirModeloVirtual(v.id));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
     avisar(`${v.id} excluído`);
     roteador.refresh();

@@ -7,6 +7,7 @@ import { CodigosDeRecuperacao, ConfirmarAutenticador } from '@/components/autent
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina } from '@/components/pecas';
+import { semResposta, tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 import { CABECALHOS } from '../cabecalhos';
@@ -40,7 +41,7 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [fluxo, setFluxo] = useState<Fluxo>(null);
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const fechar = () => setFluxo(null);
 
   async function comSenha(e: FormEvent<HTMLFormElement>, para: 'ligar' | 'desligar' | 'codigos') {
@@ -48,8 +49,7 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
     const form = e.currentTarget;
     if (!conferir(form)) return;
     const password = String(new FormData(form).get('password'));
-    setEnviando(true);
-    try {
+    const r = await chamar(async () => {
       if (para === 'ligar') {
         const { data: d, error } = await authCliente.twoFactor.enable({ password });
         if (error || !d || !('totpURI' in d)) return mostrar({ ok: false, titulo: 'Não foi possível ligar', mensagem: error?.message === 'Invalid password' ? 'Senha incorreta.' : 'Confira a senha e tente de novo.' });
@@ -65,14 +65,17 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
         if (error || !d) return mostrar({ ok: false, titulo: 'Não foi possível gerar os códigos', mensagem: 'Confira a senha e tente de novo.' });
         setFluxo({ tipo: 'codigos', codigos: d.backupCodes });
       }
-    } finally {
-      setEnviando(false);
-    }
+    });
+    if (semResposta(r)) mostrar(r);
   }
 
   async function confirmarQr(codigo: string): Promise<boolean> {
-    const { error } = await authCliente.twoFactor.verifyTotp({ code: codigo });
-    if (error) {
+    const r = await tentar(() => authCliente.twoFactor.verifyTotp({ code: codigo }));
+    if (semResposta(r)) {
+      mostrar(r);
+      return false;
+    }
+    if (r.error) {
       mostrar({ ok: false, titulo: 'Código incorreto', mensagem: 'Confira o relógio do celular: o código muda a cada 30 segundos.' });
       return false;
     }
@@ -87,7 +90,9 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
     // Guardado ANTES do `await`: depois dele o evento acabou e `e.currentTarget` é `null` (o campo nunca era limpo).
     const form = e.currentTarget;
     const nome = String(new FormData(form).get('nome') ?? '').trim();
-    const { error } = await authCliente.passkey.addPasskey({ name: nome || undefined });
+    const r = await tentar(() => authCliente.passkey.addPasskey({ name: nome || undefined }));
+    if (semResposta(r)) return mostrar(r);
+    const { error } = r;
     if (error) {
       if (/cancel|abort|not ?allowed/i.test(error.message ?? '')) return;
       return mostrar({ ok: false, titulo: 'Não foi possível cadastrar a chave', mensagem: 'O navegador não conseguiu criar a chave de acesso. Em desenvolvimento, use http://localhost (não 127.0.0.1).' });
@@ -98,10 +103,10 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
   }
 
   async function remover(chave: Chave) {
-    setEnviando(true);
-    const { error } = await authCliente.passkey.deletePasskey({ id: chave.id });
-    setEnviando(false);
+    const r = await chamar(() => authCliente.passkey.deletePasskey({ id: chave.id }));
     fechar();
+    if (semResposta(r)) return mostrar(r);
+    const { error } = r;
     if (error) return mostrar({ ok: false, titulo: 'Não foi possível remover', mensagem: error.message ?? 'Tente de novo.' });
     mostrar({ ok: true, titulo: 'Chave de acesso removida', mensagem: `“${chave.nome ?? 'Sem nome'}” não entra mais nesta conta.` });
     roteador.refresh();

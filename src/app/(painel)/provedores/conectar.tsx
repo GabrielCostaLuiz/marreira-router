@@ -7,6 +7,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { Selo, Vazio } from '@/components/pecas';
+import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { plural } from '@/lib/formato';
 import { TIPO_DE_PROVEDOR } from '@/lib/rotulos';
@@ -46,7 +47,7 @@ function numeroOuNulo(texto: FormDataEntryValue | null): number | null {
 export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; aoFechar: () => void }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [apelido, setApelido] = useState('');
   const [prefixo, setPrefixo] = useState('');
   const [escolhido, setEscolhido] = useState<MetodoDeConexao | null>(null);
@@ -101,8 +102,7 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
       tetoMensalUsd: numeroOuNulo(fd.get('teto')),
       credencial,
     };
-    setEnviando(true);
-    const r =
+    const r = await chamar(async () =>
       alvo.modo === 'compativel'
         ? await acaoCriarProvedorCompativel({
             prefixo: String(fd.get('prefixo') ?? '').trim(),
@@ -114,8 +114,7 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
           })
         : alvo.modo === 'catalogo'
           ? await acaoConectarConta(alvo.upstreamId, conta)
-          : await acaoAdicionarConta(alvo.provedorId, conta);
-    setEnviando(false);
+          : await acaoAdicionarConta(alvo.provedorId, conta));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível conectar', mensagem: r.mensagem });
     conectada(r.dados);
   }

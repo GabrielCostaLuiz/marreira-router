@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AREAS, areaDa, telaDoCaminho, type Tela } from '@/app/(painel)/navegacao';
 import { Dialogo } from '@/components/dialogo';
+import { semResposta, tentar } from '@/components/envio';
 import { Icone, Marca, type NomeDoIcone } from '@/components/icone';
 import { useResultado } from '@/components/resultado';
 import { aplicarTema, temaAtual } from '@/components/tema-cliente';
@@ -233,7 +234,9 @@ export function Casca({
   );
 
   async function sair() {
-    await authCliente.signOut();
+    // Sem resposta, a sessão continua aberta no servidor: avisa, em vez de ir para a entrada como se tivesse saído.
+    const r = await tentar(() => authCliente.signOut());
+    if (semResposta(r)) return avisar('Não foi possível sair: o servidor não respondeu. Tente de novo.', 'stop');
     roteador.replace('/entrar');
     roteador.refresh();
   }
