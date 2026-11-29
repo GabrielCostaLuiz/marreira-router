@@ -375,3 +375,12 @@ a.tab { text-decoration: none; }
 .publico__corpo { min-width: 0; }
 /* O texto longo da skill quebra a linha em vez de rolar de lado (é para ler, não para copiar trecho a trecho). */
 .publico .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Página avulsa, sem a casca (erro e "não encontrada" fora do painel): um cartão no meio da tela. */
+.avulsa {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6) var(--sp-4);
+}
+.avulsa > .card { width: min(520px, 100%); }
