@@ -11,6 +11,11 @@ import { describe, expect, it } from 'vitest';
 
 const RAIZ = join(process.cwd(), 'src', 'app', '(painel)');
 
+/** Página que fica SEM esqueleto, com o motivo. Dispensa que já não acontece reprova. */
+const SEM_ESQUELETO: Record<string, string> = {
+  '[...tela]': 'só responde 404: ninguém chega por link (não há o que pré-carregar), e sem o esqueleto a resposta sai com o status 404',
+};
+
 function pastas(pasta: string): string[] {
   const filhas = readdirSync(pasta)
     .map((nome) => join(pasta, nome))
@@ -26,7 +31,9 @@ describe('esqueletos do painel', () => {
   it('toda tela tem loading.tsx ao lado do page.tsx', () => {
     const comPagina = todas.filter((p) => existsSync(join(p, 'page.tsx')));
     expect(comPagina.length).toBeGreaterThan(15);
-    expect(comPagina.filter((p) => !existsSync(join(p, 'loading.tsx'))).map(nome)).toEqual([]);
+    const semEsqueleto = comPagina.filter((p) => !existsSync(join(p, 'loading.tsx'))).map(nome);
+    expect(semEsqueleto.filter((p) => !(p in SEM_ESQUELETO))).toEqual([]);
+    expect(Object.keys(SEM_ESQUELETO).filter((p) => !semEsqueleto.includes(p))).toEqual([]);
   });
 
   it('nenhum loading.tsx embrulha outra página (subpágina vai para um grupo de rota)', () => {

@@ -7,7 +7,7 @@ import type { Permissao } from '@/server/auth/papeis';
 export type Tela = { id: string; rotulo: string; caminho: string; icone: NomeDoIcone; permissao: Permissao };
 export type Area = { grupo: string; curto: string; icone: NomeDoIcone; descricao: string; telas: Tela[] };
 
-// Tela sem página própria cai na provisória (`[...tela]`), que diz o que ela vai ter.
+// Toda tela daqui tem página própria; endereço que não é de nenhuma cai em `[...tela]`, que responde 404 na casca.
 const tela = (id: string, rotulo: string, caminho: string, icone: NomeDoIcone, permissao: Permissao = 'painel.ver'): Tela => ({ id, rotulo, caminho, icone, permissao });
 
 export const AREAS: Area[] = [

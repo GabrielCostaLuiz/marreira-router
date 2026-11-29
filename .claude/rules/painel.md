@@ -17,10 +17,10 @@ classes do protótipo.
 
 | Arquivo | O que é |
 |---|---|
-| `src/app/(painel)/navegacao.ts` | **fonte única** de áreas e telas (rótulo, ícone, caminho, permissão). Menu, migalhas, Ctrl+K e a tela provisória leem daqui |
+| `src/app/(painel)/navegacao.ts` | **fonte única** de áreas e telas (rótulo, ícone, caminho, permissão). Menu, migalhas e Ctrl+K leem daqui |
 | `src/app/(painel)/layout.tsx` | confere a sessão no servidor e monta a casca com as telas que o papel alcança |
 | `src/components/casca/casca.tsx` | trilho, menu da área, topo, menu da conta, paleta Ctrl+K, tema, sair |
-| `src/app/(painel)/[...tela]/page.tsx` + `o-que-vem.ts` | tela provisória de quem ainda não tem conteúdo (some tela a tela na E6) |
+| `src/app/(painel)/[...tela]/page.tsx` | endereço do painel que não é de nenhuma página: responde 404 dentro da casca (já foi a tela provisória da E6; sem `loading.tsx` de propósito) |
 | `src/app/(painel)/seguranca/` | 2FA (ligar com QR, desligar, códigos novos) e chaves de acesso |
 | `src/components/dialogo.tsx`, `resultado.tsx`, `formulario.ts` | modal nativo, contrato único de resultado (`mostrar`, `avisar`, `conferir`, `confirmar` com palavra digitada), conferência dos obrigatórios |
 | `src/components/envio.ts` | **o jeito único de um componente chamar o servidor**: `useEnvio()` (`[enviando, chamar]`, para quem tem botão a destravar), `tentar(fn)` (para o resto) e `semResposta(r)` (para o cliente de login, que não devolve `ok`) |
