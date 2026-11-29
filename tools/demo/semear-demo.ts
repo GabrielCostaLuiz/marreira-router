@@ -18,7 +18,7 @@ import { esquecerChaves } from '@/server/proxy/chave';
 import { descarregarRegistros } from '@/server/proxy/registro';
 import { iniciarProvedorFalso } from '@/upstream/teste/provedor-falso';
 
-const ATOR = { id: 'demo', nome: 'Paulo Marreira', email: 'conta@exemplo.com', papel: 'owner' as const, doisFatores: true, ip: '127.0.0.1' };
+const ATOR = { id: 'demo', nome: 'Ana Souza', email: 'ana@exemplo.com', papel: 'owner' as const, doisFatores: true, ip: '127.0.0.1' };
 
 async function conta(id: string, providerId: string, alias: string, rotulo: string, extra: { plano?: string; email?: string; tags?: string[]; prioridade?: number; peso?: number; credencial?: string; status?: 'paused' } = {}) {
   const { dados, dataKeyId } = await cofre().cifrarCredencial(id, { apiKey: extra.credencial ?? `demo-${id}` });
@@ -79,9 +79,9 @@ export async function semearDemo(): Promise<string> {
   }
 
   await conta('cc-time-b', 'cc', 'time-b', 'Time B', { plano: 'Max 5x', email: 'time-b@exemplo.com', tags: ['time'], prioridade: 1, credencial: 'chave-erro-429' });
-  await conta('cc-principal', 'cc', 'principal', 'Principal', { plano: 'Max 20x', email: 'paulo@exemplo.com', tags: ['time'], prioridade: 2 });
+  await conta('cc-principal', 'cc', 'principal', 'Principal', { plano: 'Max 20x', email: 'ana@exemplo.com', tags: ['time'], prioridade: 2 });
   await conta('cc-pessoal', 'cc', 'pessoal', 'Pessoal', { plano: 'Pro', email: 'pessoal@exemplo.com', tags: ['pessoal'], prioridade: 3 });
-  await conta('cx-pro', 'cx', 'pro', 'ChatGPT Pro', { plano: 'Pro', email: 'paulo@exemplo.com', tags: ['time'] });
+  await conta('cx-pro', 'cx', 'pro', 'ChatGPT Pro', { plano: 'Pro', email: 'ana@exemplo.com', tags: ['time'] });
   await conta('cx-plus', 'cx', 'plus', 'ChatGPT Plus', { plano: 'Plus', tags: ['pessoal'], prioridade: 2, status: 'paused' });
   await conta('ag-ultra', 'ag', 'ultra', 'Google AI Ultra', { plano: 'Ultra', tags: ['time'] });
   await conta('ag-gratis', 'ag', 'gratis', 'Conta grátis', { plano: 'Grátis', tags: ['gratis'], credencial: 'chave-erro-401' });
@@ -150,7 +150,7 @@ export async function semearDemo(): Promise<string> {
   await db().virtualModel.create({ data: { id: 'mr/opus', description: 'Opus onde houver folga.', model: 'claude-opus-5-5', targets: [{ type: 'pool', id: 'claude-time' }, { type: 'provider', id: 'ag' }] } });
   invalidarFoto();
 
-  const forma = (d: Record<string, unknown>) => esquemaFormularioDaChave.parse({ responsavel: 'Paulo Marreira', modelos: {}, limites: {}, seguranca: { ips: [] }, expiraEmDias: 90, ...d });
+  const forma = (d: Record<string, unknown>) => esquemaFormularioDaChave.parse({ responsavel: 'Ana Souza', modelos: {}, limites: {}, seguranca: { ips: [] }, expiraEmDias: 90, ...d });
   const notebook = await criarChave(forma({ nome: 'Claude Code — notebook', escopo: { providers: { cc: { mode: 'all' }, ag: { mode: 'all' }, kr: { mode: 'all' } }, clientSelect: true }, limites: { rpm: 60, conc: 4, budgetMonthUsd: 0 }, seguranca: { ips: ['127.0.0.1/32', '192.168.0.0/24'], origins: [] } }), ATOR);
   const ci = await criarChave(forma({ nome: 'Codex — CI', escopo: { providers: { cx: { mode: 'selected', accounts: ['cx-pro'] } } }, modelos: { mode: 'list', list: ['gpt-5.5-codex'] }, limites: { rpm: 20, tpm: 400_000, conc: 2 }, expiraEmDias: 30 }), ATOR);
   const bots = await criarChave(forma({ nome: 'Bots internos', escopo: { providers: { glm: { mode: 'all' }, or: { mode: 'all' }, ol: { mode: 'all' }, cc: { mode: 'tag', tag: 'pessoal' } }, pools: ['baratos'] }, modelos: { mode: 'all', combos: ['barato', 'dev-pesado'] }, limites: { rpm: 120, budgetDayUsd: 2, budgetMonthUsd: 20, onBudget: 'block' }, expiraEmDias: 0 }), ATOR);
