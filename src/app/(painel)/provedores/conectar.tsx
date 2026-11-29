@@ -3,7 +3,7 @@
 // catálogo, adicionar conta a um provedor conectado e criar um provedor compatível com OpenAI/Anthropic. A chave vai
 // direto para o cofre: a tela nunca mais a mostra.
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { Selo, Vazio } from '@/components/pecas';
@@ -50,12 +50,16 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
   const [apelido, setApelido] = useState('');
   const [prefixo, setPrefixo] = useState('');
   const [escolhido, setEscolhido] = useState<MetodoDeConexao | null>(null);
+  const formulario = useRef<HTMLFormElement>(null);
   const compativel = alvo?.modo === 'compativel';
   const metodos = alvo && alvo.modo !== 'compativel' ? alvo.metodos : [];
   const metodo: MetodoDeConexao = compativel ? 'chave' : escolhido && metodos.includes(escolhido) ? escolhido : (metodos[0] ?? 'chave');
   const prefixoMostrado = compativel ? prefixo || 'prefixo' : (alvo?.prefixo ?? '');
 
   function fechar() {
+    // O diálogo fica montado depois de fechar, e os campos não controlados guardavam o que foi digitado: a próxima
+    // abertura (de outra conta, de outro provedor) mostrava a CHAVE DE API anterior preenchida.
+    formulario.current?.reset();
     setApelido('');
     setPrefixo('');
     setEscolhido(null);
@@ -153,7 +157,7 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
       {alvo && alvo.modo !== 'compativel' && metodo === 'oauth' ? (
         <LoginDaConta key={alvo.upstreamId} upstreamId={alvo.upstreamId} nome={alvo.nome} prefixo={alvo.prefixo} aviso={alvo.aviso} aoConcluir={conectada} aoCancelar={fechar} />
       ) : (
-        <form noValidate onSubmit={enviar} className="dlg__form">
+        <form ref={formulario} noValidate onSubmit={enviar} className="dlg__form">
           <div className="dlg__body">
             <div className="stack-4">
               {alvo && alvo.modo !== 'compativel' && alvo.aviso ? (
