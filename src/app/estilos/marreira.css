@@ -468,3 +468,15 @@ a.tab { text-decoration: none; }
 .stage-ajustes__titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .stage-ajustes summary > svg { flex: none; }
 .stage-ajustes__corpo { padding: var(--sp-4); border-top: 1px solid var(--line); }
+
+/* Cabeçalho do estágio: sem espaço para o nome e os quatro botões na mesma linha (320 px), os botões descem. Antes
+   saíam 31 px para fora do cartão. */
+.stages .stage__head { flex-wrap: wrap; }
+
+/* Alvo do estágio no celular: os três tipos não cabem numa linha, e o .seg rolava de lado escondendo "Provedor
+   inteiro" sem dar sinal. Aqui os três dividem a largura e o nome de cada um quebra em duas linhas. (.stages na
+   frente: o views.css carrega depois e empata com `.stage .field .seg`.) */
+@media (max-width: 520px) {
+  .stages .stage .field .seg { align-self: stretch; border-radius: var(--radius); overflow-x: visible; }
+  .stages .stage .field .seg label { flex: 1 1 0; min-width: 0; height: auto; min-height: 44px; padding: 4px; border-radius: 10px; font-size: var(--fs-xs); white-space: normal; text-align: center; line-height: 1.2; }
+}
