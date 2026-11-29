@@ -28,7 +28,7 @@ describe('desligamento', () => {
       registrar({
         id: novoIdDeRequisicao(), em: new Date(), chaveId: null, cliente: null, userAgent: null, endpoint: '/v1/chat/completions', modeloPedido: 'm', comboId: null,
         regraId: null, seletor: null, status: 200, contaServidaId: null, modeloServido: null, stream: false, latenciaMs: 1, primeiroTokenMs: null, uso: null,
-        custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: null, rastro: [], tentativas: [], fuso: 'UTC', ip: null,
+        custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: null, compressao: null, rastro: [], tentativas: [], fuso: 'UTC', ip: null,
       });
       // O Next chama `process.exit` quando a última resposta termina: a saída só acontece depois da gravação.
       process.exit(143);
@@ -51,7 +51,7 @@ describe('desligamento com uma cópia do módulo por camada, como no build', () 
   const registro = (modelo: string) => ({
     id: novoIdDeRequisicao(), em: new Date(), chaveId: null, cliente: null, userAgent: null, endpoint: '/v1/chat/completions', modeloPedido: modelo, comboId: null,
     regraId: null, seletor: null, status: 200, contaServidaId: null, modeloServido: null, stream: false, latenciaMs: 1, primeiroTokenMs: null, uso: null,
-    custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: null, rastro: [], tentativas: [], fuso: 'UTC', ip: null,
+    custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: null, compressao: null, rastro: [], tentativas: [], fuso: 'UTC', ip: null,
   });
 
   it('o que o proxy enfileira numa cópia, a instrumentação grava pela outra', async () => {

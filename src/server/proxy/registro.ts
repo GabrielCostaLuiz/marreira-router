@@ -1,6 +1,7 @@
 // Registro das requisições em LOTE: a resposta ao cliente nunca espera o banco. A cada 1 s (ou 100 itens) grava
 // RequestLog + RequestAttempt e soma o UsageDaily (upsert com incremento, atômico no Postgres).
 import { randomUUID } from 'node:crypto';
+import type { CompressaoDoPedido } from '@/engine/esquemas';
 import type { PassoDoRastro } from '@/engine/tipos';
 import { Prisma } from '@/generated/prisma/client';
 import { logDaArea } from '@/lib/log';
@@ -45,6 +46,8 @@ export type Registro = {
   custoUsd: number | null;
   equivalenteUsd: number | null;
   motivoDoBloqueio: string | null;
+  /** O que o compressor fez (ou faria). Null = desligado, ou o pedido não chegou a uma conta. */
+  compressao: CompressaoDoPedido | null;
   rastro: PassoDoRastro[];
   tentativas: Tentativa[];
   fuso: string;
@@ -117,6 +120,9 @@ async function gravarFila(): Promise<void> {
   await anotarUltimoUso(lote);
 }
 
+/** A economia que aconteceu: `observar` mede e não economiza. */
+const economizado = (r: Registro) => (r.compressao?.modo === 'aplicar' && r.compressao.tokens ? { tokens: r.compressao.tokens, usd: r.compressao.usd } : null);
+
 /** RequestLog + RequestAttempt + a soma no UsageDaily dos registros dados, para UMA transação. */
 function operacoes(lote: Registro[]) {
   return [
@@ -146,6 +152,9 @@ function operacoes(lote: Registro[]) {
         costUsd: r.custoUsd,
         equivUsd: r.equivalenteUsd,
         blockReason: r.motivoDoBloqueio,
+        savedTokens: economizado(r)?.tokens ?? null,
+        savedEquivUsd: economizado(r)?.usd ?? null,
+        compression: r.compressao ? (r.compressao as unknown as Prisma.InputJsonValue) : undefined,
         trace: r.rastro as unknown as Prisma.InputJsonValue,
       })),
     }),
@@ -169,9 +178,10 @@ function operacoes(lote: Registro[]) {
       .map((r) => {
         const dia = inicioDoDiaEDoMes(r.em.getTime(), r.fuso).dia;
         return db().$executeRaw`
-          INSERT INTO "UsageDaily" ("day", "keyId", "accountId", "model", "requests", "inputTokens", "outputTokens", "cachedTokens", "cacheWriteTokens", "costUsd", "equivUsd")
+          INSERT INTO "UsageDaily" ("day", "keyId", "accountId", "model", "requests", "inputTokens", "outputTokens", "cachedTokens", "cacheWriteTokens", "costUsd", "equivUsd", "savedTokens", "savedEquivUsd")
           VALUES (${new Date(`${dia}T00:00:00Z`)}::date, ${r.chaveId ?? ''}, ${r.contaServidaId}, ${r.modeloServido}, 1,
-                  ${BigInt(r.uso?.entrada ?? 0)}, ${BigInt(r.uso?.saida ?? 0)}, ${BigInt(r.uso?.cache ?? 0)}, ${BigInt(r.uso?.escritaDeCache ?? 0)}, ${r.custoUsd ?? 0}, ${r.equivalenteUsd ?? 0})
+                  ${BigInt(r.uso?.entrada ?? 0)}, ${BigInt(r.uso?.saida ?? 0)}, ${BigInt(r.uso?.cache ?? 0)}, ${BigInt(r.uso?.escritaDeCache ?? 0)}, ${r.custoUsd ?? 0}, ${r.equivalenteUsd ?? 0},
+                  ${BigInt(economizado(r)?.tokens ?? 0)}, ${economizado(r)?.usd ?? 0})
           ON CONFLICT ("day", "keyId", "accountId", "model") DO UPDATE SET
             "requests" = "UsageDaily"."requests" + 1,
             "inputTokens" = "UsageDaily"."inputTokens" + EXCLUDED."inputTokens",
@@ -179,7 +189,9 @@ function operacoes(lote: Registro[]) {
             "cachedTokens" = "UsageDaily"."cachedTokens" + EXCLUDED."cachedTokens",
             "cacheWriteTokens" = "UsageDaily"."cacheWriteTokens" + EXCLUDED."cacheWriteTokens",
             "costUsd" = "UsageDaily"."costUsd" + EXCLUDED."costUsd",
-            "equivUsd" = "UsageDaily"."equivUsd" + EXCLUDED."equivUsd"`;
+            "equivUsd" = "UsageDaily"."equivUsd" + EXCLUDED."equivUsd",
+            "savedTokens" = "UsageDaily"."savedTokens" + EXCLUDED."savedTokens",
+            "savedEquivUsd" = "UsageDaily"."savedEquivUsd" + EXCLUDED."savedEquivUsd"`;
       }),
   ];
 }

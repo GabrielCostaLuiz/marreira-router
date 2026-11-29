@@ -9,7 +9,7 @@ import { descarregarRegistros, novoIdDeRequisicao, registrar, type Registro } fr
 const registro = (mudanca: Partial<Registro> = {}): Registro => ({
   id: novoIdDeRequisicao(), em: new Date(), chaveId: 'k1', cliente: null, userAgent: null, endpoint: '/v1/chat/completions', modeloPedido: 'claude-sonnet-5-5', comboId: null,
   regraId: null, seletor: null, status: 200, contaServidaId: 'a1', modeloServido: 'claude-sonnet-5-5', stream: false, latenciaMs: 10, primeiroTokenMs: null,
-  uso: { entrada: 100, saida: 20, cache: 0, escritaDeCache: 0, estimado: false }, custoUsd: 0.01, equivalenteUsd: 0.01, motivoDoBloqueio: null,
+  uso: { entrada: 100, saida: 20, cache: 0, escritaDeCache: 0, estimado: false }, custoUsd: 0.01, equivalenteUsd: 0.01, motivoDoBloqueio: null, compressao: null,
   rastro: [{ tipo: 'fim', estado: 'ok', titulo: 'Respondido', detalhe: 'ok' }],
   tentativas: [{ estagio: 0, contaId: 'a1', modelo: 'claude-sonnet-5-5', resultado: 'ok', status: 200, erro: null, latenciaMs: 10 }],
   fuso: 'UTC', ip: null,

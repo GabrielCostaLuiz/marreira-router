@@ -42,6 +42,7 @@ export const api = {
     'X-MR-Exclude': { exemplo: 'pessoal', efeito: 'Contas a tirar (o mesmo que @!conta).' },
     'X-MR-Strategy': { exemplo: 'least-used', efeito: 'Troca a estratégia de escolha. Exige a chave permitir.' },
     'X-MR-Session': { exemplo: 'repo-api#feat-42', efeito: 'Qual conversa é esta: mantém a sessão na mesma conta (cache de prompt).' },
+    'X-MR-Compress': { exemplo: 'off', efeito: 'Desliga a compressão e a resposta concisa neste pedido. Só desliga: quem liga é a política da chave, do combo, do provedor ou da instância.' },
     'X-MR-Dry-Run': { exemplo: '1', efeito: 'Devolve o plano (estágios, candidatas, excluídas com motivo) sem chamar provedor. Só para chave com o diagnóstico ligado (senão, 403).' },
     'X-MR-Explain': { exemplo: '1', efeito: 'Devolve o rastro da decisão no cabeçalho X-MR-Trace. Só para chave com o diagnóstico ligado.' },
     'X-MR-Request-Id': { exemplo: 'req_…', efeito: 'Id do registro: é o que se procura em Requisições.' },

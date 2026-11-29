@@ -4,7 +4,7 @@
 // O estado VIVO das contas (espera, circuito) vem por cima, do `estado.ts`. As credenciais ficam fora da foto (nem são
 // lidas aqui): o motor nunca as vê; `proxy/credenciais.ts` as decifra só na hora da tentativa.
 import type { Estrategia as EstrategiaDoBanco } from '@/generated/prisma/client';
-import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfiguracao, esquemaEsperasPorModelo, esquemaEscopoDaChave, esquemaLimitesDaChave, esquemaModelosDaChave, esquemaSegurancaDaChave, type Configuracao, type Estrategia, type PortaoDeAvanco } from '@/engine/esquemas';
+import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfiguracao, esquemaEsperasPorModelo, esquemaEscopoDaChave, esquemaLimitesDaChave, esquemaModelosDaChave, esquemaOpcoesDoCombo, esquemaPoliticaHerdavel, esquemaSegurancaDaChave, type Configuracao, type Estrategia, type OpcoesDoCombo, type PoliticaHerdavel, type PortaoDeAvanco } from '@/engine/esquemas';
 import { esquemaAcao, esquemaCondicoes, type Regra } from '@/engine/regras';
 import type { Chave, Foto } from '@/engine/tipos';
 import { IDIOMA_PADRAO, type Idioma } from '@/i18n/idioma';
@@ -19,11 +19,15 @@ const VALIDADE_MS = 10_000;
 export const estrategiaDoBanco = (e: EstrategiaDoBanco): Estrategia => e.replace('_', '-') as Estrategia;
 export const estrategiaParaOBanco = (e: Estrategia): EstrategiaDoBanco => e.replace('-', '_') as EstrategiaDoBanco;
 
+export type ConfigNaFoto = { baseUrl?: string; headers: Record<string, string>; thinking: string; compressao: PoliticaHerdavel };
+
 export type FotoDoServidor = {
   foto: Foto;
   configuracao: Configuracao;
-  /** Provedor → baseUrl e cabeçalhos da config (vão junto da credencial para o motor). */
-  configDosProvedores: Map<string, { baseUrl?: string; headers: Record<string, string>; thinking: string }>;
+  /** Provedor → baseUrl e cabeçalhos da config (vão junto da credencial para o motor) e a política de compressão. */
+  configDosProvedores: Map<string, ConfigNaFoto>;
+  /** Combo → os ajustes dele. */
+  opcoesDosCombos: Map<string, OpcoesDoCombo>;
   tiradaEm: number;
 };
 
@@ -52,13 +56,14 @@ async function tirarFoto(): Promise<FotoDoServidor> {
   ]);
   const config = esquemaConfiguracao.parse(configuracao?.data ?? {});
 
-  const configDosProvedores = new Map<string, { baseUrl?: string; headers: Record<string, string>; thinking: string }>();
+  const configDosProvedores = new Map<string, ConfigNaFoto>();
   for (const p of provedores) {
     const c = (p.config ?? {}) as Record<string, unknown>;
     configDosProvedores.set(p.id, {
       ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
       headers: (c.headers as Record<string, string>) ?? {},
       thinking: typeof c.thinking === 'string' ? c.thinking : 'auto',
+      compressao: esquemaPoliticaHerdavel.catch(esquemaPoliticaHerdavel.parse({})).parse(c.compressao ?? {}),
     });
   }
 
@@ -119,6 +124,7 @@ async function tirarFoto(): Promise<FotoDoServidor> {
     foto,
     configuracao: config,
     configDosProvedores,
+    opcoesDosCombos: new Map(combos.map((c) => [c.id, lerJson(esquemaOpcoesDoCombo, c.options, `Combo ${c.id}.options`) ?? esquemaOpcoesDoCombo.parse({})])),
     tiradaEm: Date.now(),
   };
 }

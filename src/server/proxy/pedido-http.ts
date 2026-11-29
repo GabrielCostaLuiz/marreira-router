@@ -91,6 +91,9 @@ export function sessaoDoPedido(cabecalho: string | null, deduzida: () => string 
   return explicita || deduzida();
 }
 
+/** `X-MR-Compress: off`. Só o que diz "não" com todas as letras: qualquer outro valor não muda nada. */
+export const cabecalhoDesligado = (valor: string | null) => valor !== null && /^(0|off|false|no|nao|não)$/i.test(valor.trim());
+
 export const cabecalhoLigado = (valor: string | null) => valor !== null && /^(1|true|yes|sim|on)$/i.test(valor.trim());
 
 /** O uso que entra no custo. `entrada` já inclui o que foi lido do cache e o que foi gravado nele. */
