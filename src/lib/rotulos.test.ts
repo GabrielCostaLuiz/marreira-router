@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ehBloqueioDaPolitica, motivoLegivel } from './rotulos';
+import { ehBloqueioDaPolitica, ESTADO_DA_CONTA, motivoLegivel, rotulosDe } from './rotulos';
 
 describe('motivo de pedido não servido', () => {
   it('bloqueio da política x falha de entrega', () => {
@@ -14,5 +14,28 @@ describe('motivo de pedido não servido', () => {
     expect(motivoLegivel('falha_quota')).toBe('as tentativas falharam: cota esgotada (429)');
     expect(motivoLegivel('codigo_novo_qualquer')).toBe('codigo novo qualquer');
     expect(motivoLegivel(null)).toBe('sem rota');
+  });
+  it('em inglês, o mesmo código', () => {
+    const en = rotulosDe('en');
+    expect(en.motivoLegivel('orcamento_esgotado')).toBe('key budget exhausted');
+    expect(en.motivoLegivel('falha_quota')).toBe('the attempts failed: quota exhausted (429)');
+    expect(en.motivoLegivel(null)).toBe('no route');
+  });
+  it('código que coincide com algo herdado de Object não vira lixo na tela', () => {
+    // O código vem do banco: `falha_constructor` e `toString` não podem ler a cadeia de protótipos.
+    expect(motivoLegivel('falha_constructor')).toBe('as tentativas falharam: constructor');
+    expect(motivoLegivel('toString')).toBe('toString');
+    expect(motivoLegivel('constructor')).toBe('constructor');
+  });
+});
+
+describe('rótulos por idioma', () => {
+  it('a cor do estado é a mesma nos dois idiomas; só o texto muda', () => {
+    const en = rotulosDe('en');
+    expect(ESTADO_DA_CONTA.cooldown).toEqual({ rotulo: 'Em espera', lamp: 'hold' });
+    expect(en.ESTADO_DA_CONTA.cooldown).toEqual({ rotulo: 'Cooling down', lamp: 'hold' });
+    expect(en.CIRCUITO.open).toEqual({ rotulo: 'Open', lamp: 'stop', descricao: 'Out of routing until the next probe' });
+    expect(Object.keys(en.ESTADO_DA_CONTA)).toEqual(Object.keys(ESTADO_DA_CONTA));
+    expect(rotulosDe('en')).toBe(en);
   });
 });
