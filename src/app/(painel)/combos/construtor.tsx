@@ -20,9 +20,10 @@ import { useTextos } from '@/i18n/cliente';
 import { seloDoProvedor } from '@/lib/selos';
 import type { DadosDoConstrutor, EstagioDoCombo, FormularioDoCombo } from '@/server/painel/combos';
 import { acaoCriarCombo, acaoEditarCombo, acaoExcluirCombo } from './acoes';
+import { leitorDoConstrutor, type Ajuste, type Alvo } from './alvo';
 
-type Alvo = EstagioDoCombo['alvo'];
-type Estagio = EstagioDoCombo & { chave: number };
+/** `ajuste`: o alvo que mudou sozinho ao trocar o modelo, para a linha avisar. Só da tela: não vai ao servidor. */
+type Estagio = EstagioDoCombo & { chave: number; ajuste?: Ajuste | null };
 
 const ALVOS: Array<[Alvo['type'], string]> = [
   ['pool', 'Pool'],
@@ -65,16 +66,10 @@ export function ConstrutorDeCombo({
     [dados],
   );
 
-  const contas = new Map(dados.provedores.flatMap((p) => p.contas.map((c) => [c.id, { ...c, provedorId: p.id, provedorNome: p.nome }] as const)));
-  const provedor = (id: string) => dados.provedores.find((p) => p.id === id);
-  const serve = (provedorId: string, modelo: string) => {
-    const p = provedor(provedorId);
-    return Boolean(modelo) && Boolean(p) && (p!.modelos.includes(modelo) || p!.modelos.includes('*'));
-  };
-  const servem = (modelo: string) => dados.provedores.filter((p) => serve(p.id, modelo));
-  const contasDoAlvo = (a: Alvo): string[] =>
-    a.type === 'pool' ? (dados.pools.find((p) => p.id === a.id)?.membros ?? []) : a.type === 'provider' ? (provedor(a.id)?.contas.map((c) => c.id) ?? []) : a.ids;
-  const validas = (e: EstagioDoCombo) => contasDoAlvo(e.alvo).filter((id) => contas.has(id) && serve(contas.get(id)!.provedorId, e.modelo));
+  // Quem serve o quê, e para onde o alvo vai quando o modelo muda: a parte pura, em `alvo.ts`.
+  const leitor = useMemo(() => leitorDoConstrutor(dados), [dados]);
+  const { contas, serve, servem } = leitor;
+  const validas = (e: Pick<EstagioDoCombo, 'modelo' | 'alvo'>) => leitor.validas(e.alvo, e.modelo);
 
   const primeiro = (): EstagioDoCombo => ({
     modelo: '',
@@ -90,31 +85,27 @@ export function ConstrutorDeCombo({
   // as novas, de um contador desta tela, lido SÓ dentro de evento.
   const [estagios, setEstagios] = useState<Estagio[]>(() => (inicial?.estagios.length ? inicial.estagios : [primeiro()]).map((e, i) => ({ ...e, chave: i + 1 })));
   const proximaChave = useRef(estagios.length + 1);
-  const comChave = (e: EstagioDoCombo): Estagio => ({ ...e, chave: proximaChave.current++ });
+  const comChave = (e: Omit<Estagio, 'chave'>): Estagio => ({ ...e, chave: proximaChave.current++ });
 
   // `mudanca` roda DEPOIS do evento (o React a guarda e executa no render quando já há atualização pendente): tudo que
   // vem do evento (`ev.currentTarget.value`) precisa ser lido antes, numa constante. Lido lá dentro, é `null`.
   const mudar = (chave: number, mudanca: (e: Estagio) => Estagio) => setEstagios((atual) => atual.map((e) => (e.chave === chave ? mudanca(e) : e)));
 
+  // Trocar o modelo leva o alvo junto quando ele fica sem conta que sirva, seja qual for o tipo, e a linha avisa.
   function trocarModelo(e: Estagio, modelo: string): Estagio {
-    // Provedor que não serve o modelo novo: passa para o primeiro que serve (como o protótipo).
-    if (e.alvo.type === 'provider' && modelo && !serve(e.alvo.id, modelo)) {
-      const outro = servem(modelo)[0];
-      if (outro) return { ...e, modelo, alvo: { type: 'provider', id: outro.id } };
-    }
-    return { ...e, modelo };
+    return { ...e, modelo, ...leitor.alvoParaOModelo(e.alvo, modelo) };
   }
 
   function trocarTipoDoAlvo(e: Estagio, tipo: Alvo['type']): Estagio {
-    if (tipo === e.alvo.type) return e;
-    if (tipo === 'pool') return { ...e, alvo: { type: 'pool', id: dados.pools[0]?.id ?? '' } };
-    if (tipo === 'provider') return { ...e, alvo: { type: 'provider', id: (servem(e.modelo)[0] ?? dados.provedores[0])?.id ?? '' } };
-    // Contas escolhidas começa com as que o alvo atual já alcançava e servem o modelo.
-    return { ...e, alvo: { type: 'accounts', ids: validas(e) } };
+    return tipo === e.alvo.type ? e : { ...e, alvo: leitor.alvoDoTipo(tipo, e.alvo, e.modelo), ajuste: null };
   }
 
+  /** Alvo escolhido à mão: o aviso do ajuste automático já não vale. */
+  const trocarAlvo = (chave: number, alvo: Alvo) => mudar(chave, (x) => ({ ...x, alvo, ajuste: null }));
+
   function adicionar() {
-    const novo = comChave({ modelo: '', alvo: { type: 'provider', id: dados.provedores[0]?.id ?? '' }, estrategia: 'priority', avancaEm: ['quota', '5xx', 'timeout'], timeoutS: 60, tentativas: 1, sticky: false });
+    // O caso comum é a reserva do mesmo modelo: o estágio nasce com o modelo do último e o próximo provedor que o serve.
+    const novo = comChave({ ...leitor.proximoEstagio(estagios), estrategia: 'priority', avancaEm: ['quota', '5xx', 'timeout'], timeoutS: 60, tentativas: 1, sticky: false });
     setEstagios((atual) => {
       const ultimo = atual[atual.length - 1];
       const ajustados = ultimo && !ultimo.avancaEm.length ? atual.map((e) => (e === ultimo ? { ...e, avancaEm: ['quota', '5xx'] as EstagioDoCombo['avancaEm'] } : e)) : atual;
@@ -122,8 +113,18 @@ export function ConstrutorDeCombo({
     });
   }
 
+  function avisoDoAjuste({ de, para }: Ajuste, modelo: string) {
+    const origem = de.type === 'pool' ? `O pool ${leitor.pool(de.id)?.nome ?? de.id} não tem conta que sirva` : de.type === 'provider' ? `O provedor ${leitor.provedor(de.id)?.nome ?? de.id} não serve` : 'As contas escolhidas não servem';
+    const destino = para.type === 'pool' ? `o pool ${leitor.pool(para.id)?.nome ?? para.id}` : para.type === 'provider' ? `o provedor ${leitor.provedor(para.id)?.nome ?? para.id}` : `as contas de ${contas.get(para.ids[0] ?? '')?.provedorNome ?? 'quem serve'}`;
+    return (
+      <>
+        {origem} <code>{modelo}</code>: o estágio passou para {destino}. Troque se preferir outro.
+      </>
+    );
+  }
+
   function duplicar(e: Estagio, i: number) {
-    const copia = comChave(e);
+    const copia = comChave({ ...e, ajuste: null });
     setEstagios((atual) => [...atual.slice(0, i + 1), copia, ...atual.slice(i + 1)]);
   }
 
@@ -250,32 +251,14 @@ export function ConstrutorDeCombo({
                             </button>
                           </div>
                         </div>
-                        <div className="form-grid">
+                        <div className="form">
                           <div className="field">
                             <label htmlFor={`modelo-${e.chave}`}>
                               Modelo <span className="field__req">*</span>
                             </label>
-                            <SeletorDeModelo
-                              id={`modelo-${e.chave}`}
-                              obrigatorio
-                              valor={e.modelo}
-                              aoMudar={(modelo) => mudar(e.chave, (x) => trocarModelo(x, modelo))}
-                              fontes={fontesDeModelo}
-                            />
+                            <SeletorDeModelo id={`modelo-${e.chave}`} obrigatorio valor={e.modelo} aoMudar={(modelo) => mudar(e.chave, (x) => trocarModelo(x, modelo))} fontes={fontesDeModelo} />
                           </div>
-                          <div className="field">
-                            <label htmlFor={`estrategia-${e.chave}`}>Estratégia entre as contas</label>
-                            <Seletor
-                              id={`estrategia-${e.chave}`}
-                              valor={e.estrategia}
-                              aoMudar={(v) => {
-                                const estrategia = v as EstagioDoCombo['estrategia'];
-                                mudar(e.chave, (x) => ({ ...x, estrategia }));
-                              }}
-                              opcoes={opcoesDoMapa(ESTRATEGIA)}
-                            />
-                          </div>
-                          <fieldset className="field span-2">
+                          <fieldset className="field">
                             <legend className="field__label">Contas que atendem</legend>
                             <div className="seg" role="radiogroup" aria-label={`Alvo do estágio ${i + 1}`}>
                               {ALVOS.map(([tipo, rotulo]) => (
@@ -289,15 +272,28 @@ export function ConstrutorDeCombo({
                               <Seletor
                                 rotulo="Pool"
                                 valor={e.alvo.id}
-                                aoMudar={(id) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'pool', id } }))}
-                                opcoes={dados.pools.map((p) => ({ valor: p.id, rotulo: `${p.nome} (${p.membros.length})` }))}
+                                aoMudar={(id) => trocarAlvo(e.chave, { type: 'pool', id })}
+                                opcoes={dados.pools.map((p) => {
+                                  const servindo = leitor.validas({ type: 'pool', id: p.id }, e.modelo).length;
+                                  return {
+                                    valor: p.id,
+                                    rotulo: p.nome,
+                                    descricao: e.modelo ? `${servindo} de ${plural(p.membros.length, 'conta', 'contas')} ${servindo === 1 ? 'serve' : 'servem'} este modelo` : plural(p.membros.length, 'conta', 'contas'),
+                                    indisponivel: p.membros.length === 0 ? 'pool sem contas' : Boolean(e.modelo) && servindo === 0 && 'nenhuma conta serve este modelo',
+                                  };
+                                })}
                               />
                             ) : e.alvo.type === 'provider' ? (
                               <Seletor
                                 rotulo="Provedor"
                                 valor={e.alvo.id}
-                                aoMudar={(id) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'provider', id } }))}
-                                opcoes={dados.provedores.map((p) => ({ valor: p.id, rotulo: p.nome, indisponivel: Boolean(e.modelo) && !serve(p.id, e.modelo) && 'não serve este modelo' }))}
+                                aoMudar={(id) => trocarAlvo(e.chave, { type: 'provider', id })}
+                                opcoes={dados.provedores.map((p) => ({
+                                  valor: p.id,
+                                  rotulo: p.nome,
+                                  descricao: plural(p.contas.length, 'conta', 'contas'),
+                                  indisponivel: Boolean(e.modelo) && !serve(p.id, e.modelo) ? 'não serve este modelo' : p.contas.length === 0 && 'sem conta conectada',
+                                }))}
                               />
                             ) : (
                               <div className="acc-picker acc-picker--compact">
@@ -319,7 +315,7 @@ export function ConstrutorDeCombo({
                                                 const marcado = ev.currentTarget.checked;
                                                 mudar(e.chave, (x) => {
                                                   const atuais = x.alvo.type === 'accounts' ? x.alvo.ids : [];
-                                                  return { ...x, alvo: { type: 'accounts', ids: marcado ? [...atuais, c.id] : atuais.filter((y) => y !== c.id) } };
+                                                  return { ...x, ajuste: null, alvo: { type: 'accounts', ids: marcado ? [...atuais, c.id] : atuais.filter((y) => y !== c.id) } };
                                                 });
                                               }}
                                             />
@@ -335,48 +331,81 @@ export function ConstrutorDeCombo({
                                 )}
                               </div>
                             )}
+                            {e.ajuste ? (
+                              <div className="callout callout--lamp" role="status">
+                                <Icone nome="info" />
+                                <div className="callout__body">
+                                  <span>{avisoDoAjuste(e.ajuste, e.modelo)}</span>
+                                </div>
+                              </div>
+                            ) : null}
                           </fieldset>
-                          <div className="field">
-                            <label htmlFor={`timeout-${e.chave}`}>
-                              Tempo limite (s) <span className="field__req">*</span>
-                            </label>
-                            <input
-                              className="input"
-                              id={`timeout-${e.chave}`}
-                              type="number"
-                              min={TEMPO_LIMITE_S.min}
-                              max={TEMPO_LIMITE_S.max}
-                              step={1}
-                              required
-                              value={e.timeoutS}
-                              onChange={(ev) => {
-                                const v = ev.currentTarget.valueAsNumber;
-                                mudar(e.chave, (x) => ({ ...x, timeoutS: Number.isNaN(v) ? 0 : v }));
-                              }}
-                            />
-                          </div>
-                          <div className="field">
-                            <label htmlFor={`tentativas-${e.chave}`}>
-                              Tentativas no estágio <span className="field__req">*</span>
-                            </label>
-                            <input
-                              className="input"
-                              id={`tentativas-${e.chave}`}
-                              type="number"
-                              min={1}
-                              max={6}
-                              step={1}
-                              required
-                              value={e.tentativas}
-                              onChange={(ev) => {
-                                const v = ev.currentTarget.valueAsNumber;
-                                mudar(e.chave, (x) => ({ ...x, tentativas: Number.isNaN(v) ? 0 : v }));
-                              }}
-                            />
-                          </div>
-                          <div className="span-2">
-                            <Interruptor nome={`sticky-${e.chave}`} ligado={e.sticky} rotulo="Afinidade de sessão neste estágio" dica="Mantém a conversa na mesma conta enquanto ela responder." aoMudar={(v) => mudar(e.chave, (x) => ({ ...x, sticky: v }))} />
-                          </div>
+                          <details className="stage-detail stage-ajustes">
+                            <summary>
+                              <span className="stage-ajustes__titulo">
+                                <span className="t-label">Ajustes do estágio</span>
+                                <span className="t-sm t-muted">
+                                  {ESTRATEGIA[e.estrategia].rotulo} · {e.timeoutS} s · {plural(e.tentativas, 'tentativa', 'tentativas')} · {e.sticky ? 'afinidade ligada' : 'sem afinidade'}
+                                </span>
+                              </span>
+                              <Icone nome="chevron-down" />
+                            </summary>
+                            <div className="stage-ajustes__corpo form-grid">
+                              <div className="field span-2">
+                                <label htmlFor={`estrategia-${e.chave}`}>Estratégia entre as contas</label>
+                                <Seletor
+                                  id={`estrategia-${e.chave}`}
+                                  valor={e.estrategia}
+                                  aoMudar={(v) => {
+                                    const estrategia = v as EstagioDoCombo['estrategia'];
+                                    mudar(e.chave, (x) => ({ ...x, estrategia }));
+                                  }}
+                                  opcoes={opcoesDoMapa(ESTRATEGIA)}
+                                />
+                              </div>
+                              <div className="field">
+                                <label htmlFor={`timeout-${e.chave}`}>
+                                  Tempo limite (s) <span className="field__req">*</span>
+                                </label>
+                                <input
+                                  className="input"
+                                  id={`timeout-${e.chave}`}
+                                  type="number"
+                                  min={TEMPO_LIMITE_S.min}
+                                  max={TEMPO_LIMITE_S.max}
+                                  step={1}
+                                  required
+                                  value={e.timeoutS}
+                                  onChange={(ev) => {
+                                    const v = ev.currentTarget.valueAsNumber;
+                                    mudar(e.chave, (x) => ({ ...x, timeoutS: Number.isNaN(v) ? 0 : v }));
+                                  }}
+                                />
+                              </div>
+                              <div className="field">
+                                <label htmlFor={`tentativas-${e.chave}`}>
+                                  Tentativas no estágio <span className="field__req">*</span>
+                                </label>
+                                <input
+                                  className="input"
+                                  id={`tentativas-${e.chave}`}
+                                  type="number"
+                                  min={1}
+                                  max={6}
+                                  step={1}
+                                  required
+                                  value={e.tentativas}
+                                  onChange={(ev) => {
+                                    const v = ev.currentTarget.valueAsNumber;
+                                    mudar(e.chave, (x) => ({ ...x, tentativas: Number.isNaN(v) ? 0 : v }));
+                                  }}
+                                />
+                              </div>
+                              <div className="span-2">
+                                <Interruptor nome={`sticky-${e.chave}`} ligado={e.sticky} rotulo="Afinidade de sessão neste estágio" dica="Mantém a conversa na mesma conta enquanto ela responder." aoMudar={(v) => mudar(e.chave, (x) => ({ ...x, sticky: v }))} />
+                              </div>
+                            </div>
+                          </details>
                         </div>
                         <div className="stage__live">
                           {vivas.length ? (
@@ -390,11 +419,14 @@ export function ConstrutorDeCombo({
                                 </span>
                               );
                             })
-                          ) : (
+                          ) : e.modelo ? (
                             <span className="badge badge--stop">
                               <Icone nome="alert" />
                               Nenhuma conta válida neste estágio
                             </span>
+                          ) : (
+                            // Estágio recém-criado: ainda não é erro, só falta o modelo.
+                            <span className="t-sm t-faint">Escolha o modelo para ver as contas que atendem.</span>
                           )}
                         </div>
                       </div>
@@ -491,9 +523,13 @@ export function ConstrutorDeCombo({
                       <li key={e.chave}>
                         <span className="t-label">Estágio {i + 1}</span>
                         <span className="t-mono">{e.modelo || '—'}</span>
-                        <span className={`t-sm ${ok ? 't-go' : 't-stop'}`}>
-                          {ok} de {plural(vivas.length, 'conta atendendo agora', 'contas atendendo agora')}
-                        </span>
+                        {e.modelo ? (
+                          <span className={`t-sm ${ok ? 't-go' : 't-stop'}`}>
+                            {ok} de {plural(vivas.length, 'conta atendendo agora', 'contas atendendo agora')}
+                          </span>
+                        ) : (
+                          <span className="t-sm t-faint">sem modelo ainda</span>
+                        )}
                       </li>
                     );
                   })}
