@@ -2,9 +2,12 @@
 // Conferência dos obrigatórios ANTES de a requisição sair, em duas metades: a validação nativa (required, email,
 // minLength, pattern) para os campos de verdade, e `aria-required="true"` para os controles próprios (que entregam o
 // valor num campo escondido, e campo escondido é barrado da validação nativa). Lista TUDO de uma vez.
-export type CampoFaltando = { rotulo: string; motivo: string; elemento: HTMLElement };
+import type { TextosDosModais } from '@/i18n/pt/modais';
 
-export function camposFaltando(formulario: HTMLFormElement): CampoFaltando[] {
+/** `vazio`: o campo obrigatório está em branco (o resto é valor fora da faixa ou do formato). */
+export type CampoFaltando = { rotulo: string; motivo: string; vazio: boolean; elemento: HTMLElement };
+
+export function camposFaltando(formulario: HTMLFormElement, t: TextosDosModais): CampoFaltando[] {
   const faltando: HTMLElement[] = [];
   formulario.querySelectorAll('.field.is-invalid').forEach((f) => f.classList.remove('is-invalid'));
   formulario.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea').forEach((el) => {
@@ -18,8 +21,8 @@ export function camposFaltando(formulario: HTMLFormElement): CampoFaltando[] {
   return faltando.map((el) => {
     const campo = el.closest('.field');
     campo?.classList.add('is-invalid');
-    const rotulo = el.dataset.label ?? campo?.querySelector('label, .field__label')?.textContent?.replace('*', '').trim() ?? (el as HTMLInputElement).name ?? 'campo';
-    return { rotulo, motivo: motivoDe(el), elemento: el };
+    const rotulo = el.dataset.label ?? campo?.querySelector('label, .field__label')?.textContent?.replace('*', '').trim() ?? (el as HTMLInputElement).name ?? t.campo;
+    return { rotulo, ...motivoDe(el, t.motivo), elemento: el };
   });
 }
 
@@ -27,21 +30,23 @@ export function camposFaltando(formulario: HTMLFormElement): CampoFaltando[] {
  * O motivo pela validade nativa. "obrigatório" só quando o campo está vazio de fato: "700" num campo de 5 a 600 dizia
  * "obrigatório" na primeira versão. Controle próprio (aria-required, sem validade nativa) falta = obrigatório.
  */
-function motivoDe(el: HTMLElement): string {
+function motivoDe(el: HTMLElement, t: TextosDosModais['motivo']): { motivo: string; vazio: boolean } {
   const campo = el as HTMLInputElement;
   const v = campo.validity;
-  if (!v || v.valueMissing) return 'obrigatório';
-  if (v.customError) return campo.validationMessage;
-  if (v.badInput) return 'não é um número';
-  if (v.typeMismatch) return campo.type === 'url' ? 'endereço inválido (comece com http:// ou https://)' : campo.type === 'email' ? 'e-mail inválido' : 'formato inválido';
-  if (v.patternMismatch) return el.title || 'formato inválido';
-  if (v.tooShort) return `mínimo de ${campo.minLength} caracteres`;
-  if (v.tooLong) return `máximo de ${campo.maxLength} caracteres`;
-  if (v.rangeUnderflow) return `o mínimo é ${campo.min}`;
-  if (v.rangeOverflow) return `o máximo é ${campo.max}`;
-  if (v.stepMismatch) return campo.step === '1' || campo.step === '' ? 'use um número inteiro' : `use múltiplos de ${campo.step}`;
+  if (!v || v.valueMissing) return { motivo: t.obrigatorio, vazio: true };
+  const outro = (motivo: string) => ({ motivo, vazio: false });
+  if (v.customError) return outro(campo.validationMessage);
+  if (v.badInput) return outro(t.naoENumero);
+  if (v.typeMismatch) return outro(campo.type === 'url' ? t.enderecoInvalido : campo.type === 'email' ? t.emailInvalido : t.formatoInvalido);
+  if (v.patternMismatch) return outro(el.title || t.formatoInvalido);
+  if (v.tooShort) return outro(t.minimoDeCaracteres(campo.minLength));
+  if (v.tooLong) return outro(t.maximoDeCaracteres(campo.maxLength));
+  if (v.rangeUnderflow) return outro(t.oMinimoE(campo.min));
+  if (v.rangeOverflow) return outro(t.oMaximoE(campo.max));
+  if (v.stepMismatch) return outro(campo.step === '1' || campo.step === '' ? t.numeroInteiro : t.multiplosDe(campo.step));
   // Controle próprio marcado com aria-required: a validade nativa não diz nada (campo escondido).
-  return el.getAttribute('aria-required') === 'true' ? 'obrigatório' : campo.validationMessage || 'valor inválido';
+  if (el.getAttribute('aria-required') === 'true') return { motivo: t.obrigatorio, vazio: true };
+  return outro(campo.validationMessage || t.valorInvalido);
 }
 
 /** Vai até o campo: abre o <details> que o contém, rola até o meio da tela e foca. */

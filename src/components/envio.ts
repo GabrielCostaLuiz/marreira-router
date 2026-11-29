@@ -9,17 +9,20 @@
 //   if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
 import { unstable_rethrow } from 'next/navigation';
 import { useCallback, useState } from 'react';
+import { idiomaDaPagina } from '@/i18n/cliente';
+import { IDIOMA_PADRAO, IDIOMAS, type Idioma } from '@/i18n/idioma';
+import { textosDosModais } from '@/i18n/modais';
 
 export type FalhaDeEnvio = { ok: false; titulo: string; mensagem: string };
 
-export const SEM_RESPOSTA: FalhaDeEnvio = {
-  ok: false,
-  titulo: 'Sem resposta do servidor',
-  mensagem: 'O pedido não chegou ao servidor ou a resposta se perdeu. Confira a conexão e tente de novo. Se o painel acabou de ser atualizado, recarregue a página.',
-};
+// Uma falha por idioma, sempre o MESMO objeto: `semResposta` reconhece pela identidade, não pelo texto.
+const FALHAS = Object.fromEntries(IDIOMAS.map((i) => [i, { ok: false, ...textosDosModais[i].semResposta }])) as Record<Idioma, FalhaDeEnvio>;
+
+/** A falha em pt-BR (o que `tentar` devolve fora do navegador e numa página em português). */
+export const SEM_RESPOSTA: FalhaDeEnvio = FALHAS[IDIOMA_PADRAO];
 
 /** A chamada não teve resposta? (Para quem chama algo que não devolve `ok`, como o cliente de login.) */
-export const semResposta = (r: unknown): r is FalhaDeEnvio => r === SEM_RESPOSTA;
+export const semResposta = (r: unknown): r is FalhaDeEnvio => IDIOMAS.some((i) => FALHAS[i] === r);
 
 /** Roda a chamada e troca a rejeição por uma falha que a tela sabe mostrar. Para quem não tem botão a destravar. */
 export async function tentar<R>(fazer: () => Promise<R>): Promise<R | FalhaDeEnvio> {
@@ -28,7 +31,7 @@ export async function tentar<R>(fazer: () => Promise<R>): Promise<R | FalhaDeEnv
   } catch (erro) {
     // Redirecionamento e "não encontrado" do Next viajam como exceção: esses seguem o caminho deles.
     unstable_rethrow(erro);
-    return SEM_RESPOSTA;
+    return FALHAS[idiomaDaPagina()];
   }
 }
 

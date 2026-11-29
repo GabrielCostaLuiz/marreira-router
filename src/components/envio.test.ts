@@ -8,7 +8,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { redirect } from 'next/navigation';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SEM_RESPOSTA, semResposta, tentar } from './envio';
 
 describe('tentar', () => {
@@ -26,6 +26,24 @@ describe('tentar', () => {
     expect(r).toMatchObject({ ok: false, titulo: 'Sem resposta do servidor' });
     // Uma recusa do servidor não é "sem resposta", mesmo com os mesmos campos.
     expect(semResposta({ ...SEM_RESPOSTA })).toBe(false);
+  });
+
+  it('a falha sai no idioma da página (o `<html lang>` que o servidor escreveu)', async () => {
+    vi.stubGlobal('document', { documentElement: { lang: 'en' } });
+    try {
+      const r = await tentar(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+      expect(r).toMatchObject({ ok: false, titulo: 'No response from the server' });
+      // Em inglês continua sendo "sem resposta": o reconhecimento é pela identidade do objeto, não pelo texto.
+      expect(semResposta(r)).toBe(true);
+      expect(r).not.toBe(SEM_RESPOSTA);
+      // `lang` que não é idioma nosso cai no padrão.
+      vi.stubGlobal('document', { documentElement: { lang: 'fr' } });
+      expect(await tentar(async () => Promise.reject(new Error('x')))).toBe(SEM_RESPOSTA);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('o redirecionamento do Next segue o caminho dele', async () => {
