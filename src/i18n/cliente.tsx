@@ -4,6 +4,7 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { formatoDe, type Formato } from '@/lib/formato';
+import { rotulosDe, type Rotulos } from '@/lib/rotulos';
 import { COOKIE_DO_IDIOMA, escolherIdioma, IDIOMA_PADRAO, idiomaValido, type Idioma, type Tabela } from './idioma';
 
 const Contexto = createContext<Idioma>(IDIOMA_PADRAO);
@@ -22,6 +23,11 @@ export function useTextos<T>(tabela: Tabela<T>): T {
 /** Números, dinheiro, durações e datas no idioma da tela. */
 export function useFormato(): Formato {
   return formatoDe(useIdioma());
+}
+
+/** Estratégia, portão, estado de conta e motivo no idioma da tela. */
+export function useRotulos(): Rotulos {
+  return rotulosDe(useIdioma());
 }
 
 /**

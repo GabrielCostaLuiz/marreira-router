@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 import { formatoDe, type Formato } from '@/lib/formato';
+import { rotulosDe, type Rotulos } from '@/lib/rotulos';
 import { obterFoto } from '@/server/foto';
 import { COOKIE_DO_IDIOMA, escolherIdioma, IDIOMA_PADRAO, idiomaDoNavegador, idiomaValido, type Idioma, type Tabela } from './idioma';
 
@@ -47,4 +48,9 @@ export async function textosDe<T>(tabela: Tabela<T>): Promise<T> {
 /** Números, dinheiro, durações e datas no idioma de quem pediu. */
 export async function formatoDoPedido(): Promise<Formato> {
   return formatoDe(await idiomaDoPedido());
+}
+
+/** Estratégia, portão, estado de conta e motivo no idioma de quem pediu. */
+export async function rotulosDoPedido(): Promise<Rotulos> {
+  return rotulosDe(await idiomaDoPedido());
 }
