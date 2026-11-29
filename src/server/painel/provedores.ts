@@ -51,7 +51,7 @@ const urlHttp = z
 /** O endereço que a pessoa digitou não pode levar o servidor para dentro dele mesmo (ver `src/upstream/destino.ts`). */
 async function exigirDestinoPublico(url: string): Promise<void> {
   const problema = await problemaNoDestino(url);
-  if (problema) throw new Recusa(`Não dá para usar este endereço: ${problema}.`, 'Endereço interno');
+  if (problema) throw new Recusa('enderecoInterno', { problema });
 }
 
 export const esquemaCredencial = z.discriminatedUnion('tipo', [
@@ -132,13 +132,13 @@ function resumoDaConta(c: { label: string; tags: string[]; weight: number; month
 
 async function contaOuRecusa(id: string) {
   const conta = await db().account.findUnique({ where: { id }, include: { provider: true } });
-  if (!conta) throw new Recusa('Esta conta não existe mais. Ela pode ter sido removida por outra pessoa.', 'Conta não encontrada');
+  if (!conta) throw new Recusa('contaNaoExiste');
   return conta;
 }
 
 async function criarConta(provedorId: string, dados: Omit<NovaConta, 'credencial'>, credencial: CredencialPronta, ator: Ator, nomeDoProvedor: string) {
   const existe = await db().account.findUnique({ where: { providerId_alias: { providerId: provedorId, alias: dados.alias } } });
-  if (existe) throw new Recusa(`Já existe a conta ${refDaConta(provedorId, dados.alias)}. Escolha outro apelido.`, 'Apelido em uso');
+  if (existe) throw new Recusa('contaApelidoEmUso', { ref: refDaConta(provedorId, dados.alias) });
   const id = randomUUID();
   const { dados: credenciais, dataKeyId } = await cofre().cifrarCredencial(id, credencial.motor);
   const prioridade = (await db().account.count({ where: { providerId: provedorId } })) + 1;
@@ -181,7 +181,7 @@ export async function garantirProvedorDoCatalogo(item: ItemDoCatalogo, ator: Ato
   const existente = await db().provider.findFirst({ where: { upstreamId: item.upstreamId } });
   if (existente) return { provedor: existente, criado: false };
   const ocupado = await db().provider.findUnique({ where: { id: item.prefixo } });
-  if (ocupado) throw new Recusa(`O prefixo ${item.prefixo}/ já é do provedor ${ocupado.name}.`, 'Prefixo em uso');
+  if (ocupado) throw new Recusa('prefixoDoCatalogoEmUso', { prefixo: item.prefixo, provedor: ocupado.name });
   const { configuracao } = await obterFoto();
   const provedor = await db().provider.create({
     data: {
@@ -208,12 +208,12 @@ export async function garantirProvedorDoCatalogo(item: ItemDoCatalogo, ator: Ato
 /** Conecta uma conta de um provedor do catálogo; cria o provedor na primeira conta. */
 export async function conectarConta(upstreamId: string, dados: NovaConta, ator: Ator) {
   const item = itemDoCatalogo(upstreamId);
-  if (!item) throw new Recusa('Este provedor não está no catálogo do motor.', 'Provedor desconhecido');
+  if (!item) throw new Recusa('provedorForaDoCatalogo');
   if (!item.metodos.includes(dados.credencial.tipo)) {
     if (!item.pendente && item.metodos.includes('oauth')) {
-      throw new Recusa(`${item.nome} conecta pelo login da conta: use "Entrar com a conta" no catálogo.`, 'Conecta pelo login da conta');
+      throw new Recusa('provedorSoPorLogin', { nome: item.nome });
     }
-    throw new Recusa(item.pendente ?? `${item.nome} não conecta desse jeito.`, 'Ainda não dá para conectar assim');
+    throw new Recusa('provedorNaoConectaAssim', { nome: item.nome, pendente: item.pendente });
   }
   if (dados.credencial.tipo === 'servidor-local') await exigirDestinoPublico(dados.credencial.url);
   const { provedor } = await garantirProvedorDoCatalogo(item, ator);
@@ -223,7 +223,7 @@ export async function conectarConta(upstreamId: string, dados: NovaConta, ator: 
 /** Conta nova pelo login da assinatura (OAuth): a credencial vem pronta do motor; cria o provedor na primeira conta. */
 export async function conectarContaPorLogin(upstreamId: string, dados: Omit<NovaConta, 'credencial'>, credencial: CredencialPronta, ator: Ator) {
   const item = itemDoCatalogo(upstreamId);
-  if (!item?.metodos.includes('oauth')) throw new Recusa('Este provedor não conecta pelo login da conta.', 'Ainda não dá para conectar assim');
+  if (!item?.metodos.includes('oauth')) throw new Recusa('provedorSemLoginDaConta');
   const { provedor } = await garantirProvedorDoCatalogo(item, ator);
   return criarConta(provedor.id, dados, credencial, ator, provedor.name);
 }
@@ -231,7 +231,7 @@ export async function conectarContaPorLogin(upstreamId: string, dados: Omit<Nova
 /** Provedor próprio compatível com OpenAI ou Anthropic (endpoint que a pessoa informa), já com a primeira conta. */
 export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: Ator) {
   const usado = (await db().provider.findUnique({ where: { id: dados.prefixo } })) ?? catalogoDeProvedores().find((i) => i.prefixo === dados.prefixo);
-  if (usado) throw new Recusa(`O prefixo ${dados.prefixo}/ já é de ${'name' in usado ? usado.name : usado.nome}. Escolha outro.`, 'Prefixo em uso');
+  if (usado) throw new Recusa('prefixoEmUso', { prefixo: dados.prefixo, dono: 'name' in usado ? usado.name : usado.nome });
   await exigirDestinoPublico(dados.baseUrl);
   const provedor = await db().provider.create({
     data: {
@@ -273,11 +273,11 @@ export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: A
 /** Nova conta num provedor já conectado (o caminho do botão "Adicionar conta" do detalhe). */
 export async function adicionarConta(provedorId: string, dados: NovaConta, ator: Ator) {
   const provedor = await db().provider.findUnique({ where: { id: provedorId } });
-  if (!provedor) throw new Recusa('Este provedor não existe mais.', 'Provedor não encontrado');
+  if (!provedor) throw new Recusa('provedorNaoExiste');
   const item = itemDoCatalogo(provedor.upstreamId);
   if (item) return conectarConta(provedor.upstreamId, dados, ator);
   // Provedor compatível (fora do catálogo): chave ou nenhuma credencial.
-  if (dados.credencial.tipo === 'servidor-local') throw new Recusa('Provedor compatível usa o endereço do próprio provedor; a conta leva só a chave.', 'Credencial errada');
+  if (dados.credencial.tipo === 'servidor-local') throw new Recusa('credencialComEndereco');
   return criarConta(provedor.id, dados, pronta(dados.credencial), ator, provedor.name);
 }
 
@@ -334,7 +334,7 @@ export async function trocarCredencial(id: string, credencial: Credencial, ator:
   const item = itemDoCatalogo(conta.provider.upstreamId);
   const aceita = item ? item.metodos : (['chave', 'sem-credencial'] as const);
   if (!(aceita as readonly string[]).includes(credencial.tipo)) {
-    throw new Recusa(item?.pendente ?? 'Esta conta não usa esse tipo de credencial.', 'Credencial errada');
+    throw new Recusa('credencialDeOutroTipo', { pendente: item?.pendente ?? null });
   }
   if (credencial.tipo === 'servidor-local') await exigirDestinoPublico(credencial.url);
   await gravarCredencialDaConta(conta, pronta(credencial), ator);
@@ -343,7 +343,7 @@ export async function trocarCredencial(id: string, credencial: Credencial, ator:
 /** Entrar de novo na conta da assinatura (sessão expirada, conta pedindo login): troca o token, mantém tudo o mais. */
 export async function trocarCredencialPorLogin(id: string, credencial: CredencialPronta, ator: Ator) {
   const conta = await contaOuRecusa(id);
-  if (!itemDoCatalogo(conta.provider.upstreamId)?.metodos.includes('oauth')) throw new Recusa('Esta conta não entra pelo login da assinatura.', 'Credencial errada');
+  if (!itemDoCatalogo(conta.provider.upstreamId)?.metodos.includes('oauth')) throw new Recusa('contaSemLoginDaAssinatura');
   await gravarCredencialDaConta(conta, credencial, ator);
   return { contaId: conta.id, provedorId: conta.providerId, ref: refDaConta(conta.providerId, conta.alias) };
 }
@@ -388,13 +388,14 @@ export async function removerConta(id: string, ator: Ator) {
     db().pool.findMany({ where: { members: { some: { accountId: id }, every: { accountId: id } } }, select: { name: true }, orderBy: { name: 'asc' } }),
   ]);
 
-  const bloqueios: string[] = poolsSoComEla.map((p) => `pool ${p.name}`);
+  // Quem ficaria sem conta nenhuma: vai à recusa como dado (o texto é montado no idioma de quem pediu).
+  const semConta = { pools: poolsSoComEla.map((p) => p.name), estagios: [] as Array<{ combo: string; estagio: number }>, virtuais: [] as string[] };
   const estagiosNovos: Array<{ id: string; target: object }> = [];
   for (const e of estagios) {
     const alvo = esquemaAlvo.safeParse(e.target);
     if (!alvo.success || alvo.data.type !== 'accounts' || !alvo.data.ids.includes(id)) continue;
     const ids = alvo.data.ids.filter((x) => x !== id);
-    if (!ids.length) bloqueios.push(`combo ${e.comboId}, estágio ${e.position + 1}`);
+    if (!ids.length) semConta.estagios.push({ combo: e.comboId, estagio: e.position + 1 });
     else estagiosNovos.push({ id: e.id, target: { type: 'accounts', ids } });
   }
   const virtuaisNovos: Array<{ id: string; targets: object[] }> = [];
@@ -406,12 +407,10 @@ export async function removerConta(id: string, ator: Ator) {
       const ids = a.ids.filter((x) => x !== id);
       return ids.length ? [{ type: 'accounts' as const, ids }] : [];
     });
-    if (!novos.length) bloqueios.push(`modelo virtual ${v.id}`);
+    if (!novos.length) semConta.virtuais.push(v.id);
     else virtuaisNovos.push({ id: v.id, targets: novos });
   }
-  if (bloqueios.length) {
-    throw new Recusa(`${ref} é a única conta de: ${bloqueios.join('; ')}. Dê outra conta a eles (ou troque o alvo) antes de remover esta.`, 'A conta ainda é usada');
-  }
+  if (semConta.pools.length + semConta.estagios.length + semConta.virtuais.length) throw new Recusa('contaAindaUsada', { ref, ...semConta });
 
   const chavesNovas: Array<{ id: string; scope: object }> = [];
   for (const k of chaves) {
@@ -446,7 +445,7 @@ export async function removerConta(id: string, ator: Ator) {
 
 export async function ajustarProvedor(id: string, dados: AjustesDoProvedor, ator: Ator) {
   const antes = await db().provider.findUnique({ where: { id } });
-  if (!antes) throw new Recusa('Este provedor não existe mais.', 'Provedor não encontrado');
+  if (!antes) throw new Recusa('provedorNaoExiste');
   const depois = await db().provider.update({
     where: { id },
     data: { strategy: estrategiaParaOBanco(dados.estrategia), sticky: dados.sticky, autoRoute: dados.autoRoute, timeoutS: dados.timeoutS, retries: dados.retries, models: [...new Set(dados.modelos)] },

@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { mensagemLegivel } from '@/engine/falhas';
 import { auditar } from '@/server/auditoria';
 import { completarCatalogoSemFalhar } from '@/server/catalogo';
-import { contaPadraoDoTeste, FRASE_DO_TESTE_DE_FALA, SEM_TESTE_DE_TRANSCRICAO } from '@/lib/conta-do-teste';
+import { contaPadraoDoTeste, FRASE_DO_TESTE_DE_FALA } from '@/lib/conta-do-teste';
 import { db } from '@/server/db';
 import { unicoNoProcesso } from '@/server/unico';
 import { estadoVivo } from '@/server/estado';
@@ -56,6 +56,9 @@ export type ModelosDoProvedor = {
 };
 
 const VALIDADE_DA_LISTA_MS = 5 * 60_000;
+/** Tetos das duas listas de um provedor: os modelos que ele serve e os que foram removidos da lista. */
+const TETO_DE_SERVIDOS = 500;
+const TETO_DE_REMOVIDOS = 2000;
 // Uma por processo (ver `unico.ts`).
 const listas = unicoNoProcesso('modelos-ao-vivo', () => new Map<string, { em: number; lista: ListaAoVivo | null }>());
 
@@ -66,7 +69,7 @@ async function linhaDoProvedor(provedorId: string): Promise<Linha> {
     where: { id: provedorId },
     select: { id: true, name: true, upstreamId: true, models: true, hiddenModels: true, config: true, accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }], select: { id: true, alias: true, status: true } } },
   });
-  if (!p) throw new Recusa('Este provedor não existe mais.', 'Provedor não encontrado');
+  if (!p) throw new Recusa('provedorNaoExiste');
   // O estado vivo do proxy por cima do banco (espera e erro chegam ao banco com atraso).
   const vivo = estadoVivo().sobrepor((await obterFoto()).foto, Date.now());
   const status = new Map(vivo.contas.map((c) => [c.id, c.status]));
@@ -77,7 +80,7 @@ async function linhaDoProvedor(provedorId: string): Promise<Linha> {
 function contaDoProvedor(p: Linha, contaId?: string | null) {
   if (contaId) {
     const escolhida = p.accounts.find((a) => a.id === contaId);
-    if (!escolhida) throw new Recusa('Esta conta não é deste provedor (ou foi removida).', 'Conta não encontrada');
+    if (!escolhida) throw new Recusa('contaDeOutroProvedor');
     return escolhida;
   }
   return contaPadraoDoTeste(p.accounts);
@@ -167,9 +170,9 @@ export async function testarModelo(provedorId: string, dados: { modelo: string; 
   const modelo = esquemaIdDoModelo.parse(dados.modelo);
   const p = await linhaDoProvedor(provedorId);
   const servico = servicoDoModelo(p.upstreamId, modelo);
-  if (servico === 'transcricao') throw new Recusa(SEM_TESTE_DE_TRANSCRICAO, 'Sem teste de transcrição');
+  if (servico === 'transcricao') throw new Recusa('semTesteDeTranscricao');
   const conta = contaDoProvedor(p, dados.contaId);
-  if (!conta) throw new Recusa('Este provedor não tem nenhuma conta para testar. Conecte uma conta primeiro.', 'Sem conta para testar');
+  if (!conta) throw new Recusa('semContaParaTestar');
   const ref = refDaConta(p, conta);
   if (servico === 'fala') return auditarTeste(p, await testarFala(p, conta.id, ref, modelo), ator);
   const servidor = await obterFoto();
@@ -216,7 +219,7 @@ async function testarFala(p: Linha, contaId: string, ref: string, modelo: string
   } catch (e) {
     return falhou(e instanceof CredencialIlegivel ? 401 : 0, (e as Error).message);
   }
-  if (!vozes) throw new Recusa('Este provedor ainda não tem como escolher uma voz para o teste de fala.', 'Sem teste de fala');
+  if (!vozes) throw new Recusa('semTesteDeFala');
   if (!vozes.ok) return falhou(vozes.status, vozes.mensagem);
   const voz = vozes.vozes[0];
   // Chave sem permissão de listar vozes: o teste não tem como escolher uma. A fala pela API pode funcionar com o id
@@ -260,7 +263,7 @@ export async function acrescentarModelo(provedorId: string, dados: { modelo: str
   const servido = p.models.includes(modelo);
   const oculto = p.hiddenModels.includes(modelo);
   if (servido && !oculto) return { modelo, jaServido: true };
-  if (!servido && p.models.length >= 500) throw new Recusa('Este provedor já serve 500 modelos, o teto. Desligue algum antes.', 'Lista cheia');
+  if (!servido && p.models.length >= TETO_DE_SERVIDOS) throw new Recusa('modelosListaCheia', { teto: TETO_DE_SERVIDOS });
   const depois = { modelos: servido ? p.models : [...p.models, modelo], removidos: p.hiddenModels.filter((m) => m !== modelo) };
   await gravarListas(p, depois);
   if (!servido) await completarCatalogoSemFalhar();
@@ -274,7 +277,7 @@ export async function removerModelo(provedorId: string, dados: { modelo: string 
   const p = await linhaDoProvedor(provedorId);
   const estavaServido = p.models.includes(modelo);
   if (!estavaServido && p.hiddenModels.includes(modelo)) return { modelo, estavaServido };
-  if (p.hiddenModels.length >= 2000) throw new Recusa('Este provedor já tem 2000 modelos removidos, o teto.', 'Lista cheia');
+  if (p.hiddenModels.length >= TETO_DE_REMOVIDOS) throw new Recusa('removidosListaCheia', { teto: TETO_DE_REMOVIDOS });
   const depois = { modelos: p.models.filter((m) => m !== modelo), removidos: [...p.hiddenModels, modelo] };
   await gravarListas(p, depois);
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.modelo-removido', alvo: p.name, detalhe: modelo, ip: ator.ip, antes: listasDe(p), depois });

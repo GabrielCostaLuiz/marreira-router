@@ -41,11 +41,11 @@ export async function contaDoElevenLabs(provedorId: string, contaId: string | nu
     where: { id: provedorId },
     select: { id: true, upstreamId: true, accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }], select: { id: true, alias: true, status: true } } },
   });
-  if (!p) throw new Recusa('O provedor não existe mais.', 'Provedor não encontrado');
-  if (p.upstreamId !== UPSTREAM_ELEVENLABS) throw new Recusa('Vozes são do ElevenLabs: este provedor não tem.', 'Sem vozes');
+  if (!p) throw new Recusa('vozesProvedorSumiu');
+  if (p.upstreamId !== UPSTREAM_ELEVENLABS) throw new Recusa('vozesSoDoElevenLabs');
   const contas = p.accounts.map((a) => ({ id: a.id, ref: `${p.id}@${a.alias}`, status: a.status, alias: a.alias }));
   const escolhida = contaId ? contas.find((a) => a.id === contaId) : contaPadraoDoTeste(contas);
-  if (!escolhida) throw new Recusa(contaId ? 'A conta não é deste provedor.' : 'Conecte uma conta do ElevenLabs para ver as vozes.', 'Sem conta');
+  if (!escolhida) throw new Recusa(contaId ? 'vozesContaDeOutroProvedor' : 'vozesSemConta');
   return { conta: { id: escolhida.id, alias: escolhida.alias, ref: escolhida.ref }, contas: contas.map(({ id, ref, status }) => ({ id, ref, status })) };
 }
 
@@ -53,7 +53,7 @@ export async function credenciaisDoElevenLabs(contaId: string): Promise<Credenci
   try {
     return await garantirTokenValido(UPSTREAM_ELEVENLABS, contaId, await lerCredenciais(contaId));
   } catch (e) {
-    if (e instanceof CredencialIlegivel) throw new Recusa('A credencial desta conta não pôde ser lida. Troque a chave da conta.', 'Credencial ilegível');
+    if (e instanceof CredencialIlegivel) throw new Recusa('credencialIlegivel');
     throw e;
   }
 }
@@ -66,7 +66,7 @@ export async function listarVozes(provedorId: string, dados: { contaId?: string 
   const guardada = listas.get(conta.id);
   if (guardada && !dados.renovar && Date.now() - guardada.em < VALIDADE_DA_LISTA_MS) return { conta: { ...conta, status }, contas, vozes: guardada.vozes, em: guardada.em };
   const r = await listarVozesElevenLabs(await credenciaisDoElevenLabs(conta.id));
-  if (!r.ok) throw new Recusa(`O ElevenLabs recusou a lista de vozes de ${conta.ref}: ${r.mensagem}`, 'Não foi possível listar');
+  if (!r.ok) throw new Recusa('vozesListaRecusada', { conta: conta.ref, motivo: r.mensagem });
   const em = Date.now();
   listas.set(conta.id, { em, vozes: r.dados });
   return { conta: { ...conta, status }, contas, vozes: r.dados, em };
@@ -76,13 +76,13 @@ export async function listarVozes(provedorId: string, dados: { contaId?: string 
 export async function apagarVoz(provedorId: string, dados: { contaId: string; vozId: string }, ator: Ator): Promise<{ nome: string }> {
   const { vozes, conta } = await listarVozes(provedorId, { contaId: dados.contaId, renovar: true });
   const voz = vozes.find((v) => v.id === dados.vozId);
-  if (!voz) throw new Recusa(`A voz ${dados.vozId} não está mais em ${conta.ref}.`, 'Voz não encontrada');
+  if (!voz) throw new Recusa('vozNaoEncontrada', { voz: dados.vozId, conta: conta.ref });
   if (!voz.propria) {
-    if (voz.tipo === 'library') throw new Recusa(`${voz.nome} veio da biblioteca do ElevenLabs e é de quem a publicou: o painel só apaga as vozes que esta conta criou ou clonou.`, 'Voz da biblioteca');
-    throw new Recusa(`${voz.nome} é uma voz pronta do ElevenLabs: não se apaga, só deixa de ser usada.`, 'Voz pronta');
+    if (voz.tipo === 'library') throw new Recusa('vozDaBiblioteca', { nome: voz.nome });
+    throw new Recusa('vozPronta', { nome: voz.nome });
   }
   const r = await apagarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), voz.id);
-  if (!r.ok) throw new Recusa(`O ElevenLabs não apagou ${voz.nome}: ${r.mensagem}`, 'Não foi possível apagar');
+  if (!r.ok) throw new Recusa('vozNaoApagada', { nome: voz.nome, motivo: r.mensagem });
   esquecerVozes(conta.id);
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.voz-excluida', alvo: conta.ref, detalhe: `${voz.nome} (${voz.id})`, ip: ator.ip, antes: { voz: voz.id, nome: voz.nome, tipo: voz.tipo } });
   return { nome: voz.nome };
@@ -113,8 +113,8 @@ export async function desenharVoz(provedorId: string, dados: z.input<typeof esqu
   const d = esquemaDesenhoDeVoz.parse(dados);
   const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
   const r = await desenharVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { descricao: d.descricao, texto: d.texto });
-  if (!r.ok) throw new Recusa(`O ElevenLabs não gerou as prévias em ${conta.ref}: ${r.mensagem}`, 'Não foi possível gerar');
-  if (!r.dados.previas.length) throw new Recusa('O ElevenLabs não devolveu nenhuma prévia. Tente outra descrição.', 'Sem prévias');
+  if (!r.ok) throw new Recusa('previasNaoGeradas', { conta: conta.ref, motivo: r.mensagem });
+  if (!r.dados.previas.length) throw new Recusa('semPrevias');
   return { conta: conta.ref, previas: r.dados.previas, texto: r.dados.texto };
 }
 
@@ -123,7 +123,7 @@ export async function salvarVozDesenhada(provedorId: string, dados: z.input<type
   const d = esquemaVozDesenhada.parse(dados);
   const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
   const r = await salvarVozDesenhadaElevenLabs(await credenciaisDoElevenLabs(conta.id), { idGerado: d.idGerado, nome: d.nome, descricao: d.descricao });
-  if (!r.ok) throw new Recusa(`O ElevenLabs não salvou a voz em ${conta.ref}: ${r.mensagem}`, 'Não foi possível salvar');
+  if (!r.ok) throw new Recusa('vozNaoSalva', { conta: conta.ref, motivo: r.mensagem });
   esquecerVozes(conta.id);
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.voz-criada', alvo: conta.ref, detalhe: `${d.nome} (${r.dados.vozId})`, ip: ator.ip, depois: { voz: r.dados.vozId, nome: d.nome, descricao: d.descricao } });
   return { vozId: r.dados.vozId, nome: d.nome };
@@ -152,16 +152,16 @@ export async function clonarVoz(
   ator: Ator,
 ): Promise<{ vozId: string; nome: string; precisaVerificar: boolean }> {
   const d = esquemaClonagem.parse(dados);
-  if (!d.autorizado) throw new Recusa('Marque que você tem autorização de quem é dono desta voz. Sem ela, a voz não é clonada.', 'Falta a autorização');
+  if (!d.autorizado) throw new Recusa('clonagemSemAutorizacao');
   const arquivos = dados.arquivos.filter((a) => a.size > 0);
-  if (!arquivos.length) throw new Recusa('Escolha pelo menos um áudio com a voz (1 a 2 minutos de fala limpa já bastam).', 'Falta o áudio');
-  if (arquivos.length > LIMITE_DA_CLONAGEM.arquivos) throw new Recusa(`São no máximo ${LIMITE_DA_CLONAGEM.arquivos} áudios por voz.`, 'Áudios demais');
+  if (!arquivos.length) throw new Recusa('clonagemSemAudio');
+  if (arquivos.length > LIMITE_DA_CLONAGEM.arquivos) throw new Recusa('clonagemAudiosDemais', { maximo: LIMITE_DA_CLONAGEM.arquivos });
   const estranhos = arquivos.filter((a) => !a.type.startsWith('audio/') && !EXTENSAO_DE_AUDIO.test(a.name));
-  if (estranhos.length) throw new Recusa(`Não parece áudio: ${estranhos.map((a) => a.name).join(', ')}.`, 'Arquivo que não é áudio');
-  if (arquivos.reduce((t, a) => t + a.size, 0) > LIMITE_DA_CLONAGEM.bytes) throw new Recusa('Os áudios passam de 50 MB juntos. Envie menos amostras ou amostras mais curtas.', 'Áudios grandes demais');
+  if (estranhos.length) throw new Recusa('clonagemNaoEAudio', { arquivos: estranhos.map((a) => a.name) });
+  if (arquivos.reduce((t, a) => t + a.size, 0) > LIMITE_DA_CLONAGEM.bytes) throw new Recusa('clonagemAudiosGrandes');
   const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
   const r = await clonarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { nome: d.nome, descricao: d.descricao, removerRuido: d.removerRuido, arquivos });
-  if (!r.ok) throw new Recusa(`O ElevenLabs não clonou a voz em ${conta.ref}: ${r.mensagem}`, 'Não foi possível clonar');
+  if (!r.ok) throw new Recusa('vozNaoClonada', { conta: conta.ref, motivo: r.mensagem });
   esquecerVozes(conta.id);
   const amostras = arquivos.length === 1 ? '1 amostra' : `${arquivos.length} amostras`;
   await auditar({

@@ -12,6 +12,7 @@ import {
   type Alvo,
 } from '@/engine/esquemas';
 import { esquemaAcao } from '@/engine/regras';
+import type { ProblemaDeEstagio } from '@/i18n/pt/recusas';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
@@ -98,20 +99,20 @@ async function conferir(dados: FormularioDoCombo, idAtual: string | null, m: Mun
       db().virtualModel.findUnique({ where: { id: dados.nome } }),
       db().model.findUnique({ where: { id: dados.nome } }),
     ]);
-    if (combo) throw new Recusa(`Já existe o combo ${dados.nome}. Escolha outro nome.`, 'Nome em uso');
+    if (combo) throw new Recusa('comboJaExiste', { nome: dados.nome });
     if (virtual || modelo) {
-      throw new Recusa(`"${dados.nome}" já é o nome de um ${virtual ? 'modelo virtual' : 'modelo do catálogo'}: o combo esconderia ele. Escolha outro nome.`, 'Nome em uso');
+      throw new Recusa('comboComNomeDeModelo', { nome: dados.nome, de: virtual ? 'virtual' : 'catalogo' });
     }
   }
-  const problemas: string[] = [];
+  const problemas: ProblemaDeEstagio[] = [];
   dados.estagios.forEach((e, i) => {
-    const n = i + 1;
-    if (e.alvo.type === 'pool' && !m.pools.has(e.alvo.id)) problemas.push(`estágio ${n}: o pool não existe mais`);
-    else if (e.alvo.type === 'provider' && !m.provedores.has(e.alvo.id)) problemas.push(`estágio ${n}: o provedor não existe mais`);
-    else if (e.alvo.type === 'accounts' && e.alvo.ids.some((id) => !m.contas.has(id))) problemas.push(`estágio ${n}: há conta que não existe mais`);
-    else if (!contasQueServem(e.alvo, e.modelo, m).length) problemas.push(`estágio ${n}: nenhuma conta do alvo serve ${e.modelo}`);
+    const com = (problema: ProblemaDeEstagio['problema']) => problemas.push({ estagio: i + 1, problema, modelo: e.modelo });
+    if (e.alvo.type === 'pool' && !m.pools.has(e.alvo.id)) com('poolSumiu');
+    else if (e.alvo.type === 'provider' && !m.provedores.has(e.alvo.id)) com('provedorSumiu');
+    else if (e.alvo.type === 'accounts' && e.alvo.ids.some((id) => !m.contas.has(id))) com('contaSumiu');
+    else if (!contasQueServem(e.alvo, e.modelo, m).length) com('ninguemServe');
   });
-  if (problemas.length) throw new Recusa(`Troque o modelo ou o alvo: ${problemas.join('; ')}.`, 'Há estágio sem conta válida');
+  if (problemas.length) throw new Recusa('comboComEstagioSemConta', { problemas });
 }
 
 function dadosDosEstagios(dados: FormularioDoCombo) {
@@ -169,7 +170,7 @@ async function referencias(id: string) {
 
 export async function editarCombo(id: string, dados: FormularioDoCombo, ator: Ator): Promise<{ id: string }> {
   const antes = await db().combo.findUnique({ where: { id }, include: { stages: { orderBy: { position: 'asc' } } } });
-  if (!antes) throw new Recusa('Este combo não existe mais. Ele pode ter sido excluído ou renomeado.', 'Combo não encontrado');
+  if (!antes) throw new Recusa('comboNaoExisteOuRenomeado');
   const m = await mundo();
   await conferir(dados, id, m);
   const renomeado = dados.nome !== id;
@@ -211,7 +212,7 @@ export async function editarCombo(id: string, dados: FormularioDoCombo, ator: At
 
 export async function alternarCombo(id: string, ativo: boolean, ator: Ator): Promise<void> {
   const combo = await db().combo.findUnique({ where: { id } });
-  if (!combo) throw new Recusa('Este combo não existe mais.', 'Combo não encontrado');
+  if (!combo) throw new Recusa('comboNaoExiste');
   if (combo.active === ativo) return;
   await db().combo.update({ where: { id }, data: { active: ativo } });
   mudou();
@@ -221,7 +222,7 @@ export async function alternarCombo(id: string, ativo: boolean, ator: Ator): Pro
 /** Cópia desligada (para mexer sem afetar quem usa o original), com nome livre. */
 export async function duplicarCombo(id: string, ator: Ator): Promise<{ id: string }> {
   const combo = await db().combo.findUnique({ where: { id }, include: { stages: { orderBy: { position: 'asc' } } } });
-  if (!combo) throw new Recusa('Este combo não existe mais.', 'Combo não encontrado');
+  if (!combo) throw new Recusa('comboNaoExiste');
   const base = `${id}-copia`.slice(0, 34);
   let novo = base;
   for (let n = 2; await db().combo.findUnique({ where: { id: novo } }); n++) novo = `${base}-${n}`;
@@ -245,10 +246,9 @@ export async function duplicarCombo(id: string, ator: Ator): Promise<{ id: strin
  */
 export async function excluirCombo(id: string, ator: Ator): Promise<{ chaves: number }> {
   const combo = await db().combo.findUnique({ where: { id } });
-  if (!combo) throw new Recusa('Este combo não existe mais.', 'Combo não encontrado');
+  if (!combo) throw new Recusa('comboNaoExiste');
   const refs = await referencias(id);
-  const bloqueios = [...refs.virtuais.map((v) => `modelo virtual ${v.id}`), ...refs.regras.map((r) => `regra "${r.nome}"`)];
-  if (bloqueios.length) throw new Recusa(`O combo é o destino de: ${bloqueios.join('; ')}. Troque o destino deles antes de excluir.`, 'O combo ainda é usado');
+  if (refs.virtuais.length + refs.regras.length) throw new Recusa('comboEmUso', { virtuais: refs.virtuais.map((v) => v.id), regras: refs.regras.map((r) => r.nome) });
   await db().$transaction([
     ...refs.chaves.map((k) =>
       db().apiKey.update({ where: { id: k.id }, data: { models: { ...k.modelos, combos: k.modelos.combos.filter((c) => c !== id), forced: k.modelos.forced === id ? null : k.modelos.forced } } }),

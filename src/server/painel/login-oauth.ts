@@ -60,7 +60,7 @@ function concluir(p: Pendente, resultado: LoginConcluido): LoginConcluido {
 function doAtor(id: string, ator: Ator, agora = Date.now()): Pendente {
   faxina(agora);
   const p = pendentes.get(id);
-  if (!p || p.atorId !== ator.id) throw new Recusa('Este login expirou ou foi começado por outra pessoa. Comece de novo.', 'Login não encontrado');
+  if (!p || p.atorId !== ator.id) throw new Recusa('loginExpirado');
   return p;
 }
 
@@ -71,10 +71,10 @@ export type InicioDoLogin =
 export async function comecarLogin(upstreamId: string, destino: DestinoDoLogin, ator: Ator, agora = Date.now()): Promise<InicioDoLogin> {
   const item = itemDoCatalogo(upstreamId);
   const fluxo = fluxoDoLogin(upstreamId);
-  if (!item?.metodos.includes('oauth') || !fluxo) throw new Recusa('Este provedor não conecta pelo login da conta.', 'Ainda não dá para conectar assim');
+  if (!item?.metodos.includes('oauth') || !fluxo) throw new Recusa('provedorSemLoginDaConta');
   if (destino.tipo === 'conta') {
     const conta = await db().account.findUnique({ where: { id: destino.contaId }, include: { provider: true } });
-    if (!conta || conta.provider.upstreamId !== upstreamId) throw new Recusa('Esta conta não existe mais ou é de outro provedor.', 'Conta não encontrada');
+    if (!conta || conta.provider.upstreamId !== upstreamId) throw new Recusa('loginContaDeOutroProvedor');
   } else if (destino.alias) {
     esquemaApelido.parse(destino.alias);
   }
@@ -92,7 +92,7 @@ export async function comecarLogin(upstreamId: string, destino: DestinoDoLogin, 
     return { id, fluxo, url: n.url, retorno: n.retorno, voltaSozinho: n.retorno.startsWith(`${urlPublica()}/`) };
   } catch (erro) {
     log.warn({ upstreamId, erro: (erro as Error).message }, 'não foi possível começar o login');
-    throw new Recusa(`${item.nome} não respondeu ao começar o login. Tente de novo em instantes.`, 'Login não começou');
+    throw new Recusa('loginNaoComecou', { nome: item.nome });
   }
 }
 
@@ -124,11 +124,11 @@ export type LoginConcluido = { contaId: string; provedorId: string; ref: string;
 /** Conclui o login de navegador com o endereço (ou o código) que a pessoa colou. */
 export async function concluirComEndereco(id: string, colado: string, ator: Ator): Promise<LoginConcluido> {
   const p = doAtor(id, ator);
-  if (p.fluxo !== 'navegador') throw new Recusa('Este login é por código de dispositivo: aguarde a confirmação no site do provedor.', 'Fluxo errado');
+  if (p.fluxo !== 'navegador') throw new Recusa('loginPorDispositivo');
   const { codigo, state, erro } = lerRetorno(colado);
-  if (erro) throw new Recusa(`O provedor recusou o login: ${erro}`, 'Login recusado');
-  if (!codigo) throw new Recusa('Não achei o código nesse endereço. Cole o endereço inteiro da barra do navegador, depois do login.', 'Endereço sem código');
-  if (state && state !== p.state) throw new Recusa('Esse endereço é de outro login (o state não confere). Comece de novo e cole o endereço deste.', 'Endereço de outro login');
+  if (erro) throw new Recusa('loginRecusado', { motivo: erro });
+  if (!codigo) throw new Recusa('loginEnderecoSemCodigo');
+  if (state && state !== p.state) throw new Recusa('loginEnderecoDeOutro');
   return trocarEGravar(p, codigo, ator);
 }
 
@@ -136,11 +136,11 @@ export async function concluirComEndereco(id: string, colado: string, ator: Ator
 export async function concluirPeloRetorno(params: URLSearchParams, ator: Ator): Promise<LoginConcluido> {
   faxina(Date.now());
   const erro = params.get('error_description') ?? params.get('error');
-  if (erro) throw new Recusa(`O provedor recusou o login: ${erro}`, 'Login recusado');
+  if (erro) throw new Recusa('loginRecusado', { motivo: erro });
   const state = params.get('state');
   const codigo = params.get('code');
   const p = [...pendentes.values()].find((x) => x.fluxo === 'navegador' && x.state === state && x.atorId === ator.id);
-  if (!p || !codigo) throw new Recusa('Este retorno não é de um login em andamento neste painel. Comece de novo em Provedores.', 'Login não encontrado');
+  if (!p || !codigo) throw new Recusa('loginRetornoDesconhecido');
   return trocarEGravar(p, codigo, ator);
 }
 
@@ -159,7 +159,7 @@ export async function consultarLogin(id: string, ator: Ator): Promise<EstadoDoLo
   const r = await consultarDispositivo(p.upstreamId, p.consulta);
   if (r.estado === 'aguardando') return r;
   pendentes.delete(p.id);
-  if (r.estado === 'falhou') throw new Recusa(`O provedor recusou o login: ${r.mensagem}`, 'Login recusado');
+  if (r.estado === 'falhou') throw new Recusa('loginRecusado', { motivo: r.mensagem });
   return { estado: 'pronto', ...concluir(p, await gravar(p, r.tokens, ator)) };
 }
 
@@ -175,7 +175,7 @@ async function trocarEGravar(p: Extract<Pendente, { fluxo: 'navegador' }>, codig
     tokens = await trocarCodigoPorToken(p.upstreamId, codigo, { state: p.state, codeVerifier: p.codeVerifier, retorno: p.retorno });
   } catch (erro) {
     log.warn({ upstreamId: p.upstreamId, erro: (erro as Error).message }, 'troca do código pelo token falhou');
-    throw new Recusa('O provedor não aceitou o código (ele vale uma vez e expira em minutos). Comece o login de novo.', 'Código recusado');
+    throw new Recusa('loginCodigoRecusado');
   }
   return concluir(p, await gravar(p, tokens, ator));
 }
@@ -214,7 +214,7 @@ async function apelidoLivre(provedorId: string, pedido: string, identificacao: s
 async function gravar(p: Pendente, tokens: TokensDoLogin, ator: Ator): Promise<LoginConcluido> {
   const credencial = credencialDoLogin(tokens);
   if (!credencial.motor.accessToken && !credencial.motor.apiKey && !credencial.motor.refreshToken) {
-    throw new Recusa('O provedor terminou o login sem devolver um token. Tente de novo.', 'Login sem token');
+    throw new Recusa('loginSemToken');
   }
   if (p.destino.tipo === 'conta') return { ...(await trocarCredencialPorLogin(p.destino.contaId, credencial, ator)), nova: false };
   const item = itemDoCatalogo(p.upstreamId);

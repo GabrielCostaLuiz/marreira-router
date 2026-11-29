@@ -20,7 +20,7 @@ export type CodigoDeRecusa = keyof TextosDasRecusas;
 /** O que a mensagem de uma recusa precisa receber (o parâmetro da função do dicionário); `undefined` quando é texto fixo. */
 export type ParametrosDaRecusa<K extends CodigoDeRecusa> = TextosDasRecusas[K]['mensagem'] extends (p: infer P) => string ? P : undefined;
 
-/** `codigo` vem nas recusas que já saíram do texto solto: é por ele, nunca pelo título, que a tela decide o que fazer. */
+/** `codigo` vem em toda recusa do servidor: é por ele, nunca pelo título, que a tela decide o que fazer. */
 export type Desfecho<T = undefined> = { ok: true; dados: T } | { ok: false; codigo?: CodigoDeRecusa; titulo?: string; mensagem: string };
 
 /** O título e a mensagem de uma recusa num idioma. */
@@ -35,19 +35,16 @@ export function textoDaRecusa<K extends CodigoDeRecusa>(textos: TextosDasRecusas
  * que os testes conferem.
  */
 export class Recusa<K extends CodigoDeRecusa = CodigoDeRecusa> extends Error {
-  readonly codigo: K | null;
-  readonly parametros: ParametrosDaRecusa<K> | undefined;
+  readonly codigo: K;
+  readonly parametros: ParametrosDaRecusa<K>;
   readonly titulo: string | undefined;
 
-  constructor(codigo: K, ...parametros: ParametrosDaRecusa<K> extends undefined ? [] : [parametros: ParametrosDaRecusa<K>]);
-  /** @deprecated Texto solto, só em pt-BR: troque por um código de `src/i18n/pt/recusas.ts`. Some quando o último sair. */
-  constructor(mensagem: string, titulo?: string);
-  constructor(primeiro: string, segundo?: unknown) {
-    const codigo = Object.hasOwn(recusasEmPortugues, primeiro) ? (primeiro as K) : null;
-    const texto = codigo ? textoDaRecusa(recusasEmPortugues, codigo, segundo as ParametrosDaRecusa<K>) : { mensagem: primeiro, titulo: segundo as string | undefined };
+  constructor(codigo: K, ...parametros: ParametrosDaRecusa<K> extends undefined ? [] : [parametros: ParametrosDaRecusa<K>]) {
+    const dados = parametros[0] as ParametrosDaRecusa<K>;
+    const texto = textoDaRecusa(recusasEmPortugues, codigo, dados);
     super(texto.mensagem);
     this.codigo = codigo;
-    this.parametros = codigo ? (segundo as ParametrosDaRecusa<K>) : undefined;
+    this.parametros = dados;
     this.titulo = texto.titulo;
   }
 }
@@ -65,11 +62,7 @@ export async function executar<T>(permissao: Permissao, fazer: (ator: Ator) => P
     const ip = ipDoCliente(await headers(), saltosDeProxy());
     return { ok: true, dados: await fazer({ ...usuario, ip }) };
   } catch (erro) {
-    if (erro instanceof Recusa) {
-      // Recusa ainda em texto solto (pt-BR): volta como veio, sem código.
-      if (!erro.codigo) return { ok: false, titulo: erro.titulo, mensagem: erro.message };
-      return { ok: false, codigo: erro.codigo, ...textoDaRecusa(textos, erro.codigo, erro.parametros as ParametrosDaRecusa<CodigoDeRecusa>) };
-    }
+    if (erro instanceof Recusa) return { ok: false, codigo: erro.codigo, ...textoDaRecusa(textos, erro.codigo, erro.parametros as ParametrosDaRecusa<CodigoDeRecusa>) };
     if (erro instanceof ZodError) {
       const problema = erro.issues[0];
       const onde = problema?.path.length ? `${problema.path.join('.')}: ` : '';

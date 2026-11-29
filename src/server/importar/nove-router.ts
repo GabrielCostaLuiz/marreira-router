@@ -59,12 +59,12 @@ export function lerFonteDo9router(caminho: string): FonteDo9router {
   try {
     banco = new DatabaseSync(caminho, { readOnly: true });
   } catch {
-    throw new Recusa('Não consegui abrir o arquivo como banco SQLite. Envie o data.sqlite da pasta db do 9router.', 'Arquivo não reconhecido');
+    throw new Recusa('importarArquivoIlegivel');
   }
   try {
     const tabelas = new Set(banco.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => String(t.name)));
     if (!tabelas.has('providerConnections') || !tabelas.has('combos')) {
-      throw new Recusa('Este arquivo não parece o banco de um 9router: faltam as tabelas de conexões e de combos.', 'Arquivo não reconhecido');
+      throw new Recusa('importarNaoE9router');
     }
     const todas = (sql: string) => (banco.prepare(sql).all() as Record<string, unknown>[]);
     const contar = (tabela: string) => (tabelas.has(tabela) ? Number(banco.prepare(`SELECT count(*) AS n FROM "${tabela}"`).get()?.n ?? 0) : 0);
@@ -305,7 +305,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
   // A prévia de novo, com o banco de agora: o que mudou entre a prévia e o clique não é sobrescrito.
   const previa = planejarImportacao(fonte, await estadoAtual());
   const escolhidas = previa.contas.filter((c) => c.situacao === 'importar' && escolha.contas.includes(c.origemId));
-  if (!escolhidas.length && !escolha.combos) throw new Recusa('Nada para importar: marque ao menos uma conta ou os combos.', 'Nada escolhido');
+  if (!escolhidas.length && !escolha.combos) throw new Recusa('importarNadaEscolhido');
   const resultado: ResultadoDaImportacao = { provedoresNovos: [], contas: [], combos: [], falhas: [], chave: null };
 
   for (const p of previa.provedores.filter((x) => escolhidas.some((c) => c.prefixo === x.prefixo))) {
