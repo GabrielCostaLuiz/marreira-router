@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Lampada, Leitura, Leituras, Medidor, Selo, Vazio } from '@/components/pecas';
@@ -9,10 +8,12 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { catalogoParaConectar, listarProvedores, type ResumoDoProvedor } from '@/server/painel/provedores';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
-import { CABECALHOS } from '../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { BotaoConectar } from '../conectar';
+import { tituloDaTela } from '../../titulo';
 
-export const metadata: Metadata = { title: 'Provedores e contas' };
+export const generateMetadata = tituloDaTela('providers');
 
 function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) {
   const requisicoes = p.contas.reduce((n, c) => n + c.requisicoes, 0);
@@ -79,6 +80,7 @@ function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) 
 }
 
 export default async function Provedores() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const podeEditar = pode(usuario.papel, 'roteamento.editar');
@@ -88,7 +90,7 @@ export default async function Provedores() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.provedores}
+        {...cabecalhos.provedores}
         acoes={podeEditar ? <BotaoConectar itens={catalogo} /> : undefined}
       />
       {provedores.length ? (

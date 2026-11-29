@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Estado, Leitura, Leituras, Medidor, Selo, Vazio } from '@/components/pecas';
@@ -9,11 +8,13 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { listarChaves, type ChaveNaLista } from '@/server/painel/chaves';
-import { CABECALHOS } from '../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { MenuDaChave } from '../acoes-da-chave';
 import { rotuloDosModelos } from '../rotulos';
+import { tituloDaTela } from '../../titulo';
 
-export const metadata: Metadata = { title: 'Chaves de API' };
+export const generateMetadata = tituloDaTela('keys');
 
 const DIA = 86_400_000;
 
@@ -25,6 +26,7 @@ function Orcamento({ k }: { k: ChaveNaLista }) {
 }
 
 export default async function Chaves() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const chaves = await listarChaves(agora);
@@ -35,7 +37,7 @@ export default async function Chaves() {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.chaves}
+        {...cabecalhos.chaves}
         acoes={
           podeGerenciar && (
             <Link className="btn btn--primary" href="/chaves/nova">

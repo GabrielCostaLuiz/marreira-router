@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BlocoDeCodigo } from '@/components/copiar';
@@ -13,13 +12,16 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { obterFoto } from '@/server/foto';
 import { detalheDaChave } from '@/server/painel/chaves';
-import { CABECALHOS } from '../../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { BotoesDaChave } from '../../acoes-da-chave';
 import { rotuloDosModelos } from '../../rotulos';
+import { tituloDoCabecalho } from '../../../titulo';
 
-export const metadata: Metadata = { title: 'Chave de API' };
+export const generateMetadata = tituloDoCabecalho('chave');
 
 export default async function DetalheDaChave({ params }: { params: Promise<{ id: string }> }) {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const detalhe = await detalheDaChave((await params).id, agora, { comRequisicoes: pode(usuario.papel, 'requisicoes.ver') });
@@ -34,7 +36,7 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        sobretitulo={CABECALHOS.chave.sobretitulo}
+        sobretitulo={cabecalhos.chave.sobretitulo}
         titulo={k.nome}
         descricao={
           <>

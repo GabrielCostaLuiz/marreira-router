@@ -1,12 +1,14 @@
 // Esqueleto de Regras: a fila numerada, cada regra com nome, a linha SE/ENTÃO e o rodapé de ações.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, Osso, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
-export default function CarregandoRegras() {
+export default async function CarregandoRegras() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
       <EsqueletoDeCabecalho
-        {...CABECALHOS.regras}
+        {...cabecalhos.regras}
         acoes={
           <>
             <EsqueletoDeBotao largura={198} />

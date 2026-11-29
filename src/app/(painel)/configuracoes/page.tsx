@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import { CabecalhoDaPagina, Cartao } from '@/components/pecas';
 import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { duracao } from '@/lib/formato';
@@ -9,7 +8,8 @@ import { dadosDasConfiguracoes } from '@/server/painel/configuracoes';
 import { dadosDaEquipe, PAPEIS_DA_EQUIPE } from '@/server/painel/equipe';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import pacote from '../../../../package.json';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { RegistroDeAuditoria } from './auditoria';
 import { BotaoConvidar, TabelaDaEquipe } from './equipe';
 import { ImportarDo9router } from './importar';
@@ -17,13 +17,15 @@ import { FormularioGeral, FormularioPadroes } from './formularios';
 import { ABAS, type Aba } from './abas';
 import { ESQUELETOS_DAS_ABAS } from './esqueletos';
 import { PapeisDaEquipe } from './papeis';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Configurações' };
+export const generateMetadata = tituloDaTela('settings');
 
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Configuracoes({ searchParams }: Props) {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('configuracoes.editar');
   const veEquipe = pode(usuario.papel, 'equipe.gerenciar');
   const veImportar = pode(usuario.papel, 'roteamento.editar');
@@ -37,7 +39,7 @@ export default async function Configuracoes({ searchParams }: Props) {
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina {...CABECALHOS.configuracoes} />
+      <CabecalhoDaPagina {...cabecalhos.configuracoes} />
       <TrocaNaUrl ativo={aba}>
         <nav className="tabs" aria-label="Seções das configurações">
           {abas.map((a) => (

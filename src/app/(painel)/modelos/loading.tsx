@@ -2,7 +2,8 @@
 // aba Modelos virtuais), as abas com a contagem em osso e o corpo da aba pedida na URL (Catálogo, se nenhuma).
 import { EsqueletoDeAbas, EsqueletoDeBotao, EsqueletoDeCabecalho, TelaCarregando } from '@/components/esqueleto';
 import { EsqueletoPelaBusca } from '@/components/troca-na-url';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { ESQUELETOS_DE_MODELOS } from './esqueletos';
 
 const ABAS = ['catalogo', 'virtuais'];
@@ -10,7 +11,8 @@ const ABAS = ['catalogo', 'virtuais'];
 const BUSCAR = 220;
 const NOVO_VIRTUAL = 201;
 
-export default function CarregandoModelos() {
+export default async function CarregandoModelos() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
       <EsqueletoPelaBusca
@@ -21,7 +23,7 @@ export default function CarregandoModelos() {
             aba,
             <>
               <EsqueletoDeCabecalho
-                {...CABECALHOS.modelos}
+                {...cabecalhos.modelos}
                 acoes={
                   <>
                     <EsqueletoDeBotao largura={BUSCAR} />

@@ -12,7 +12,8 @@ import { useResultado } from '@/components/resultado';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } from '@/lib/rotulos';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { useTextos } from '@/i18n/cliente';
 import { seloDoProvedor } from '@/lib/selos';
 import type { DadosDoConstrutor, EstagioDoCombo, FormularioDoCombo } from '@/server/painel/combos';
 import { acaoCriarCombo, acaoEditarCombo, acaoExcluirCombo } from './acoes';
@@ -39,6 +40,7 @@ export function ConstrutorDeCombo({
   chavesQueUsam: string[];
   podeEditar: boolean;
 }) {
+  const cabecalhos = useTextos(textosDosCabecalhos);
   const roteador = useRouter();
   const { mostrar, conferir, confirmar, avisar } = useResultado();
   const listaId = useId();
@@ -173,8 +175,8 @@ export function ConstrutorDeCombo({
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.combo}
-        titulo={inicial ? `Combo ${inicial.nome}` : CABECALHOS.combo.titulo}
+        {...cabecalhos.combo}
+        titulo={inicial ? `Combo ${inicial.nome}` : cabecalhos.combo.titulo}
         acoes={
           podeEditar ? (
             <button className="btn btn--primary" form="combo-form" type="submit" disabled={enviando}>

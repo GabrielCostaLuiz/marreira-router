@@ -1,12 +1,14 @@
 // Esqueleto da Segurança da conta: os dois cartões (duas etapas e chaves de acesso) com os títulos de verdade.
 import { EsqueletoDeBotao, EsqueletoDeCampos, Osso, TelaCarregando } from '@/components/esqueleto';
 import { CabecalhoDaPagina } from '@/components/pecas';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
-export default function CarregandoSeguranca() {
+export default async function CarregandoSeguranca() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
-      <CabecalhoDaPagina {...CABECALHOS.seguranca} />
+      <CabecalhoDaPagina {...cabecalhos.seguranca} />
       <section className="card">
         <div className="card__head">
           <div className="card__title">

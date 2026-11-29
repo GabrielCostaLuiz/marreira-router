@@ -1,11 +1,13 @@
 // Esqueleto da Saúde: 4 leituras, a tabela de contas com a faixa de 24 h, latência + falhas e o cartão fixo do fim.
 import { EsqueletoDeCabecalho, EsqueletoDeLeituras, EsqueletoDeLinhas, EsqueletoDeTabela, Osso, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
-export default function CarregandoSaude() {
+export default async function CarregandoSaude() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
-      <EsqueletoDeCabecalho {...CABECALHOS.saude} />
+      <EsqueletoDeCabecalho {...cabecalhos.saude} />
       <EsqueletoDeLeituras leituras={[
           { rotulo: 'Circuito fechado', meta: 'contas com tráfego normal' },
           { rotulo: 'Meio-aberto', meta: 'a próxima requisição testa a conta' },

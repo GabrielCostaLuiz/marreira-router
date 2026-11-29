@@ -1,21 +1,23 @@
-import type { Metadata } from 'next';
 import { CabecalhoDaPagina } from '@/components/pecas';
 import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { dadosDosModelosVirtuais, listarCatalogo } from '@/server/painel/modelos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { BuscadorDeModelos } from '../provedores/buscador-de-modelos';
 import { TabelaDoCatalogo } from './catalogo';
 import { BotaoNovoVirtual, ListaDeVirtuais } from './virtuais';
 import { ESQUELETOS_DE_MODELOS } from './esqueletos';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Modelos' };
+export const generateMetadata = tituloDaTela('models');
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Modelos({ searchParams }: Props) {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const aba = (await searchParams).aba === 'virtuais' ? 'virtuais' : 'catalogo';
   const [catalogo, virtuais] = await Promise.all([listarCatalogo(agoraDaRequisicao()), dadosDosModelosVirtuais()]);
@@ -25,7 +27,7 @@ export default async function Modelos({ searchParams }: Props) {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.modelos}
+        {...cabecalhos.modelos}
         acoes={
           podeBuscar || (podeEditar && aba === 'virtuais') ? (
             <>

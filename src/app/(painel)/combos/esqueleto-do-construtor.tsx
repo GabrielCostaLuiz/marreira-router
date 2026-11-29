@@ -1,12 +1,14 @@
 // Esqueleto do construtor de combo (novo e editar): a linha de estágios com um estágio e a lateral com identificação,
 // prévia e "Como chamar". Os títulos são os de verdade; o estágio, que depende dos provedores, é um bloco.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeCampos, Osso, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
-export function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
+export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
-      <EsqueletoDeCabecalho {...CABECALHOS.combo} titulo={novo ? CABECALHOS.combo.titulo : undefined} acoes={<EsqueletoDeBotao largura={158} />} />
+      <EsqueletoDeCabecalho {...cabecalhos.combo} titulo={novo ? cabecalhos.combo.titulo : undefined} acoes={<EsqueletoDeBotao largura={158} />} />
       <div className="grid-main-side">
         <section className="card">
           <div className="card__head">

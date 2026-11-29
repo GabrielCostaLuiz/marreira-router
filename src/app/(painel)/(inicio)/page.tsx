@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BarrasHorizontais, Faisca } from '@/components/graficos';
 import { Icone, type NomeDoIcone } from '@/components/icone';
@@ -17,8 +16,9 @@ import { PERIODOS, periodoDaUrl, resumoDaVisaoGeral, type Periodo } from '@/serv
 import { Atalhos } from './atalhos';
 import { EsqueletoDoCorpoDaVisaoGeral } from './esqueleto-da-visao-geral';
 import { CartaoDoMapa } from './mapa-cartao';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Visão geral' };
+export const generateMetadata = tituloDaTela('overview');
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 

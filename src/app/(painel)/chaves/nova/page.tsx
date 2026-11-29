@@ -1,19 +1,21 @@
-import type { Metadata } from 'next';
 import { CabecalhoDaPagina } from '@/components/pecas';
 import { linkPublico } from '@/lib/url';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { dadosDoFormulario } from '@/server/painel/chaves';
-import { CABECALHOS } from '../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { FormularioDaChave } from '../formulario';
+import { tituloDoCabecalho } from '../../titulo';
 
-export const metadata: Metadata = { title: 'Nova chave de API' };
+export const generateMetadata = tituloDoCabecalho('novaChave');
 
 export default async function NovaChave() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('chaves.gerenciar');
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.novaChave}
+        {...cabecalhos.novaChave}
       />
       <FormularioDaChave dados={await dadosDoFormulario()} inicial={null} enderecoDaApi={linkPublico('/v1')} usuarioAtual={usuario.nome} />
     </div>

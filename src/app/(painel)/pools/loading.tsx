@@ -1,6 +1,7 @@
 // Esqueleto de Pools: o aviso fixo e a grade de cartões (trilho de contas + estratégia, saúde e quem usa).
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, Osso, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { ExplicacaoDoPool } from './explicacao';
 
 function CartaoDePool() {
@@ -37,10 +38,11 @@ function CartaoDePool() {
   );
 }
 
-export default function CarregandoPools() {
+export default async function CarregandoPools() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
-      <EsqueletoDeCabecalho {...CABECALHOS.pools} acoes={<EsqueletoDeBotao largura={133} />} />
+      <EsqueletoDeCabecalho {...cabecalhos.pools} acoes={<EsqueletoDeBotao largura={133} />} />
       <ExplicacaoDoPool />
       <div className="grid-2">
         <CartaoDePool />

@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Osso } from '@/components/esqueleto';
 import { ESTADO_DO_BLOCO, FaixaDeDisponibilidade, Linhas, type BlocoDeDisponibilidade } from '@/components/graficos';
@@ -10,16 +9,19 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { saudeDasContas } from '@/server/painel/saude-das-contas';
-import { CABECALHOS } from '../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { BotaoReligar } from './religar';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Saúde' };
+export const generateMetadata = tituloDaTela('health');
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 const ORDEM_DA_LEGENDA: BlocoDeDisponibilidade[] = ['ok', 'warn', 'hold', 'down', 'off'];
 
 export default async function Saude({ searchParams }: Props) {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const params = await searchParams;
@@ -33,7 +35,7 @@ export default async function Saude({ searchParams }: Props) {
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
-        {...CABECALHOS.saude}
+        {...cabecalhos.saude}
       />
       <section className="readouts" aria-label="Circuitos e esperas">
         <div className="readout">

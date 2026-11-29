@@ -1,11 +1,13 @@
 // Esqueleto da lista de chaves: 4 leituras e a tabela de 8 colunas com o rodapé do hash.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeLeituras, EsqueletoDeTabela, Osso, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 
-export default function CarregandoChaves() {
+export default async function CarregandoChaves() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
-      <EsqueletoDeCabecalho {...CABECALHOS.chaves} acoes={<EsqueletoDeBotao largura={144} />} />
+      <EsqueletoDeCabecalho {...cabecalhos.chaves} acoes={<EsqueletoDeBotao largura={144} />} />
       <EsqueletoDeLeituras leituras={[
           { rotulo: 'Chaves ativas' },
           { rotulo: 'Com escopo por conta', meta: 'escolhem contas específicas' },

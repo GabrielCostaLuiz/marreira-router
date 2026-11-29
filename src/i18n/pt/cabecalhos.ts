@@ -1,11 +1,10 @@
 // Texto fixo do cabeçalho de cada tela: fonte única da página e do esqueleto dela (`loading.tsx`), para o carregamento
 // mostrar o mesmo título e a mesma descrição, sem pulo quando a página chega. Texto que depende do banco (nome da chave,
-// do combo, saudação da visão geral) fica na página; aqui só entra o que é igual para todo mundo.
-import type { ReactNode } from 'react';
+// do combo, saudação da visão geral) fica na página; aqui só entra o que é igual para todo mundo. Trecho entre crases
+// sai como código (`rico`, de `src/i18n/rico.tsx`).
+export type TextoDoCabecalho = { sobretitulo: string; titulo: string; descricao: string | null };
 
-export type TextoDoCabecalho = { sobretitulo: string; titulo: string; descricao: ReactNode };
-
-export const CABECALHOS = {
+export const cabecalhos = {
   requisicoes: {
     sobretitulo: 'Operação',
     titulo: 'Requisições',
@@ -14,11 +13,7 @@ export const CABECALHOS = {
   simulador: {
     sobretitulo: 'Operação',
     titulo: 'Simulador de rota',
-    descricao: (
-      <>
-        Monte uma requisição e veja, sem chamar nenhum provedor, qual conta atenderia e por quê. Na API, o mesmo resultado sai com o cabeçalho <code>X-MR-Dry-Run: 1</code>.
-      </>
-    ),
+    descricao: 'Monte uma requisição e veja, sem chamar nenhum provedor, qual conta atenderia e por quê. Na API, o mesmo resultado sai com o cabeçalho `X-MR-Dry-Run: 1`.',
   },
   conversaDeTeste: {
     sobretitulo: 'Operação',
@@ -70,9 +65,10 @@ export const CABECALHOS = {
     titulo: 'Nova chave de API',
     descricao: 'Escolha, provedor por provedor, quais contas esta chave alcança. O resumo ao lado mostra o alcance real enquanto você marca.',
   },
+  // O título da tela leva o nome da chave (montado na página); este é o da aba do navegador.
   editarChave: {
     sobretitulo: 'Acesso · Chaves de API',
-    titulo: 'Editar escopo',
+    titulo: 'Editar escopo da chave',
     descricao: 'O valor da chave não muda: só o que ela alcança, os limites e a validade.',
   },
   chave: { sobretitulo: 'Acesso · Chave de API', titulo: 'Chave de API', descricao: null },
@@ -98,3 +94,6 @@ export const CABECALHOS = {
     descricao: 'Como você entra no painel. O que vale para toda a instância (tempo de sessão, trava por senhas erradas) fica em Configurações.',
   },
 } satisfies Record<string, TextoDoCabecalho>;
+
+export type TextosDosCabecalhos = typeof cabecalhos;
+export type IdDoCabecalho = keyof TextosDosCabecalhos;

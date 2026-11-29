@@ -1,11 +1,11 @@
-import type { Metadata } from 'next';
 import { noFuso } from '@/lib/formato';
 import { db } from '@/server/db';
 import { exigirSessao } from '@/server/auth/sessao';
 import { obterFoto } from '@/server/foto';
 import { PainelDeSeguranca } from './painel';
+import { tituloDaTela } from '../titulo';
 
-export const metadata: Metadata = { title: 'Segurança da conta' };
+export const generateMetadata = tituloDaTela('security');
 
 export default async function Seguranca() {
   const usuario = await exigirSessao();

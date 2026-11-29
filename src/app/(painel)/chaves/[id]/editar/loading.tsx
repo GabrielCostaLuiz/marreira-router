@@ -1,12 +1,14 @@
 // Esqueleto de "Editar escopo": o nome da chave vem do banco (osso); o formulário é o mesmo da chave nova.
 import { EsqueletoDeCabecalho, TelaCarregando } from '@/components/esqueleto';
-import { CABECALHOS } from '../../../cabecalhos';
+import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDe } from '@/i18n/servidor';
 import { EsqueletoDoFormularioDaChave } from '../../esqueleto-do-formulario';
 
-export default function CarregandoEditarChave() {
+export default async function CarregandoEditarChave() {
+  const cabecalhos = await textosDe(textosDosCabecalhos);
   return (
     <TelaCarregando>
-      <EsqueletoDeCabecalho sobretitulo={CABECALHOS.editarChave.sobretitulo} descricao={CABECALHOS.editarChave.descricao} />
+      <EsqueletoDeCabecalho sobretitulo={cabecalhos.editarChave.sobretitulo} descricao={cabecalhos.editarChave.descricao} />
       <EsqueletoDoFormularioDaChave />
     </TelaCarregando>
   );
