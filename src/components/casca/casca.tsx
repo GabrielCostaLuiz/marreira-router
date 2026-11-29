@@ -17,10 +17,10 @@ import { IDIOMAS, NOME_DO_IDIOMA } from '@/i18n/idioma';
 import type { TextosDaCasca } from '@/i18n/pt/casca';
 import { authCliente } from '@/lib/auth-cliente';
 import { COOKIE_DO_MENU_RECOLHIDO, type Tema } from '@/lib/tema';
+import { semAcento } from '@/lib/texto';
 
 export type UsuarioDaCasca = { nome: string; email: string; papelRotulo: string; doisFatores: boolean };
 
-const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const iniciais = (nome: string) =>
   nome
     .split(/\s+/)
