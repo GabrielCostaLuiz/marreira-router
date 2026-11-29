@@ -3,22 +3,23 @@ import { EsqueletoDeAbas, EsqueletoDeCabecalho, TelaCarregando } from '@/compone
 import { Icone } from '@/components/icone';
 import { EsqueletoPelaBusca } from '@/components/troca-na-url';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDoSimulador } from '@/i18n/simulador';
 import { textosDe } from '@/i18n/servidor';
-import { ESQUELETOS_DO_SIMULADOR } from './esqueletos';
-
-const ABAS = [
-  <>
-    <Icone nome="route" />
-    Rota
-  </>,
-  <>
-    <Icone nome="message" />
-    Conversa de teste
-  </>,
-];
+import { esqueletosDoSimulador } from './esqueletos';
 
 export default async function CarregandoSimulador() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDoSimulador)]);
+  const esqueletos = esqueletosDoSimulador(t);
+  const abas = [
+    <>
+      <Icone nome="route" />
+      {t.abas.rota}
+    </>,
+    <>
+      <Icone nome="message" />
+      {t.abas.conversa}
+    </>,
+  ];
   return (
     <TelaCarregando>
       <EsqueletoPelaBusca
@@ -28,15 +29,15 @@ export default async function CarregandoSimulador() {
           rota: (
             <>
               <EsqueletoDeCabecalho {...cabecalhos.simulador} />
-              <EsqueletoDeAbas rotulo="Seções do simulador" abas={ABAS} ativa={0} />
-              {ESQUELETOS_DO_SIMULADOR.rota}
+              <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={abas} ativa={0} />
+              {esqueletos.rota}
             </>
           ),
           conversa: (
             <>
               <EsqueletoDeCabecalho {...cabecalhos.conversaDeTeste} />
-              <EsqueletoDeAbas rotulo="Seções do simulador" abas={ABAS} ativa={1} />
-              {ESQUELETOS_DO_SIMULADOR.conversa}
+              <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={abas} ativa={1} />
+              {esqueletos.conversa}
             </>
           ),
         }}

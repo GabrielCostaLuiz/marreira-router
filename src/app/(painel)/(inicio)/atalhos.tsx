@@ -2,19 +2,23 @@
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { Icone, type NomeDoIcone } from '@/components/icone';
+import { textosDoInicio } from '@/i18n/inicio';
+import { textosDe } from '@/i18n/servidor';
 
-const ATALHOS: { href: string; icone: NomeDoIcone; titulo: string; texto: string; cor?: string }[] = [
-  { href: '/provedores', icone: 'plug', titulo: 'Conectar uma conta', texto: 'Login da assinatura, chave de API ou servidor local' },
-  { href: '/chaves/nova', icone: 'key', titulo: 'Criar uma chave', texto: 'Escolha quais contas ela usa', cor: 'var(--info)' },
-  { href: '/combos/novo', icone: 'workflow', titulo: 'Montar um combo', texto: 'Ordem de modelos e contas', cor: 'var(--hold)' },
-  { href: '/simulador', icone: 'flask', titulo: 'Testar uma rota', texto: 'Veja por onde o pedido iria', cor: 'var(--go)' },
+/** `id` é a chave do texto em `atalhos` do dicionário (título e descrição). */
+const ATALHOS: { href: string; icone: NomeDoIcone; id: 'conectar' | 'chave' | 'combo' | 'rota'; cor?: string }[] = [
+  { href: '/provedores', icone: 'plug', id: 'conectar' },
+  { href: '/chaves/nova', icone: 'key', id: 'chave', cor: 'var(--info)' },
+  { href: '/combos/novo', icone: 'workflow', id: 'combo', cor: 'var(--hold)' },
+  { href: '/simulador', icone: 'flask', id: 'rota', cor: 'var(--go)' },
 ];
 
-export function Atalhos() {
+export async function Atalhos() {
+  const t = (await textosDe(textosDoInicio)).atalhos;
   return (
     <aside className="stack">
       <div className="section-head">
-        <h2>Atalhos</h2>
+        <h2>{t.titulo}</h2>
       </div>
       <div className="shortcuts">
         {ATALHOS.map((x) => (
@@ -23,8 +27,8 @@ export function Atalhos() {
               <Icone nome={x.icone} />
             </span>
             <span className="grow">
-              <strong>{x.titulo}</strong>
-              <span>{x.texto}</span>
+              <strong>{t[x.id].titulo}</strong>
+              <span>{t[x.id].texto}</span>
             </span>
           </Link>
         ))}

@@ -11,7 +11,8 @@ import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
 import type { FontesDeModelo } from '@/components/seletor-lista';
-import { dinheiro, ms, num } from '@/lib/formato';
+import { useFormato, useTextos } from '@/i18n/cliente';
+import { textosDoSimulador } from '@/i18n/simulador';
 import { urlDasRequisicoes } from '@/lib/url';
 import type { RespostaDaConversa } from '@/server/painel/conversa';
 import { acaoConversar } from './acoes';
@@ -21,6 +22,8 @@ type Mensagem = { papel: 'user' | 'assistant'; texto: string; erro?: boolean };
 type Props = { chaves: Array<{ id: string; nome: string }>; sugestoes: FontesDeModelo; inicial: { chave: string; modelo: string } };
 
 export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
+  const t = useTextos(textosDoSimulador).conversa;
+  const { dinheiro, ms, num } = useFormato();
   const { mostrar } = useResultado();
   const [chave, setChave] = useState(inicial.chave);
   const [modelo, setModelo] = useState(inicial.modelo);
@@ -38,20 +41,20 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
     e?.preventDefault();
     const conteudo = texto.trim();
     if (!conteudo || enviando) return;
-    if (!modelo.trim()) return mostrar({ ok: false, titulo: 'Falta o modelo', mensagem: 'Informe o modelo (ou combo) que a conversa vai pedir.' });
+    if (!modelo.trim()) return mostrar({ ok: false, titulo: t.faltaOModelo.titulo, mensagem: t.faltaOModelo.mensagem });
     // Só o que deu certo segue como histórico: a resposta de erro não é fala do modelo.
     const historico = [...mensagens.filter((m) => !m.erro), { papel: 'user' as const, texto: conteudo }];
     setMensagens((atual) => [...atual, { papel: 'user', texto: conteudo }]);
     setTexto('');
     rolarParaOFim();
-    const r = await chamar(() => acaoConversar({ chave, modelo, mensagens: historico.map(({ papel, texto: t }) => ({ papel, texto: t })) }));
+    const r = await chamar(() => acaoConversar({ chave, modelo, mensagens: historico.map(({ papel, texto: fala }) => ({ papel, texto: fala })) }));
     if (!r.ok) {
       setMensagens((atual) => atual.slice(0, -1));
       setTexto(conteudo);
-      return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível enviar', mensagem: r.mensagem });
+      return mostrar({ ok: false, titulo: r.titulo ?? t.naoFoiPossivelEnviar, mensagem: r.mensagem });
     }
     setUltima(r.dados);
-    setMensagens((atual) => [...atual, { papel: 'assistant', texto: r.dados.texto || '(resposta vazia)', erro: !r.dados.ok }]);
+    setMensagens((atual) => [...atual, { papel: 'assistant', texto: r.dados.texto || t.respostaVazia, erro: !r.dados.ok }]);
     rolarParaOFim();
   }
 
@@ -63,7 +66,7 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
   }
 
   if (!chaves.length) {
-    return <Vazio icone="key" titulo="Nenhuma chave ativa" texto="A conversa passa pelo roteador com uma chave: crie uma em Chaves de API." />;
+    return <Vazio icone="key" titulo={t.semChaves.titulo} texto={t.semChaves.texto} />;
   }
 
   return (
@@ -71,29 +74,29 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
       <section className="card play">
         <div className="card__head">
           <div className="card__title">
-            <h2>Conversa de teste</h2>
-            <p>Passa pelo roteador de verdade, com a chave escolhida.</p>
+            <h2>{t.titulo}</h2>
+            <p>{t.texto}</p>
           </div>
           <div className="row row-wrap play__alvo">
-            <Seletor tamanho="sm" rotulo="Chave" valor={chave} aoMudar={setChave} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))} />
-            <SeletorDeModelo tamanho="sm" classe="play__modelo" rotulo="Modelo" valor={modelo} aoMudar={setModelo} vazio="modelo ou combo" fontes={sugestoes} />
+            <Seletor tamanho="sm" rotulo={t.chave} valor={chave} aoMudar={setChave} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))} />
+            <SeletorDeModelo tamanho="sm" classe="play__modelo" rotulo={t.modelo} valor={modelo} aoMudar={setModelo} vazio={t.modeloVazio} fontes={sugestoes} />
           </div>
         </div>
         <div className="card__body play__log" ref={registro} aria-live="polite">
           <div className="msg msg--sys">
             <Icone nome="info" />
-            <span>Vai ao provedor de verdade: gasta do orçamento da chave e aparece em Requisições como &ldquo;conversa de teste&rdquo;.</span>
+            <span>{t.aviso}</span>
           </div>
           {mensagens.map((m, i) => (
             <div key={i} className={`msg ${m.papel === 'user' ? 'msg--user' : 'msg--ai'}${m.erro ? ' msg--err' : ''}`}>
               {m.texto}
             </div>
           ))}
-          {enviando ? <div className="msg msg--ai t-muted">Pensando…</div> : null}
+          {enviando ? <div className="msg msg--ai t-muted">{t.pensando}</div> : null}
         </div>
         <form className="play__input" onSubmit={enviar}>
           <label className="sr-only" htmlFor="conversa-texto">
-            Mensagem
+            {t.mensagem}
           </label>
           <textarea
             className="textarea"
@@ -102,7 +105,7 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
             value={texto}
             onChange={(e) => setTexto(e.currentTarget.value)}
             onKeyDown={aoTeclar}
-            placeholder="Escreva uma mensagem… (Enter envia, Shift+Enter quebra linha)"
+            placeholder={t.escreva}
           />
           <div className="row row-wrap">
             {mensagens.length ? (
@@ -115,12 +118,12 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
                   setUltima(null);
                 }}
               >
-                Nova conversa
+                {t.novaConversa}
               </button>
             ) : null}
             <button type="submit" className="btn btn--primary" disabled={enviando || !texto.trim()}>
               <Icone nome="send" />
-              {enviando ? 'Enviando…' : 'Enviar'}
+              {enviando ? t.enviando : t.enviar}
             </button>
           </div>
         </form>
@@ -129,32 +132,32 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
       <section className="card">
         <div className="card__head">
           <div className="card__title">
-            <h2>Última resposta</h2>
-            <p>O que o roteador anotou desta requisição.</p>
+            <h2>{t.ultima.titulo}</h2>
+            <p>{t.ultima.texto}</p>
           </div>
         </div>
         <div className="card__body">
           {!ultima ? (
-            <Vazio icone="message" titulo="Nenhuma mensagem ainda" texto="Envie uma mensagem para ver a rota, os tokens e o custo." />
+            <Vazio icone="message" titulo={t.ultima.vazio.titulo} texto={t.ultima.vazio.texto} />
           ) : (
             <>
               <dl className="kv">
-                <dt>Resultado</dt>
-                <dd>{ultima.ok ? `respondeu (${ultima.status})` : `recusado (${ultima.status})`}</dd>
-                <dt>Conta</dt>
+                <dt>{t.ultima.resultado}</dt>
+                <dd>{ultima.ok ? t.ultima.respondeu(ultima.status) : t.ultima.recusado(ultima.status)}</dd>
+                <dt>{t.ultima.conta}</dt>
                 <dd className="t-mono">{ultima.conta ?? '—'}</dd>
-                <dt>Modelo</dt>
+                <dt>{t.ultima.modelo}</dt>
                 <dd className="t-mono">{ultima.modeloServido ?? '—'}</dd>
-                <dt>Tokens</dt>
-                <dd>{ultima.entrada === null ? '—' : `${num(ultima.entrada)} entrada · ${num(ultima.saida ?? 0)} saída`}</dd>
-                <dt>Custo</dt>
-                <dd>{ultima.custoUsd === null ? '—' : ultima.custoUsd > 0 ? dinheiro(ultima.custoUsd) : `sem custo por uso (por API seria ${dinheiro(ultima.equivalenteUsd ?? 0)})`}</dd>
-                <dt>Tempo</dt>
+                <dt>{t.ultima.tokens}</dt>
+                <dd>{ultima.entrada === null ? '—' : `${t.ultima.entrada(num(ultima.entrada))} · ${t.ultima.saida(num(ultima.saida ?? 0))}`}</dd>
+                <dt>{t.ultima.custo}</dt>
+                <dd>{ultima.custoUsd === null ? '—' : ultima.custoUsd > 0 ? dinheiro(ultima.custoUsd) : t.ultima.semCusto(dinheiro(ultima.equivalenteUsd ?? 0))}</dd>
+                <dt>{t.ultima.tempo}</dt>
                 <dd>{ms(ultima.latenciaMs)}</dd>
               </dl>
               {ultima.requisicaoId ? (
                 <Link className="link t-sm" href={urlDasRequisicoes({ id: ultima.requisicaoId })}>
-                  Ver em Requisições
+                  {t.ultima.verEmRequisicoes}
                 </Link>
               ) : null}
               <Rastro passos={ultima.rastro} />

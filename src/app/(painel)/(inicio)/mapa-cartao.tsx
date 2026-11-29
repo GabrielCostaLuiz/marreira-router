@@ -3,28 +3,28 @@
 import type { ReactNode } from 'react';
 import { Icone } from '@/components/icone';
 import { Lampada } from '@/components/pecas';
+import { textosDoInicio } from '@/i18n/inicio';
+import { rico } from '@/i18n/rico';
+import { rotulosDoPedido, textosDe } from '@/i18n/servidor';
 
-const LEGENDA = [
-  ['go', 'Ativa'],
-  ['caution', 'Cota alta'],
-  ['hold', 'Em espera'],
-  ['stop', 'Com erro'],
-  ['off', 'Pausada'],
-] as const;
+/** A legenda é a lista dos estados de conta: o nome e a cor de cada um vêm dos rótulos. */
+const LEGENDA = ['ok', 'warn', 'cooldown', 'error', 'paused'] as const;
 
-export function CartaoDoMapa({ children }: { children: ReactNode }) {
+export async function CartaoDoMapa({ children }: { children: ReactNode }) {
+  const [textos, { ESTADO_DA_CONTA }] = await Promise.all([textosDe(textosDoInicio), rotulosDoPedido()]);
+  const t = textos.mapa;
   return (
     <section className="card routemap-card">
       <div className="card__head">
         <div className="card__title">
-          <h2>Por onde o tráfego está indo</h2>
-          <p>Linha colorida: usada nas últimas 24 horas. Passe o mouse num item para ver só a rota dele; clique para abrir.</p>
+          <h2>{t.titulo}</h2>
+          <p>{t.texto}</p>
         </div>
-        <div className="legend" aria-label="Legenda">
-          {LEGENDA.map(([lamp, rotulo]) => (
-            <span key={lamp}>
-              <Lampada tipo={lamp} />
-              {rotulo}
+        <div className="legend" aria-label={t.legenda}>
+          {LEGENDA.map((estado) => (
+            <span key={estado}>
+              <Lampada tipo={ESTADO_DA_CONTA[estado].lamp} />
+              {ESTADO_DA_CONTA[estado].rotulo}
             </span>
           ))}
         </div>
@@ -34,9 +34,7 @@ export function CartaoDoMapa({ children }: { children: ReactNode }) {
       </div>
       <div className="card__foot">
         <Icone nome="info" />
-        <span>
-          Cada conta aparece como <code>provedor@apelido</code>, o mesmo nome que uma chave usa para escolher contas: <code>cc/claude-opus-5-5@principal</code>.
-        </span>
+        <span>{rico(t.rodape)}</span>
       </div>
     </section>
   );

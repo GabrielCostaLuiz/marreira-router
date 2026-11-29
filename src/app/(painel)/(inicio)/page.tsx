@@ -4,8 +4,10 @@ import { Icone, type NomeDoIcone } from '@/components/icone';
 import { MapaDeRotas } from '@/components/mapa-de-rotas';
 import { CabecalhoDaPagina, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
 import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
-import { dec, dinheiro, ms, noFuso, num, pct, plural, tokens } from '@/lib/formato';
-import { ehBloqueioDaPolitica, ESTADO_DA_CONTA, motivoLegivel } from '@/lib/rotulos';
+import { LOCALE } from '@/i18n/idioma';
+import { textosDoInicio } from '@/i18n/inicio';
+import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
+import { ehBloqueioDaPolitica } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
 import { urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
@@ -39,6 +41,9 @@ function Leitura({ icone, rotulo, valor, meta, faisca }: { icone: NomeDoIcone; r
 }
 
 export default async function VisaoGeral({ searchParams }: Props) {
+  const [t, formato, rotulos] = await Promise.all([textosDe(textosDoInicio), formatoDoPedido(), rotulosDoPedido()]);
+  const { dec, dinheiro, ms, noFuso, num, pct, plural, tokens } = formato;
+  const { ESTADO_DA_CONTA, motivoLegivel } = rotulos;
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const periodo: Periodo = periodoDaUrl((await searchParams).periodo);
@@ -46,11 +51,13 @@ export default async function VisaoGeral({ searchParams }: Props) {
   const datas = noFuso(r.fuso);
   const verRequisicoes = pode(usuario.papel, 'requisicoes.ver');
 
-  const hora = Number(new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', hourCycle: 'h23', timeZone: r.fuso }).format(agora));
-  const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
-  const dia = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: r.fuso }).format(agora);
-  const primeiroNome = usuario.nome.split(/\s+/)[0];
-  const nomeDoPeriodo = PERIODOS[periodo].nome;
+  const local = LOCALE[formato.idioma];
+  const hora = Number(new Intl.DateTimeFormat(local, { hour: '2-digit', hourCycle: 'h23', timeZone: r.fuso }).format(agora));
+  const parteDoDia = hora < 12 ? 'manha' : hora < 18 ? 'tarde' : 'noite';
+  const dia = new Intl.DateTimeFormat(local, { weekday: 'long', day: 'numeric', month: 'long', timeZone: r.fuso }).format(agora);
+  const primeiroNome = usuario.nome.split(/\s+/)[0] ?? '';
+  const nomeDoPeriodo = t.periodos[periodo].nome;
+  const rotuloDoPeriodo = t.periodos[periodo].rotulo;
   const rotuloDoBalde = (i: number, valor: string) => `${datas.diaHora(r.inicioMs + i * r.passoMs)} · ${valor}`;
   const variacao = r.totalAnterior ? ((r.total - r.totalAnterior) / r.totalAnterior) * 100 : null;
   const sobra = r.equivalente - r.custo;
@@ -60,18 +67,18 @@ export default async function VisaoGeral({ searchParams }: Props) {
       <TrocaNaUrl ativo={periodo}>
         <CabecalhoDaPagina
           sobretitulo={dia.charAt(0).toUpperCase() + dia.slice(1)}
-          titulo={`${saudacao}, ${primeiroNome}.`}
+          titulo={t.saudacao[parteDoDia](primeiroNome)}
           descricao={
             <>
-              O roteador atendeu {num(r.total)} {r.total === 1 ? 'pedido' : 'pedidos'} {nomeDoPeriodo}
-              {r.sucesso !== null ? `, ${dec(r.sucesso)}% com sucesso` : ''}. {r.atencao.length ? `${plural(r.atencao.length, 'coisa pede', 'coisas pedem')} você agora.` : 'Nada pede você agora.'}
+              {t.descricao.atendeu(plural(r.total, ...t.plural.pedido), nomeDoPeriodo, r.sucesso === null ? null : dec(r.sucesso))}{' '}
+              {r.atencao.length ? t.descricao.pedem(plural(r.atencao.length, ...t.plural.coisaPede)) : t.descricao.nada}
             </>
           }
           acoes={
-            <nav className="seg" aria-label="Período">
+            <nav className="seg" aria-label={t.periodoRotulo}>
               {(Object.keys(PERIODOS) as Periodo[]).map((p) => (
                 <LinkDaTroca key={p} alvo={p} href={p === '24h' ? '/' : `/?periodo=${p}`}>
-                  {PERIODOS[p].rotulo}
+                  {t.periodos[p].rotulo}
                 </LinkDaTroca>
               ))}
             </nav>
@@ -79,47 +86,47 @@ export default async function VisaoGeral({ searchParams }: Props) {
         />
         <CorpoDaTroca esqueletos={Object.fromEntries((Object.keys(PERIODOS) as Periodo[]).map((p) => [p, <EsqueletoDoCorpoDaVisaoGeral key={p} periodo={p} />]))}>
 
-          <section className="readouts" aria-label={`Indicadores ${nomeDoPeriodo}`}>
+          <section className="readouts" aria-label={t.indicadores(nomeDoPeriodo)}>
             <Leitura
               icone="activity"
-              rotulo={`Requisições · ${PERIODOS[periodo].rotulo}`}
+              rotulo={`${t.leituras.requisicoes} · ${rotuloDoPeriodo}`}
               valor={num(r.total)}
-              meta={variacao === null ? 'sem período anterior para comparar' : <><span className={variacao >= 0 ? 't-go' : 't-stop'}>{variacao >= 0 ? '▲' : '▼'} {pct(Math.abs(variacao))}</span> vs. o período anterior</>}
-              faisca={<Faisca valores={r.series.requisicoes} rotulos={r.series.requisicoes.map((v, i) => rotuloDoBalde(i, `${num(v)} req`))} descricao={`Requisições por intervalo ${nomeDoPeriodo}`} />}
+              meta={variacao === null ? t.leituras.semAnterior : <><span className={variacao >= 0 ? 't-go' : 't-stop'}>{variacao >= 0 ? '▲' : '▼'} {pct(Math.abs(variacao))}</span> {t.leituras.contraOAnterior}</>}
+              faisca={<Faisca valores={r.series.requisicoes} rotulos={r.series.requisicoes.map((v, i) => rotuloDoBalde(i, t.faisca.intervaloRequisicoes(num(v))))} descricao={t.faisca.requisicoes(nomeDoPeriodo)} />}
             />
             <Leitura
               icone="check"
-              rotulo="Entregues com sucesso"
+              rotulo={t.leituras.sucesso}
               valor={r.sucesso === null ? '—' : <>{dec(r.sucesso)}<small>%</small></>}
-              meta={`${plural(r.desvios, 'falha absorvida', 'falhas absorvidas')} por desvio${r.bloqueadas ? ` · ${num(r.bloqueadas)} bloqueada(s) pela política` : ''}`}
-              faisca={<Faisca cor="var(--go)" valores={r.series.sucesso} rotulos={r.series.sucesso.map((v, i) => rotuloDoBalde(i, `${dec(v)}% com sucesso`))} descricao="Taxa de sucesso por intervalo" />}
+              meta={`${t.leituras.falhasAbsorvidas(plural(r.desvios, ...t.plural.falhaAbsorvida))}${r.bloqueadas ? ` · ${t.leituras.bloqueadas(num(r.bloqueadas))}` : ''}`}
+              faisca={<Faisca cor="var(--go)" valores={r.series.sucesso} rotulos={r.series.sucesso.map((v, i) => rotuloDoBalde(i, t.faisca.intervaloSucesso(dec(v))))} descricao={t.faisca.sucesso} />}
             />
             <Leitura
               icone="clock"
-              rotulo="Latência p95"
+              rotulo={t.leituras.latencia}
               valor={r.p95 === null ? '—' : ms(r.p95)}
-              meta={r.primeiroToken === null ? 'sem primeiro token medido' : `primeiro token em ${ms(r.primeiroToken)} (mediana)`}
-              faisca={<Faisca cor="var(--info)" valores={r.series.p95} rotulos={r.series.p95.map((v, i) => rotuloDoBalde(i, v ? `p95 ${ms(v)}` : 'sem requisições'))} descricao="Latência p95 por intervalo" />}
+              meta={r.primeiroToken === null ? t.leituras.semPrimeiroToken : t.leituras.primeiroToken(ms(r.primeiroToken))}
+              faisca={<Faisca cor="var(--info)" valores={r.series.p95} rotulos={r.series.p95.map((v, i) => rotuloDoBalde(i, v ? t.faisca.intervaloP95(ms(v)) : t.faisca.intervaloSemRequisicoes))} descricao={t.faisca.p95} />}
             />
             <Leitura
               icone="zap"
-              rotulo={`Tokens · ${PERIODOS[periodo].rotulo}`}
+              rotulo={`${t.leituras.tokens} · ${rotuloDoPeriodo}`}
               valor={tokens(r.tokens)}
-              meta={r.cachePct === null ? 'sem uso relatado' : `${pct(r.cachePct)} da entrada veio do cache de prompt`}
-              faisca={<Faisca valores={r.series.tokens} rotulos={r.series.tokens.map((v, i) => rotuloDoBalde(i, `${tokens(v)} tokens`))} descricao="Tokens por intervalo" />}
+              meta={r.cachePct === null ? t.leituras.semUso : t.leituras.doCache(pct(r.cachePct))}
+              faisca={<Faisca valores={r.series.tokens} rotulos={r.series.tokens.map((v, i) => rotuloDoBalde(i, t.faisca.intervaloTokens(tokens(v))))} descricao={t.faisca.tokens} />}
             />
             <Leitura
               icone="dollar"
-              rotulo={`Custo variável · ${PERIODOS[periodo].rotulo}`}
+              rotulo={`${t.leituras.custo} · ${rotuloDoPeriodo}`}
               valor={dinheiro(r.custo)}
-              meta={`${dinheiro(r.equivalente)} se fosse tudo por API`}
-              faisca={<Faisca cor="var(--caution)" valores={r.series.custo} rotulos={r.series.custo.map((v, i) => rotuloDoBalde(i, dinheiro(v)))} descricao="Custo variável por intervalo" />}
+              meta={t.leituras.seFosseApi(dinheiro(r.equivalente))}
+              faisca={<Faisca cor="var(--caution)" valores={r.series.custo} rotulos={r.series.custo.map((v, i) => rotuloDoBalde(i, dinheiro(v)))} descricao={t.faisca.custo} />}
             />
             <Leitura
               icone="plug"
-              rotulo="Contas conectadas"
+              rotulo={t.leituras.contas}
               valor={num(r.contas.total)}
-              meta={`${r.contas.contagem.ok ?? 0} ativas · ${r.contas.contagem.cooldown ?? 0} em espera · ${r.contas.contagem.error ?? 0} com erro`}
+              meta={[t.leituras.ativas(r.contas.contagem.ok ?? 0), t.leituras.emEspera(r.contas.contagem.cooldown ?? 0), t.leituras.comErro(r.contas.contagem.error ?? 0)].join(' · ')}
             />
           </section>
 
@@ -127,8 +134,8 @@ export default async function VisaoGeral({ searchParams }: Props) {
             <section className="card">
               <div className="card__head">
                 <div className="card__title">
-                  <h2>O que pede você agora</h2>
-                  <p>{r.atencao.length ? 'Resolva daqui mesmo; o resto o roteador já contornou sozinho.' : 'Nenhuma conta com erro, em espera ou perto do limite.'}</p>
+                  <h2>{t.atencao.titulo}</h2>
+                  <p>{r.atencao.length ? t.atencao.comItens : t.atencao.semItens}</p>
                 </div>
               </div>
               <div className="card__body">
@@ -155,7 +162,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
                     })}
                   </ul>
                 ) : (
-                  <Vazio icone="check" titulo="Tudo em ordem" texto="Quando algo precisar de você, aparece aqui." />
+                  <Vazio icone="check" titulo={t.atencao.vazio.titulo} texto={t.atencao.vazio.texto} />
                 )}
               </div>
             </section>
@@ -172,11 +179,11 @@ export default async function VisaoGeral({ searchParams }: Props) {
             <section className="card">
               <div className="card__head">
                 <div className="card__title">
-                  <h2>Cotas que acabam primeiro</h2>
-                  <p>Contas com mais uso na janela atual.</p>
+                  <h2>{t.cotas.titulo}</h2>
+                  <p>{t.cotas.texto}</p>
                 </div>
                 <Link className="btn btn--ghost btn--sm" href="/provedores">
-                  Todas
+                  {t.cotas.todas}
                   <Icone nome="chevron-right" />
                 </Link>
               </div>
@@ -197,31 +204,32 @@ export default async function VisaoGeral({ searchParams }: Props) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="t-sm t-faint">Nenhuma conta com cota por janela lida ainda.</p>
+                  <p className="t-sm t-faint">{t.cotas.vazio}</p>
                 )}
               </div>
             </section>
             <section className="card">
               <div className="card__head">
                 <div className="card__title">
-                  <h2>Quanto o roteador poupou</h2>
-                  <p>Pelo preço de referência de cada modelo, {nomeDoPeriodo}.</p>
+                  <h2>{t.poupou.titulo}</h2>
+                  <p>{t.poupou.texto(nomeDoPeriodo)}</p>
                 </div>
               </div>
               <div className="card__body">
                 <div className="savings">
                   <div>
-                    <span className="t-label">Se fosse tudo por API</span>
+                    <span className="t-label">{t.poupou.seFosseApi}</span>
                     <strong className="t-display">{dinheiro(r.equivalente)}</strong>
                   </div>
                   <div>
-                    <span className="t-label">Custo variável real</span>
+                    <span className="t-label">{t.poupou.custoReal}</span>
                     <strong className="t-display t-lamp">{dinheiro(r.custo)}</strong>
                   </div>
                 </div>
-                <BarrasHorizontais itens={r.economia} formatar={dinheiro} cor="var(--series-3)" />
+                {/* O servidor entrega a economia sempre na ordem assinatura, conta grátis, modelo local: o nome vem do dicionário. */}
+                <BarrasHorizontais itens={r.economia.map((e, i) => ({ ...e, rotulo: t.poupou.fontes[i] ?? e.rotulo }))} formatar={dinheiro} cor="var(--series-3)" />
                 <p className="t-xs t-faint">
-                  {sobra > 0 ? `${dinheiro(sobra)} que não saíram do bolso. ` : ''}Assinatura, conta grátis e modelo local contam como custo variável zero; o valor é o que custaria a mesma chamada por API.
+                  {sobra > 0 ? `${t.poupou.sobra(dinheiro(sobra))} ` : ''}{t.poupou.nota}
                 </p>
               </div>
             </section>
@@ -231,11 +239,11 @@ export default async function VisaoGeral({ searchParams }: Props) {
             <section className="card">
               <div className="card__head">
                 <div className="card__title">
-                  <h2>Últimos pedidos</h2>
-                  <p>Com a rota que cada um tomou.</p>
+                  <h2>{t.pedidos.titulo}</h2>
+                  <p>{t.pedidos.texto}</p>
                 </div>
                 <Link className="btn btn--ghost btn--sm" href="/requisicoes">
-                  Ver todos
+                  {t.pedidos.verTodos}
                   <Icone nome="chevron-right" />
                 </Link>
               </div>
@@ -244,18 +252,18 @@ export default async function VisaoGeral({ searchParams }: Props) {
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>Hora</th>
-                        <th>Cliente</th>
-                        <th>Pedido → rota</th>
-                        <th>Status</th>
-                        <th className="num">Latência</th>
+                        <th>{t.pedidos.colunas.hora}</th>
+                        <th>{t.pedidos.colunas.cliente}</th>
+                        <th>{t.pedidos.colunas.rota}</th>
+                        <th>{t.pedidos.colunas.status}</th>
+                        <th className="num">{t.pedidos.colunas.latencia}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {r.recentes.map((q) => (
                         <tr key={q.id} className="is-clickable">
                           <td className="t-mono t-nowrap">
-                            <Link className="linha-link" href={urlDasRequisicoes({ id: q.id })} aria-label={`Abrir a requisição ${q.id}`}>
+                            <Link className="linha-link" href={urlDasRequisicoes({ id: q.id })} aria-label={t.pedidos.abrir(q.id)}>
                               {datas.hora(q.em)}
                             </Link>
                           </td>
@@ -264,8 +272,8 @@ export default async function VisaoGeral({ searchParams }: Props) {
                             <span className="route-inline">
                               <span className="t-mono t-faint">{q.pedido}</span>
                               <Icone nome="chevron-right" />
-                              {q.conta ? <span className="t-mono">{q.conta}</span> : <span className="t-stop" title={motivoLegivel(q.motivoDoBloqueio)}>{ehBloqueioDaPolitica(q.motivoDoBloqueio) ? 'bloqueada' : 'falhou'}</span>}
-                              {q.tentativas > 1 ? <span className="badge badge--hold">{plural(q.tentativas - 1, 'desvio', 'desvios')}</span> : null}
+                              {q.conta ? <span className="t-mono">{q.conta}</span> : <span className="t-stop" title={motivoLegivel(q.motivoDoBloqueio)}>{ehBloqueioDaPolitica(q.motivoDoBloqueio) ? t.pedidos.bloqueada : t.pedidos.falhou}</span>}
+                              {q.tentativas > 1 ? <span className="badge badge--hold">{plural(q.tentativas - 1, ...t.plural.desvio)}</span> : null}
                             </span>
                           </td>
                           <td>
@@ -279,7 +287,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
                 </div>
               ) : (
                 <div className="card__body">
-                  <Vazio icone="list" titulo="Nenhum pedido ainda" texto="Aponte um cliente para o /v1 com uma chave; os pedidos aparecem aqui." />
+                  <Vazio icone="list" titulo={t.pedidos.vazio.titulo} texto={t.pedidos.vazio.texto} />
                 </div>
               )}
             </section>
