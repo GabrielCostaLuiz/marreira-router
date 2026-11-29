@@ -17,11 +17,14 @@ import {
 } from '@/upstream';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
+import { unicoNoProcesso } from '@/server/unico';
 import { CredencialIlegivel, garantirTokenValido, lerCredenciais } from '@/server/proxy/credenciais';
 import { Recusa, type Ator } from './acao';
 
 const VALIDADE_DA_LISTA_MS = 5 * 60_000;
-const listas = new Map<string, { em: number; vozes: VozDaConta[] }>();
+// Uma por processo (ver `unico.ts`): clonar voz passa por uma rota e listar por uma ação, cada uma numa cópia deste
+// módulo. Com um mapa por cópia, a voz clonada só aparecia na lista 5 minutos depois.
+const listas = unicoNoProcesso('vozes-da-conta', () => new Map<string, { em: number; vozes: VozDaConta[] }>());
 
 /** Para os testes e para quem muda as vozes de uma conta (clonar, criar, apagar). */
 export function esquecerVozes(contaId?: string): void {

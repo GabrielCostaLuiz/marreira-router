@@ -10,12 +10,17 @@ import { getExecutor, logParaOMotor } from '@/upstream';
 import { logDaArea } from '@/lib/log';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
+import { unicoNoProcesso } from '@/server/unico';
 
 const log = logDaArea('credenciais');
 const VALIDADE_MS = 30_000;
 
-const cache = new Map<string, { dados: Uint8Array; dataKeyId: number; ate: number }>();
-const renovando = new Map<string, Promise<Renovacao>>();
+// Um por processo (ver `unico.ts`): a troca de credencial vem de uma ação do painel, a renovação vem do proxy e da
+// tarefa de fundo, cada um numa cópia deste módulo. `renovando` é o que impede duas renovações da mesma conta.
+const { cache, renovando } = unicoNoProcesso('credenciais-do-proxy', () => ({
+  cache: new Map<string, { dados: Uint8Array; dataKeyId: number; ate: number }>(),
+  renovando: new Map<string, Promise<Renovacao>>(),
+}));
 
 export class CredencialIlegivel extends Error {}
 

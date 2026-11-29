@@ -5,6 +5,7 @@ import type { PassoDoRastro } from '@/engine/tipos';
 import { Prisma } from '@/generated/prisma/client';
 import { logDaArea } from '@/lib/log';
 import { aceitoPeloBanco, db } from '@/server/db';
+import { unicoNoProcesso } from '@/server/unico';
 import { inicioDoDiaEDoMes } from './chave';
 
 const log = logDaArea('registro');
@@ -54,22 +55,27 @@ export function novoIdDeRequisicao(): string {
   return `req_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
 }
 
-let fila: Registro[] = [];
-let temporizador: ReturnType<typeof setTimeout> | null = null;
-/** As gravações em fila, uma depois da outra: quem chama `descarregarRegistros` espera também o lote que já ia. */
-let emSerie: Promise<void> = Promise.resolve();
+// Uma fila por processo (ver `unico.ts`): quem enfileira é o proxy, e quem manda gravar tudo no desligamento é a
+// instrumentação, noutra cópia deste módulo. Com uma fila por cópia, o desligamento esvaziava a dele (vazia) e o último
+// segundo de requisições do proxy se perdia a cada deploy.
+const estado = unicoNoProcesso('registro', () => ({
+  fila: [] as Registro[],
+  temporizador: null as ReturnType<typeof setTimeout> | null,
+  /** As gravações em fila, uma depois da outra: quem chama `descarregarRegistros` espera também o lote que já ia. */
+  emSerie: Promise.resolve() as Promise<void>,
+  /** No desligamento cada registro vai ao banco na hora: o lote de 1 s se perderia com a saída do processo. */
+  imediato: false,
+}));
 
-/** No desligamento cada registro vai ao banco na hora: o lote de 1 s se perderia com a saída do processo. */
-let imediato = false;
 export function gravarRegistroNaHora(ligado = true): void {
-  imediato = ligado;
+  estado.imediato = ligado;
 }
 
 export function registrar(r: Registro): void {
   // Nome do modelo e User-Agent vêm do cliente, a mensagem de erro vem do provedor: ver `aceitoPeloBanco`.
-  fila.push(aceitoPeloBanco(r));
-  if (imediato || fila.length >= LOTE_MAXIMO) void descarregarRegistros();
-  else temporizador ??= setTimeout(() => void descarregarRegistros(), INTERVALO_MS);
+  estado.fila.push(aceitoPeloBanco(r));
+  if (estado.imediato || estado.fila.length >= LOTE_MAXIMO) void descarregarRegistros();
+  else estado.temporizador ??= setTimeout(() => void descarregarRegistros(), INTERVALO_MS);
 }
 
 /**
@@ -78,15 +84,15 @@ export function registrar(r: Registro): void {
  * da demonstração) seguia com parte do registro ainda a caminho.
  */
 export function descarregarRegistros(): Promise<void> {
-  emSerie = emSerie.then(gravarFila, gravarFila);
-  return emSerie;
+  estado.emSerie = estado.emSerie.then(gravarFila, gravarFila);
+  return estado.emSerie;
 }
 
 async function gravarFila(): Promise<void> {
-  if (temporizador) clearTimeout(temporizador);
-  temporizador = null;
-  const lote = fila;
-  fila = [];
+  if (estado.temporizador) clearTimeout(estado.temporizador);
+  estado.temporizador = null;
+  const lote = estado.fila;
+  estado.fila = [];
   if (!lote.length) return;
   try {
     await db().$transaction(operacoes(lote));

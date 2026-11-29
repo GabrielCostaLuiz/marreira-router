@@ -9,6 +9,7 @@ import { esquemaAcao, esquemaCondicoes, type Regra } from '@/engine/regras';
 import type { Chave, Foto } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
 import { db } from '@/server/db';
+import { unicoNoProcesso } from '@/server/unico';
 
 const log = logDaArea('foto');
 const VALIDADE_MS = 10_000;
@@ -25,8 +26,8 @@ export type FotoDoServidor = {
   tiradaEm: number;
 };
 
-let atual: FotoDoServidor | null = null;
-let carregando: Promise<FotoDoServidor> | null = null;
+// Um por processo (ver `unico.ts`): quem invalida é a ação do painel, e quem lê é o proxy, noutra cópia deste módulo.
+const estado = unicoNoProcesso('foto', () => ({ atual: null as FotoDoServidor | null, carregando: null as Promise<FotoDoServidor> | null, geracao: 0 }));
 
 function lerJson<T>(esquema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, valor: unknown, onde: string): T | null {
   const r = esquema.safeParse(valor);
@@ -123,21 +124,29 @@ async function tirarFoto(): Promise<FotoDoServidor> {
 
 /** A foto atual (do cache, se ainda válida). Carregamentos concorrentes compartilham a mesma leitura do banco. */
 export async function obterFoto(): Promise<FotoDoServidor> {
-  if (atual && Date.now() - atual.tiradaEm < VALIDADE_MS) return atual;
-  carregando ??= tirarFoto()
-    .then((nova) => {
-      atual = nova;
-      return nova;
-    })
-    .finally(() => {
-      carregando = null;
-    });
-  return carregando;
+  if (estado.atual && Date.now() - estado.atual.tiradaEm < VALIDADE_MS) return estado.atual;
+  if (!estado.carregando) {
+    // Leitura que começou ANTES de uma invalidação não vira a foto guardada: ela pode ter lido o banco antes da
+    // gravação que motivou a invalidação, e ficaria valendo pelo prazo inteiro.
+    const geracao = estado.geracao;
+    const leitura = tirarFoto()
+      .then((nova) => {
+        if (estado.geracao === geracao) estado.atual = nova;
+        return nova;
+      })
+      .finally(() => {
+        if (estado.carregando === leitura) estado.carregando = null;
+      });
+    estado.carregando = leitura;
+  }
+  return estado.carregando;
 }
 
 /** Quem grava configuração chama isto: a próxima requisição lê do banco de novo. */
 export function invalidarFoto(): void {
-  atual = null;
+  estado.atual = null;
+  estado.carregando = null;
+  estado.geracao += 1;
 }
 
 /** Converte uma linha de ApiKey para o tipo do motor. Json fora da forma vira o padrão mais restrito. */

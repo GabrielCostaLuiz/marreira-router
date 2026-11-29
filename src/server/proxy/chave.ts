@@ -7,10 +7,18 @@ import { pareceChaveDeApi } from '@/server/chaves-de-api';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { chaveDoBanco } from '@/server/foto';
+import { unicoNoProcesso } from '@/server/unico';
 
 const VALIDADE_MS = 15_000;
 export const LIMITE_DO_CACHE = 5_000;
-const cache = new Map<string, { chave: Chave | null; ate: number }>();
+// Um por processo (ver `unico.ts`): quem revoga é a ação do painel, e quem autentica é o proxy, noutra cópia deste
+// módulo. Com um mapa por cópia, a chave revogada seguia valendo no proxy até o prazo vencer.
+const { cache, gastos, gastoPendente } = unicoNoProcesso('chaves-do-proxy', () => ({
+  cache: new Map<string, { chave: Chave | null; ate: number }>(),
+  gastos: new Map<string, { diaUsd: number; mesUsd: number; ate: number }>(),
+  /** Gasto ainda não descarregado no UsageDaily (o registro grava em lote): somado ao que veio do banco. */
+  gastoPendente: new Map<string, number>(),
+}));
 
 export function extrairChave(headers: Headers): string | null {
   const autorizacao = headers.get('authorization');
@@ -56,10 +64,6 @@ export async function autenticar(headers: Headers, agora = Date.now()): Promise<
 export function esquecerChaves(): void {
   cache.clear();
 }
-
-const gastos = new Map<string, { diaUsd: number; mesUsd: number; ate: number }>();
-/** Gasto ainda não descarregado no UsageDaily (o registro grava em lote): somado ao que veio do banco. */
-const gastoPendente = new Map<string, number>();
 
 function inicioDoDiaEDoMes(agora: number, fuso: string): { dia: string; mes: string } {
   const data = new Intl.DateTimeFormat('en-CA', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(agora));
