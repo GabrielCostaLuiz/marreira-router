@@ -12,6 +12,7 @@ import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 import { CABECALHOS } from '../cabecalhos';
 
+/** `criadaEm` já vem escrita no fuso da instância. */
 type Chave = { id: string; nome: string | null; criadaEm: string | null; sincronizada: boolean; tipo: string };
 
 type Fluxo =
@@ -21,7 +22,6 @@ type Fluxo =
   | { tipo: 'remover'; chave: Chave }
   | null;
 
-const data = (iso: string | null) => (iso ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(iso)) : 'data desconhecida');
 
 function Cartao({ titulo, descricao, children }: { titulo: string; descricao: ReactNode; children: ReactNode }) {
   return (
@@ -156,7 +156,7 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
                   <span className="stack-2">
                     <strong>{c.nome ?? 'Sem nome'}</strong>
                     <span className="t-xs t-faint">
-                      Cadastrada em {data(c.criadaEm)} · {c.sincronizada ? 'sincronizada na nuvem do aparelho' : 'só neste aparelho'}
+                      {c.criadaEm ? `Cadastrada em ${c.criadaEm}` : 'Data de cadastro desconhecida'} · {c.sincronizada ? 'sincronizada na nuvem do aparelho' : 'só neste aparelho'}
                     </span>
                   </span>
                 </span>

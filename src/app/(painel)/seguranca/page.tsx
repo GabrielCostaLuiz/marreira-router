@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { noFuso } from '@/lib/formato';
 import { db } from '@/server/db';
 import { exigirSessao } from '@/server/auth/sessao';
+import { obterFoto } from '@/server/foto';
 import { PainelDeSeguranca } from './painel';
 
 export const metadata: Metadata = { title: 'Segurança da conta' };
@@ -8,10 +10,11 @@ export const metadata: Metadata = { title: 'Segurança da conta' };
 export default async function Seguranca() {
   const usuario = await exigirSessao();
   const chaves = await db().passkey.findMany({ where: { userId: usuario.id }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, createdAt: true, deviceType: true, backedUp: true } });
+  const datas = noFuso((await obterFoto()).configuracao.prefs.tz);
   return (
     <PainelDeSeguranca
       doisFatores={usuario.doisFatores}
-      chaves={chaves.map((c) => ({ id: c.id, nome: c.name, criadaEm: c.createdAt?.toISOString() ?? null, sincronizada: c.backedUp, tipo: c.deviceType }))}
+      chaves={chaves.map((c) => ({ id: c.id, nome: c.name, criadaEm: c.createdAt ? datas.dataLonga(c.createdAt) : null, sincronizada: c.backedUp, tipo: c.deviceType }))}
     />
   );
 }
