@@ -262,3 +262,40 @@ declare module '@/shared/utils/ssrfGuard.js' {
   /** O mesmo, resolvendo o nome no DNS: nome que aponta para endereço interno também lança. */
   export function assertPublicUrlResolved(url: string): Promise<void>;
 }
+
+// ─── RTK (só o que `src/upstream/rtk.ts` e o teste dele usam) ─────────
+
+declare module 'open-sse/rtk/constants.js' {
+  export const LS_NOISE_DIRS: string[];
+}
+declare module 'open-sse/rtk/filters/find.js' {
+  export function find(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/gitDiff.js' {
+  export function gitDiff(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/gitLog.js' {
+  export function gitLog(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/grep.js' {
+  export function grep(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/ls.js' {
+  export function ls(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/searchList.js' {
+  export const SEARCH_LIST_HEADER_RE: RegExp;
+  export function searchList(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/smartTruncate.js' {
+  export function smartTruncate(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/gitStatus.js' {
+  export function gitStatus(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/tree.js' {
+  export function tree(texto: string): string;
+}
+declare module 'open-sse/rtk/filters/buildOutput.js' {
+  export function buildOutput(texto: string): string;
+}
