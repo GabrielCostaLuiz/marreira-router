@@ -29,6 +29,21 @@ describe('estado vivo: gravação em série', () => {
   });
 });
 
+describe('estado vivo: texto vindo de fora', () => {
+  it('modelo com NUL e erro com meio emoji chegam ao banco limpos (senão o Postgres recusa a gravação inteira)', async () => {
+    const gravadas: Array<Record<string, unknown>> = [];
+    const estado = new EstadoVivo(async (_conta, dados) => void gravadas.push(dados));
+    // O nome do modelo vem do cliente; a mensagem, do provedor, cortada no meio de um emoji.
+    estado.registrarFalha('c1', { cooldownAte: Date.now() + 60_000, ultimoErro: 'cota esgotada 😀'.slice(0, -1), porModelo: true }, false, 'gpt\u0000-5');
+    await estado.descarregar();
+
+    expect(gravadas).toHaveLength(1);
+    const texto = JSON.stringify(gravadas[0]);
+    expect(texto).not.toMatch(/\\u0000|\\ud83d/);
+    expect(gravadas[0]).toMatchObject({ lastError: 'cota esgotada �', modelCooldowns: { 'gpt-5': { erro: 'cota esgotada �' } } });
+  });
+});
+
 describe('estado vivo: espera por modelo', () => {
   const conta = (esperasPorModelo: Record<string, { ate: number; erro: string }> = {}) => ({
     id: 'c1', provedorId: 'cc', alias: 'a', rotulo: 'a', tags: [], prioridade: 1, peso: 100, status: 'ok' as const,
