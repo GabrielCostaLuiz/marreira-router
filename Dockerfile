@@ -7,7 +7,7 @@
 #               redefine senha (scripts/redefinir-senha.sh)
 #   app       → só o servidor standalone, os estáticos (.next/static e public/) e o worker do DeepSeek (o motor o carrega do disco em runtime)
 #
-# Uso: docker-compose.prod.yml + scripts/deploy.sh (ver README, "Produção").
+# Uso: docker-compose.prod.yml + scripts/deploy.sh (ver README.pt-BR.md, "Produção").
 
 ARG NODE_IMAGE=node:24-alpine
 
