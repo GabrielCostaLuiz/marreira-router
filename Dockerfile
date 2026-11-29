@@ -55,6 +55,10 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 # Estáticos servidos pela raiz (os logotipos dos provedores em /logos/): o standalone não leva o public/ sozinho.
 COPY --from=build --chown=node:node /app/public ./public
+# A licença e os avisos do que a imagem leva de terceiros (o motor do 9router vai dentro do bundle).
+COPY --from=build --chown=node:node /app/LICENSE /app/THIRD_PARTY_NOTICES.md ./
+COPY --from=build --chown=node:node /app/licenses ./licenses
+COPY --from=build --chown=node:node /app/vendor/9router/LICENSE ./licenses/MIT-9router.txt
 # O motor do 9router abre o worker do DeepSeek pelo caminho no disco (src/upstream/shims/dataDir.ts), fora do bundle.
 COPY --from=build --chown=node:node /app/vendor/9router/open-sse/lib/deepseek-pow-worker.mjs /app/vendor/9router/open-sse/lib/deepseek-pow-hash.js ./vendor/9router/open-sse/lib/
 # "type": "module" SÓ nesta pasta da imagem (só tem o worker e o hash): sem ele o Node avisa no log a cada worker. O

@@ -2,7 +2,15 @@
   "name": "marreira-router",
   "version": "0.1.0",
   "private": true,
-  "description": "Marreira Router: roteador de IA self-hosted, um endpoint compatível com OpenAI/Anthropic/Gemini sobre várias contas de vários provedores",
+  "description": "Self-hosted AI router: one endpoint compatible with OpenAI, Anthropic and Gemini over many accounts of many providers",
+  "license": "MIT",
+  "author": "Paulo Marreira",
+  "homepage": "https://github.com/marreiradigital/marreira-router#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marreiradigital/marreira-router.git"
+  },
+  "bugs": "https://github.com/marreiradigital/marreira-router/issues",
   "packageManager": "pnpm@11.8.0",
   "engines": {
     "node": ">=24.14.0"
