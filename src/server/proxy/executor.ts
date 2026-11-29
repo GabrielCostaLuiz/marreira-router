@@ -28,7 +28,6 @@ import {
   comTentativa,
   desembrulharSseGemini,
   detectFormatByEndpoint,
-  estimateInputTokens,
   FORMATS,
   handleChatCore,
   juntarSseGemini,
@@ -70,6 +69,7 @@ import {
 } from './pedido-http';
 import { novoIdDeRequisicao, registrar, type Registro, type Tentativa } from './registro';
 import { respostaDeErro } from './respostas';
+import { medirCorpo, tokensEstimados } from './tamanho';
 
 const log = logDaArea('proxy');
 
@@ -231,7 +231,8 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   const userAgent = request.headers.get('user-agent') ?? '';
   const sessao = sessaoDoPedido(request.headers.get('x-mr-session'), () => sessaoDoCliente(cabecalhos, corpo));
   fases.fechar('snapshot');
-  const tokensDeEntrada = estimateInputTokens(corpo);
+  const tamanho = medirCorpo(corpo);
+  const tokensDeEntrada = tokensEstimados(tamanho);
   fases.fechar('tokens');
   const gasto = await gastoDaChave(chave.id, foto.padroes.fuso, agora);
   fases.fechar('budget');

@@ -55,6 +55,9 @@ lê, decifra só na tentativa e renova antes de expirar.
 - **Diagnóstico só com a chave liberada** (`seguranca.diagnostico`, 27/11/2026): `X-MR-Dry-Run` sem ele é 403
   `diagnostico_desligado` (nunca ignorado: a chamada iria ao provedor), e `X-MR-Explain` sem ele só não devolve o rastro.
   O plano do dry-run passa por `planoParaOCliente`: conta fora do escopo da chave não aparece (o Simulador mostra).
+- **Estimativa de tokens é de `tamanho.ts`** (29/11/2026), não a do motor: a dele conta o base64 da imagem como texto, e um
+  print de 600 KB (165 mil "tokens") deixava o pedido sem conta na rota, pelo contexto. Mídia vale 1.600 fixos. É a mesma
+  no planejador, no limitador, no `count_tokens` da Anthropic e no `countTokens` do Gemini.
 - **Desempenho se mede antes de mexer** (`pnpm carga`, 29/11/2026): as fases saem de `fases.ts` e voltam no `Server-Timing`
   de quem manda `X-MR-Explain`. Autenticar, foto, orçamento e credencial custam ~0,1 ms cada (já têm cache): não são
   gargalo. O que cresce com o corpo é interpretar o JSON (~3,5 ms/MB), o motor até o provedor (~20 ms/MB) e o
