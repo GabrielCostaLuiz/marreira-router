@@ -358,19 +358,22 @@ async function gravarCredencialDaConta(conta: Awaited<ReturnType<typeof contaOuR
 /**
  * Remove a conta do cofre e de tudo que a cita: chaves com contas escolhidas (se era a única do provedor, a chave
  * perde o acesso a ele, nunca ganha "todas"), pools (o banco apaga a participação) e combos/modelos virtuais. Um
- * estágio ou alvo que ficaria SEM conta recusa a remoção: virar "o provedor inteiro" ampliaria o acesso calado.
+ * estágio, alvo ou POOL que ficaria SEM conta recusa a remoção: virar "o provedor inteiro" ampliaria o acesso calado,
+ * e pool vazio (que o formulário de pool nunca deixa gravar) deixaria sem rota o combo, o modelo virtual e a chave que
+ * apontam para ele.
  */
 export async function removerConta(id: string, ator: Ator) {
   const conta = await contaOuRecusa(id);
   const ref = refDaConta(conta.providerId, conta.alias);
-  const [estagios, virtuais, chaves, pools] = await Promise.all([
+  const [estagios, virtuais, chaves, pools, poolsSoComEla] = await Promise.all([
     db().comboStage.findMany(),
     db().virtualModel.findMany(),
     db().apiKey.findMany({ where: { status: 'active' } }),
     db().poolMember.count({ where: { accountId: id } }),
+    db().pool.findMany({ where: { members: { some: { accountId: id }, every: { accountId: id } } }, select: { name: true }, orderBy: { name: 'asc' } }),
   ]);
 
-  const bloqueios: string[] = [];
+  const bloqueios: string[] = poolsSoComEla.map((p) => `pool ${p.name}`);
   const estagiosNovos: Array<{ id: string; target: object }> = [];
   for (const e of estagios) {
     const alvo = esquemaAlvo.safeParse(e.target);
@@ -388,11 +391,11 @@ export async function removerConta(id: string, ator: Ator) {
       const ids = a.ids.filter((x) => x !== id);
       return ids.length ? [{ type: 'accounts' as const, ids }] : [];
     });
-    if (!novos.length) bloqueios.push(`modelo virtual ${v.model}`);
+    if (!novos.length) bloqueios.push(`modelo virtual ${v.id}`);
     else virtuaisNovos.push({ id: v.id, targets: novos });
   }
   if (bloqueios.length) {
-    throw new Recusa(`${ref} é a única conta de: ${bloqueios.join('; ')}. Troque o alvo deles antes de remover a conta.`, 'A conta ainda é usada');
+    throw new Recusa(`${ref} é a única conta de: ${bloqueios.join('; ')}. Dê outra conta a eles (ou troque o alvo) antes de remover esta.`, 'A conta ainda é usada');
   }
 
   const chavesNovas: Array<{ id: string; scope: object }> = [];
