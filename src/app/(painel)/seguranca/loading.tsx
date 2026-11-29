@@ -2,17 +2,18 @@
 import { EsqueletoDeBotao, EsqueletoDeCampos, Osso, TelaCarregando } from '@/components/esqueleto';
 import { CabecalhoDaPagina } from '@/components/pecas';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDaSeguranca } from '@/i18n/seguranca';
 import { textosDe } from '@/i18n/servidor';
 
 export default async function CarregandoSeguranca() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDaSeguranca)]);
   return (
     <TelaCarregando>
       <CabecalhoDaPagina {...cabecalhos.seguranca} />
       <section className="card">
         <div className="card__head">
           <div className="card__title">
-            <h2>Verificação em duas etapas</h2>
+            <h2>{t.duasEtapas.titulo}</h2>
             <p>
               <Osso largura="min(60ch, 90%)" />
             </p>
@@ -29,15 +30,15 @@ export default async function CarregandoSeguranca() {
       <section className="card">
         <div className="card__head">
           <div className="card__title">
-            <h2>Chaves de acesso</h2>
-            <p>Biometria ou chave física (passkey): entra sem senha e sem código, e não pode ser roubada por um site falso.</p>
+            <h2>{t.chaves.titulo}</h2>
+            <p>{t.chaves.texto}</p>
           </div>
         </div>
         <div className="card__body">
           <Osso largura="40%" />
           <div className="row row-wrap row-end">
             <div className="grow campo-largo">
-              <EsqueletoDeCampos campos={['Nome da chave (opcional)']} />
+              <EsqueletoDeCampos campos={[t.chaves.nomeDaChave]} />
             </div>
             <EsqueletoDeBotao largura={230} />
           </div>

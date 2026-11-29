@@ -38,8 +38,6 @@ const AINDA_EM_PT_BR: string[] = [
   'app/(painel)/requisicoes/page.tsx',
   'app/(painel)/saude/loading.tsx',
   'app/(painel)/saude/page.tsx',
-  'app/(painel)/seguranca/loading.tsx',
-  'app/(painel)/seguranca/painel.tsx',
   'app/(painel)/simulador/conversa.tsx',
   'app/(painel)/simulador/esqueletos.tsx',
   'app/(painel)/simulador/formulario.tsx',

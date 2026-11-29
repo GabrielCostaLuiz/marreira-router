@@ -12,6 +12,8 @@ import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
 import { useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDaSeguranca } from '@/i18n/seguranca';
 
 /** `criadaEm` já vem escrita no fuso da instância. */
 type Chave = { id: string; nome: string | null; criadaEm: string | null; sincronizada: boolean; tipo: string };
@@ -23,6 +25,16 @@ type Fluxo =
   | { tipo: 'remover'; chave: Chave }
   | null;
 
+// O que a tela reconhece do better-auth é o `code` do erro: o `message` dele vem em inglês e pode mudar de versão.
+/** `BASE_ERROR_CODES.INVALID_PASSWORD`, de `@better-auth/core`. */
+const SENHA_INCORRETA = 'INVALID_PASSWORD';
+/** `PASSKEY_ERROR_CODES.PASSKEY_NOT_FOUND`, de `@better-auth/passkey`. */
+const CHAVE_NAO_ENCONTRADA = 'PASSKEY_NOT_FOUND';
+/**
+ * A pessoa fechou a janela da chave, o tempo acabou ou o navegador abortou a cerimônia: não é falha e nada aparece. São os
+ * dois códigos que o `@simplewebauthn/browser` dá para `AbortError` e `NotAllowedError` ao cadastrar.
+ */
+const DESISTIU_DA_CHAVE = ['ERROR_CEREMONY_ABORTED', 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'];
 
 function Cartao({ titulo, descricao, children }: { titulo: string; descricao: ReactNode; children: ReactNode }) {
   return (
@@ -40,6 +52,8 @@ function Cartao({ titulo, descricao, children }: { titulo: string; descricao: Re
 
 export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolean; chaves: Chave[] }) {
   const cabecalhos = useTextos(textosDosCabecalhos);
+  const t = useTextos(textosDaSeguranca);
+  const c = useTextos(textosComuns);
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [fluxo, setFluxo] = useState<Fluxo>(null);
@@ -54,17 +68,17 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
     const r = await chamar(async () => {
       if (para === 'ligar') {
         const { data: d, error } = await authCliente.twoFactor.enable({ password });
-        if (error || !d || !('totpURI' in d)) return mostrar({ ok: false, titulo: 'Não foi possível ligar', mensagem: error?.message === 'Invalid password' ? 'Senha incorreta.' : 'Confira a senha e tente de novo.' });
+        if (error || !d || !('totpURI' in d)) return mostrar({ ok: false, titulo: t.ligar.naoFoi, mensagem: error?.code === SENHA_INCORRETA ? t.erros.senhaIncorreta : t.erros.confiraASenha });
         setFluxo({ tipo: 'codigos', codigos: d.backupCodes, totpURI: d.totpURI });
       } else if (para === 'desligar') {
         const { error } = await authCliente.twoFactor.disable({ password });
-        if (error) return mostrar({ ok: false, titulo: 'Não foi possível desligar', mensagem: 'Confira a senha e tente de novo.' });
+        if (error) return mostrar({ ok: false, titulo: t.desligar.naoFoi, mensagem: t.erros.confiraASenha });
         fechar();
-        mostrar({ ok: true, titulo: 'Verificação em duas etapas desligada', mensagem: 'A entrada passa a pedir só a senha (ou a chave de acesso). Ligue de novo quando puder.' });
+        mostrar({ ok: true, titulo: t.desligar.desligada, mensagem: t.desligar.desligadaTexto });
         roteador.refresh();
       } else {
         const { data: d, error } = await authCliente.twoFactor.generateBackupCodes({ password });
-        if (error || !d) return mostrar({ ok: false, titulo: 'Não foi possível gerar os códigos', mensagem: 'Confira a senha e tente de novo.' });
+        if (error || !d) return mostrar({ ok: false, titulo: t.novosCodigos.naoFoi, mensagem: t.erros.confiraASenha });
         setFluxo({ tipo: 'codigos', codigos: d.backupCodes });
       }
     });
@@ -78,11 +92,11 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
       return false;
     }
     if (r.error) {
-      mostrar({ ok: false, titulo: 'Código incorreto', mensagem: 'Confira o relógio do celular: o código muda a cada 30 segundos.' });
+      mostrar({ ok: false, titulo: t.codigo.incorreto, mensagem: t.codigo.incorretoTexto });
       return false;
     }
     fechar();
-    mostrar({ ok: true, titulo: 'Verificação em duas etapas ligada', mensagem: 'A partir da próxima entrada, o painel pede o código do app depois da senha.' });
+    mostrar({ ok: true, titulo: t.codigo.ligada, mensagem: t.codigo.ligadaTexto });
     roteador.refresh();
     return true;
   }
@@ -96,11 +110,13 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
     if (semResposta(r)) return mostrar(r);
     const { error } = r;
     if (error) {
-      if (/cancel|abort|not ?allowed/i.test(error.message ?? '')) return;
-      return mostrar({ ok: false, titulo: 'Não foi possível cadastrar a chave', mensagem: 'O navegador não conseguiu criar a chave de acesso. Em desenvolvimento, use http://localhost (não 127.0.0.1).' });
+      // O tipo do erro só traz `code` numa das duas formas (a da cerimônia do navegador): o servidor também responde com `code`.
+      const codigo = 'code' in error ? error.code : undefined;
+      if (codigo && DESISTIU_DA_CHAVE.includes(codigo)) return;
+      return mostrar({ ok: false, titulo: t.cadastro.naoFoi, mensagem: t.cadastro.naoFoiTexto });
     }
     form.reset();
-    mostrar({ ok: true, titulo: 'Chave de acesso cadastrada', mensagem: 'Na próxima entrada, use “Entrar com chave de acesso”: ela pula a senha e o código.' });
+    mostrar({ ok: true, titulo: t.cadastro.cadastrada, mensagem: t.cadastro.cadastradaTexto });
     roteador.refresh();
   }
 
@@ -109,76 +125,76 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
     fechar();
     if (semResposta(r)) return mostrar(r);
     const { error } = r;
-    if (error) return mostrar({ ok: false, titulo: 'Não foi possível remover', mensagem: error.message ?? 'Tente de novo.' });
-    mostrar({ ok: true, titulo: 'Chave de acesso removida', mensagem: `“${chave.nome ?? 'Sem nome'}” não entra mais nesta conta.` });
+    if (error) return mostrar({ ok: false, titulo: c.naoFoiPossivelRemover, mensagem: error.code === CHAVE_NAO_ENCONTRADA ? t.erros.chaveNaoEncontrada : t.erros.tenteDeNovo });
+    mostrar({ ok: true, titulo: t.remocao.removida, mensagem: t.remocao.removidaTexto(chave.nome ?? t.chaves.semNome) });
     roteador.refresh();
   }
 
   const tituloDoFluxo =
-    fluxo?.tipo === 'senha' ? (fluxo.para === 'ligar' ? 'Ligar a verificação em duas etapas' : fluxo.para === 'desligar' ? 'Desligar a verificação em duas etapas' : 'Gerar novos códigos de recuperação') : fluxo?.tipo === 'codigos' ? 'Guarde os códigos de recuperação' : fluxo?.tipo === 'qr' ? 'App autenticador' : 'Remover a chave de acesso?';
+    fluxo?.tipo === 'senha' ? (fluxo.para === 'ligar' ? t.dialogo.ligar : fluxo.para === 'desligar' ? t.dialogo.desligar : t.dialogo.novosCodigos) : fluxo?.tipo === 'codigos' ? t.dialogo.codigos : fluxo?.tipo === 'qr' ? t.dialogo.app : t.dialogo.remover;
 
   return (
     <div className="stack-6">
       <CabecalhoDaPagina {...cabecalhos.seguranca} />
 
       <Cartao
-        titulo="Verificação em duas etapas"
-        descricao={doisFatores ? 'Ligada: depois da senha, o painel pede o código do app autenticador ou um código de recuperação.' : 'Desligada: hoje a senha sozinha abre o painel. Ligue para pedir também o código do app.'}
+        titulo={t.duasEtapas.titulo}
+        descricao={doisFatores ? t.duasEtapas.ligadaTexto : t.duasEtapas.desligadaTexto}
       >
         <div className="row">
           <span className={`lamp ${doisFatores ? 'lamp--go' : 'lamp--caution'}`} aria-hidden="true" />
-          <strong>{doisFatores ? 'Ligada' : 'Desligada'}</strong>
+          <strong>{doisFatores ? t.duasEtapas.ligada : t.duasEtapas.desligada}</strong>
         </div>
         <div className="row row-wrap">
           {doisFatores ? (
             <>
               <button type="button" className="btn" onClick={() => setFluxo({ tipo: 'senha', para: 'codigos' })}>
-                Gerar novos códigos de recuperação
+                {t.duasEtapas.novosCodigos}
               </button>
               <button type="button" className="btn btn--ghost" onClick={() => setFluxo({ tipo: 'senha', para: 'desligar' })}>
-                Desligar
+                {t.duasEtapas.desligar}
               </button>
             </>
           ) : (
             <button type="button" className="btn btn--primary" onClick={() => setFluxo({ tipo: 'senha', para: 'ligar' })}>
               <Icone nome="shield-check" />
-              Ligar
+              {t.duasEtapas.ligar}
             </button>
           )}
         </div>
       </Cartao>
 
-      <Cartao titulo="Chaves de acesso" descricao="Biometria ou chave física (passkey): entra sem senha e sem código, e não pode ser roubada por um site falso.">
+      <Cartao titulo={t.chaves.titulo} descricao={t.chaves.texto}>
         {chaves.length ? (
           <ul className="stack-2">
-            {chaves.map((c) => (
-              <li key={c.id} className="row row-between row-wrap">
+            {chaves.map((k) => (
+              <li key={k.id} className="row row-between row-wrap">
                 <span className="row">
                   <Icone nome="key" />
                   <span className="stack-2">
-                    <strong>{c.nome ?? 'Sem nome'}</strong>
+                    <strong>{k.nome ?? t.chaves.semNome}</strong>
                     <span className="t-xs t-faint">
-                      {c.criadaEm ? `Cadastrada em ${c.criadaEm}` : 'Data de cadastro desconhecida'} · {c.sincronizada ? 'sincronizada na nuvem do aparelho' : 'só neste aparelho'}
+                      {k.criadaEm ? t.chaves.cadastradaEm(k.criadaEm) : t.chaves.dataDesconhecida} · {k.sincronizada ? t.chaves.sincronizada : t.chaves.soNesteAparelho}
                     </span>
                   </span>
                 </span>
-                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setFluxo({ tipo: 'remover', chave: c })}>
-                  Remover
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setFluxo({ tipo: 'remover', chave: k })}>
+                  {c.remover}
                 </button>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="t-sm t-muted">Nenhuma chave cadastrada.</p>
+          <p className="t-sm t-muted">{t.chaves.nenhuma}</p>
         )}
         <form className="row row-wrap row-end" noValidate onSubmit={cadastrarChave}>
           <div className="field grow campo-largo">
-            <label htmlFor="pk-nome">Nome da chave (opcional)</label>
-            <input className="input" id="pk-nome" name="nome" placeholder="Ex.: notebook, celular" maxLength={60} />
+            <label htmlFor="pk-nome">{t.chaves.nomeDaChave}</label>
+            <input className="input" id="pk-nome" name="nome" placeholder={t.chaves.exemplo} maxLength={60} />
           </div>
           <button type="submit" className="btn">
             <Icone nome="plus" />
-            Cadastrar chave de acesso
+            {t.chaves.cadastrar}
           </button>
         </form>
       </Cartao>
@@ -188,7 +204,7 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
           <div className="grow">
             <h2 id="dlg-seguranca">{tituloDoFluxo}</h2>
           </div>
-          <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={fechar}>
+          <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={fechar}>
             <Icone nome="x" />
           </button>
         </header>
@@ -196,42 +212,40 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
           {fluxo?.tipo === 'senha' && (
             <form className="form" noValidate onSubmit={(e) => comSenha(e, fluxo.para)}>
               <div className="field">
-                <label htmlFor="conf-senha">Sua senha</label>
+                <label htmlFor="conf-senha">{t.dialogo.suaSenha}</label>
                 <input className="input" id="conf-senha" name="password" type="password" required autoComplete="current-password" autoFocus />
-                <span className="field__hint">Para mexer na verificação em duas etapas, confirme que é você.</span>
+                <span className="field__hint">{t.dialogo.senhaDica}</span>
               </div>
               <button type="submit" className="btn btn--primary btn--block" disabled={enviando}>
-                {enviando ? 'Conferindo…' : 'Continuar'}
+                {enviando ? t.dialogo.conferindo : t.dialogo.continuar}
               </button>
             </form>
           )}
           {fluxo?.tipo === 'codigos' && (
             <CodigosDeRecuperacao
               codigos={fluxo.codigos}
-              rotuloDoBotao={fluxo.totpURI ? 'Configurar o app autenticador' : 'Concluir'}
+              rotuloDoBotao={fluxo.totpURI ? t.dialogo.configurarApp : t.dialogo.concluir}
               aoContinuar={() => {
                 if (fluxo.totpURI) setFluxo({ tipo: 'qr', totpURI: fluxo.totpURI });
                 else {
                   fechar();
-                  mostrar({ ok: true, titulo: 'Códigos novos gerados', mensagem: 'Os códigos anteriores deixaram de valer.' });
+                  mostrar({ ok: true, titulo: t.novosCodigos.gerados, mensagem: t.novosCodigos.geradosTexto });
                 }
               }}
             />
           )}
-          {fluxo?.tipo === 'qr' && <ConfirmarAutenticador totpURI={fluxo.totpURI} aoConfirmar={confirmarQr} rotuloDoBotao="Ativar" />}
+          {fluxo?.tipo === 'qr' && <ConfirmarAutenticador totpURI={fluxo.totpURI} aoConfirmar={confirmarQr} rotuloDoBotao={t.dialogo.ativar} />}
           {fluxo?.tipo === 'remover' && (
-            <p>
-              “{fluxo.chave.nome ?? 'Sem nome'}” deixa de entrar nesta conta. Dá para cadastrar de novo depois, no mesmo aparelho.
-            </p>
+            <p>{t.dialogo.removerTexto(fluxo.chave.nome ?? t.chaves.semNome)}</p>
           )}
         </div>
         {fluxo?.tipo === 'remover' && (
           <footer className="dlg__foot">
             <button type="button" className="btn" onClick={fechar} autoFocus>
-              Cancelar
+              {c.cancelar}
             </button>
             <button type="button" className="btn btn--danger" disabled={enviando} onClick={() => remover(fluxo.chave)}>
-              Remover
+              {c.remover}
             </button>
           </footer>
         )}
