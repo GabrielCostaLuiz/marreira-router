@@ -2,7 +2,7 @@
 // auditoria), pausa que vale mesmo com o estado vivo dizendo outra coisa, e remoção que não deixa referência solta
 // nem amplia acesso.
 import { randomBytes } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
@@ -140,7 +140,30 @@ describe('conectar', () => {
     const r = await criarProvedorCompativel(dados('vllm'), ATOR);
     expect(await db().provider.findUniqueOrThrow({ where: { id: 'vllm' } })).toMatchObject({ upstreamId: 'openai-compatible-chat-vllm', config: { baseUrl: 'http://203.0.113.5:8000/v1' }, models: ['qwen3-coder'] });
     expect(await credencialDe(r.contaId)).toEqual({});
-    expect(await acoes()).toEqual(['provedor.criado', 'conta.conectada']);
+    expect(await acoes()).toEqual(['conta.conectada', 'provedor.criado']);
+  });
+
+  it('compatível: se a conta não puder ser criada, o provedor não fica para trás ocupando o prefixo', async () => {
+    const dados = esquemaProvedorCompativel.parse({
+      prefixo: 'litellm',
+      nome: 'LiteLLM',
+      formato: 'openai-chat',
+      baseUrl: 'http://203.0.113.6:4000/v1',
+      modelos: ['gpt-5'],
+      conta: { alias: 'empresa', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, credencial: { tipo: 'chave', valor: 'sk-litellm-teste' } },
+    });
+    const cifrar = vi.spyOn(cofre(), 'cifrarCredencial').mockRejectedValueOnce(new Error('cofre fora do ar'));
+    try {
+      await expect(criarProvedorCompativel(dados, ATOR)).rejects.toThrow('cofre fora do ar');
+    } finally {
+      cifrar.mockRestore();
+    }
+    expect(await db().provider.findUnique({ where: { id: 'litellm' } })).toBeNull();
+    expect(await acoes()).toEqual([]);
+    // A segunda tentativa do mesmo formulário passa (antes: "Prefixo em uso").
+    const r = await criarProvedorCompativel(dados, ATOR);
+    expect(r.ref).toBe('litellm@empresa');
+    expect(await db().account.count({ where: { providerId: 'litellm' } })).toBe(1);
   });
 });
 

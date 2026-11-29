@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaEscopoDaChave, esquemaEstrategia, esquemaTempoLimiteS, type Estrategia } from '@/engine/esquemas';
+import { logDaArea } from '@/lib/log';
 import { auditar } from '@/server/auditoria';
 import { completarCatalogoSemFalhar } from '@/server/catalogo';
 import { cofre } from '@/server/cofre';
@@ -18,6 +19,7 @@ import { catalogoDeProvedores, itemDoCatalogo, servicoDoModelo, type ItemDoCatal
 import { Recusa, type Ator } from './acao';
 
 const DIA = 86_400_000;
+const log = logDaArea('painel');
 
 // ─── Formulários ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -242,6 +244,19 @@ export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: A
       config: { baseUrl: dados.baseUrl },
     },
   });
+  // Provedor e conta nascem juntos: se a conta não puder ser criada (cofre, banco), o provedor é desfeito. Sem isso
+  // ficava um provedor vazio ocupando o prefixo, e a segunda tentativa do mesmo formulário esbarrava em "Prefixo em
+  // uso". A auditoria do provedor só é escrita depois que os dois existem.
+  let conta: Awaited<ReturnType<typeof criarConta>>;
+  try {
+    conta = await criarConta(provedor.id, dados.conta, pronta(dados.conta.credencial), ator, provedor.name);
+  } catch (erro) {
+    await db()
+      .provider.delete({ where: { id: provedor.id } })
+      .catch((aoDesfazer: unknown) => log.error({ provedorId: provedor.id, erro: (aoDesfazer as Error).message }, 'não foi possível desfazer o provedor criado sem conta'));
+    invalidarFoto();
+    throw erro;
+  }
   await auditar({
     atorId: ator.id,
     atorNome: ator.nome,
@@ -252,7 +267,7 @@ export async function criarProvedorCompativel(dados: ProvedorCompativel, ator: A
     depois: { prefixo: provedor.id, formato: dados.formato, baseUrl: dados.baseUrl, modelos: provedor.models },
   });
   await completarCatalogoSemFalhar();
-  return criarConta(provedor.id, dados.conta, pronta(dados.conta.credencial), ator, provedor.name);
+  return conta;
 }
 
 /** Nova conta num provedor já conectado (o caminho do botão "Adicionar conta" do detalhe). */
