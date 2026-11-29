@@ -43,6 +43,7 @@ export function esqueletosDasAbas(t: TextosDasConfiguracoes): Record<string, Rea
               { rotulo: t.geral.fuso, dica: 1 },
               { rotulo: t.geral.retencao, dica: 2 },
               { rotulo: t.geral.trava, dica: 2 },
+              { rotulo: t.geral.idioma, dica: 2 },
             ]}
           />
         </div>
