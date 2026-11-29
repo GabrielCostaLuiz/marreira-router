@@ -2,6 +2,11 @@
 // roteamento (puro) e pelo servidor (validação ao gravar e ao ler). Qualquer tela ou rota que enumere estratégias,
 // portões de avanço ou modos de escopo lê daqui. Origem: `js/data/registry.js` e `js/data/seed.js` do protótipo.
 import { z } from 'zod';
+import { TEMPO_LIMITE_S } from './limites';
+
+const FAIXA_DO_TEMPO_LIMITE = `tempo limite entre ${TEMPO_LIMITE_S.min} e ${TEMPO_LIMITE_S.max} s`;
+/** O tempo limite de uma chamada, onde quer que seja gravado (instância, provedor, estágio de combo). */
+export const esquemaTempoLimiteS = z.number().int().min(TEMPO_LIMITE_S.min, FAIXA_DO_TEMPO_LIMITE).max(TEMPO_LIMITE_S.max, FAIXA_DO_TEMPO_LIMITE);
 
 /** Estratégias de escolha de conta. Os valores são os que o cliente usa no cabeçalho `X-MR-Strategy`. */
 export const ESTRATEGIAS = ['quota', 'priority', 'round-robin', 'weighted', 'least-used', 'latency', 'cost', 'random'] as const;
@@ -120,7 +125,7 @@ export const esquemaConfiguracao = z.object({
   defaults: z
     .object({
       strategy: esquemaEstrategia.default('quota'),
-      timeoutS: z.number().int().min(5).max(1800).default(90),
+      timeoutS: esquemaTempoLimiteS.default(90),
       retries: z.number().int().min(0).max(5).default(1),
       backoffBaseS: z.number().int().min(0).max(60).default(3),
       cooldownMaxMin: z.number().int().min(1).max(10_080).default(30),

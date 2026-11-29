@@ -13,6 +13,7 @@ Mesmo plano serve o proxy (E4), o Simulador e o `X-MR-Dry-Run`.
 | Arquivo | O que faz |
 |---|---|
 | `esquemas.ts` | Zod das colunas Json + catálogos (estratégias, portões): fonte única |
+| `limites.ts` | faixas numéricas usadas em mais de um lugar (esquema, ação do painel, campo do formulário), sem Zod para o navegador importar. `TEMPO_LIMITE_S` (5 a 1800): a mesma na instância, no provedor e no estágio de combo |
 | `pedido.ts` | interpreta `model` (`cc/x@{a,b}`, `@tag:`, `@!`, combo, virtual, `[1m]`) e o seletor |
 | `regras.ts` | condições e ações das regras (Zod + avaliação no fuso da instância) |
 | `estrategias.ts` | as 8 estratégias: ordenam e explicam ("folga de 36% na cota"). `COTA_ALTA_PCT` (90): o "Cota alta" (`warn`) é DERIVADO no `sobrepor` do estado vivo a partir da cota lida, nunca gravado. Em `latency`, conta sem medida vale 0 (otimista: entra para ser medida) e a amostra vem só de resposta em stream (tempo até começar) |

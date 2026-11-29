@@ -9,13 +9,17 @@ import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerDestinos } from '@/upstream';
 import { itemDoCatalogo } from '@/upstream/catalogo';
+import { TEMPO_LIMITE_S } from '@/engine/limites';
 import type { Ator } from './acao';
+import { esquemaEstagioDoCombo } from './combos';
+import { esquemaPadroes } from './configuracoes';
 import {
   adicionarConta,
   ajustarProvedor,
   conectarConta,
   criarProvedorCompativel,
   detalheDoProvedor,
+  esquemaAjustesDoProvedor,
   esquemaNovaConta,
   esquemaProvedorCompativel,
   garantirProvedorDoCatalogo,
@@ -207,6 +211,17 @@ describe('remover conta', () => {
 });
 
 describe('provedor', () => {
+  it('o tempo limite que a instância aceita, o provedor e o estágio de combo também aceitam', async () => {
+    // O provedor novo nasce com o padrão da instância: com a faixa do provedor menor (600) que a da instância (1800),
+    // um padrão de 900 s criava provedor que a tela de ajustes não deixava salvar.
+    for (const esquema of [esquemaPadroes.shape.timeoutS, esquemaAjustesDoProvedor.shape.timeoutS, esquemaEstagioDoCombo.shape.timeoutS]) {
+      expect([TEMPO_LIMITE_S.min, 900, TEMPO_LIMITE_S.max].map((v) => esquema.safeParse(v).success)).toEqual([true, true, true]);
+      expect([TEMPO_LIMITE_S.min - 1, TEMPO_LIMITE_S.max + 1, 90.5].map((v) => esquema.safeParse(v).success)).toEqual([false, false, false]);
+    }
+    await ajustarProvedor('pa', { estrategia: 'priority', sticky: false, autoRoute: true, timeoutS: 900, retries: 1, modelos: ['m'] }, ATOR);
+    expect((await db().provider.findUniqueOrThrow({ where: { id: 'pa' } })).timeoutS).toBe(900);
+  });
+
   it('ajustes valem na foto e listagem/detalhe trazem o estado vivo e o uso de 24 h', async () => {
     await ajustarProvedor('pa', { estrategia: 'round-robin', sticky: true, autoRoute: false, timeoutS: 120, retries: 2, modelos: ['m', 'n'] }, ATOR);
     invalidarFoto();

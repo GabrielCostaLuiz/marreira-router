@@ -9,6 +9,7 @@ import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Interruptor, Lampada, Selo, Vazio } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } from '@/lib/rotulos';
 import { CABECALHOS } from '../cabecalhos';
@@ -367,8 +368,8 @@ export function ConstrutorDeCombo({
                               className="input"
                               id={`timeout-${e.chave}`}
                               type="number"
-                              min={5}
-                              max={600}
+                              min={TEMPO_LIMITE_S.min}
+                              max={TEMPO_LIMITE_S.max}
                               step={1}
                               required
                               value={e.timeoutS}

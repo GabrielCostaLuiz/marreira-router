@@ -4,7 +4,7 @@
 // valer na próxima requisição.
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaEscopoDaChave, esquemaEstrategia, type Estrategia } from '@/engine/esquemas';
+import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaEscopoDaChave, esquemaEstrategia, esquemaTempoLimiteS, type Estrategia } from '@/engine/esquemas';
 import { auditar } from '@/server/auditoria';
 import { completarCatalogoSemFalhar } from '@/server/catalogo';
 import { cofre } from '@/server/cofre';
@@ -87,7 +87,7 @@ export const esquemaAjustesDoProvedor = z.object({
   estrategia: esquemaEstrategia,
   sticky: z.boolean(),
   autoRoute: z.boolean(),
-  timeoutS: z.number().int().min(5, 'tempo limite entre 5 e 600 s').max(600, 'tempo limite entre 5 e 600 s'),
+  timeoutS: esquemaTempoLimiteS,
   retries: z.number().int().min(0, 'novas tentativas entre 0 e 5').max(5, 'novas tentativas entre 0 e 5'),
   /** Vazio vale: o provedor deixa o automático e atende só pedido com o prefixo explícito (`openrouter/<modelo>`). */
   modelos: z.array(z.string().trim().min(1).max(160)).max(500),

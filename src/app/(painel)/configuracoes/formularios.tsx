@@ -7,6 +7,7 @@ import { Icone } from '@/components/icone';
 import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
+import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { ESTRATEGIA } from '@/lib/rotulos';
 import type { Geral, Padroes } from '@/server/painel/configuracoes';
 import { acaoSalvarGeral, acaoSalvarPadroes } from './acoes';
@@ -129,8 +130,10 @@ export function FormularioPadroes({ padroes }: { padroes: Padroes }) {
             <label htmlFor="r-timeout">
               Tempo limite (s) <span className="field__req">*</span>
             </label>
-            <input className="input" id="r-timeout" name="timeoutS" type="number" required min={5} max={1800} step={1} defaultValue={padroes.timeoutS} />
-            <span className="field__hint">Entre 5 e 1800. Sem resposta nesse prazo, a tentativa conta como falha e o pedido segue.</span>
+            <input className="input" id="r-timeout" name="timeoutS" type="number" required min={TEMPO_LIMITE_S.min} max={TEMPO_LIMITE_S.max} step={1} defaultValue={padroes.timeoutS} />
+            <span className="field__hint">
+              Entre {TEMPO_LIMITE_S.min} e {TEMPO_LIMITE_S.max}. Sem resposta nesse prazo, a tentativa conta como falha e o pedido segue.
+            </span>
           </div>
           <div className="field">
             <label htmlFor="r-espera">

@@ -8,6 +8,7 @@ import {
   esquemaEstrategia,
   esquemaModelosDaChave,
   esquemaPortaoDeAvanco,
+  esquemaTempoLimiteS,
   type Alvo,
 } from '@/engine/esquemas';
 import { esquemaAcao } from '@/engine/regras';
@@ -33,7 +34,7 @@ export const esquemaEstagioDoCombo = z.object({
   alvo: esquemaAlvo,
   estrategia: esquemaEstrategia,
   avancaEm: z.array(esquemaPortaoDeAvanco).transform((p) => [...new Set(p)]),
-  timeoutS: z.number().int().min(5, 'tempo limite entre 5 e 600 s').max(600, 'tempo limite entre 5 e 600 s'),
+  timeoutS: esquemaTempoLimiteS,
   tentativas: z.number().int().min(1, 'tentativas entre 1 e 6').max(6, 'tentativas entre 1 e 6'),
   sticky: z.boolean(),
 });
