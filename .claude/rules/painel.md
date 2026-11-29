@@ -78,6 +78,10 @@ classes do protótipo.
   guard `src/components/envio.test.ts` acha as ações pelo `'use server'` do arquivo importado e reprova a chamada solta
   (aceita também `.catch(...)` e `.then(ok, erro)`). Espera longa (o login por código de dispositivo) tenta de novo
   até 5 vezes antes de desistir.
+- **Data se escreve no servidor, no fuso da instância** (29/11/2026): componente de cliente não usa `Intl.*` nem
+  `toLocale*` (o guard `src/components/data-no-navegador.test.ts` reprova). Formatada no navegador, a data saía no
+  fuso de quem olha: o servidor (UTC) e o navegador (Manaus) escreviam dias diferentes, a hidratação divergia e a tela
+  discordava do resto do painel. A página entrega o texto pronto (`noFuso(fuso).dataLonga(...)`) ou passa o `fuso`.
 - **Fronteira de erro** (29/11/2026): `src/app/(painel)/error.tsx` mostra o cartão de erro DENTRO da casca e manda o
   erro do navegador ao log pelo `erro-da-tela.ts` (só com sessão); `not-found.tsx` do painel e o da raiz, `error.tsx`
   e `global-error.tsx` da raiz cobrem o resto. No Next 16.3+ a prop é `retry` (o `reset` só limpa, sem buscar de novo).

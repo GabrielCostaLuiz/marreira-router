@@ -53,7 +53,7 @@ function DialogoDeRotacao({ chave, aberto, aoFechar, enderecoDaApi }: { chave: C
     const r = await chamar(async () => await acaoRotacionarChave(chave.id, horas));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível rotacionar', mensagem: r.mensagem });
     aoFechar();
-    const quando = r.dados.anteriorAte ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(r.dados.anteriorAte)) : null;
+    const quando = r.dados.anteriorAte;
     revelar(r.dados.valor, 'Chave rotacionada', quando ? `O valor anterior para de funcionar em ${quando}. ` : 'O valor anterior já parou de funcionar. ');
     roteador.refresh();
   }

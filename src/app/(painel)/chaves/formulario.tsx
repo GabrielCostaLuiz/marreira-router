@@ -26,6 +26,7 @@ export type ChaveInicial = {
   modelos: ModelosDaChave;
   limites: LimitesDaChave;
   seguranca: SegurancaDaChave;
+  /** Já escrita no fuso da instância pelo servidor (formatada aqui, sairia no fuso do navegador e divergiria na hidratação). */
   expiraEm: string | null;
 };
 
@@ -452,7 +453,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                 {editando && (
                   <label>
                     <input type="radio" name="validade" checked={validade === '-1'} onChange={() => setValidade('-1')} />
-                    Manter {inicial?.expiraEm ? `(${new Date(inicial.expiraEm).toLocaleDateString('pt-BR')})` : '(nunca)'}
+                    Manter {inicial?.expiraEm ? `(${inicial.expiraEm})` : '(nunca)'}
                   </label>
                 )}
                 {VALIDADES.map(([v, r]) => (
