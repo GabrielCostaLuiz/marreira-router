@@ -16,6 +16,7 @@ const PASTAS = ['server', 'upstream'];
 
 /** `arquivo::nome` → por que pode ser um por cópia do módulo. Dispensa que já não acontece reprova. */
 const DISPENSAS: Record<string, string> = {
+  'server/painel/validacao.ts::DE_ONDE_VEIO': 'preenchido na carga dos módulos, pelos esquemas da mesma cópia que depois traduz o erro deles',
   'upstream/catalogo.ts::cache': 'lista derivada do registro fixo do motor: toda cópia chega ao mesmo resultado, e nada a invalida',
   'upstream/destino.ts::conferidos': 'cache com prazo de uma conferência (lista do ambiente + DNS) que dá o mesmo resultado em qualquer cópia',
   'upstream/shims/kvStore.ts::backend': 'só os testes trocam (para o backend em memória); em produção é sempre o do Postgres',

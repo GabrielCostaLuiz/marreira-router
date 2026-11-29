@@ -12,6 +12,7 @@ import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerChaves } from '@/server/proxy/chave';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 export const CAPACIDADES = { tools: 'Ferramentas', vision: 'Visão', reasoning: 'Raciocínio' } as const;
 type Capacidade = keyof typeof CAPACIDADES;
@@ -24,8 +25,8 @@ function mudou(): void {
 // ─── Catálogo ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const esquemaDoModeloDoCatalogo = z.object({
-  nome: z.string().trim().min(1, 'Dê um nome ao modelo.').max(80),
-  contexto: z.number().int().min(1_000, 'o mínimo é 1.000 tokens').max(10_000_000),
+  nome: z.string().trim().min(1, regra('nomeDoModelo')).max(80),
+  contexto: z.number().int().min(1_000, regra('minimoDeTokens', { minimo: '1.000' })).max(10_000_000),
   precoEntrada: z.number().min(0).max(10_000),
   precoSaida: z.number().min(0).max(10_000),
   capacidades: z.array(z.enum(Object.keys(CAPACIDADES) as [Capacidade, ...Capacidade[]])).default([]),
@@ -94,13 +95,13 @@ export const esquemaDoModeloVirtual = z
     id: z
       .string()
       .trim()
-      .regex(/^mr\/[a-z0-9][a-z0-9.-]{1,30}$/, 'comece com mr/ e use letras minúsculas, números, ponto ou hífen'),
+      .regex(/^mr\/[a-z0-9][a-z0-9.-]{1,30}$/, regra('nomeDoVirtual')),
     descricao: z.string().trim().max(200).default(''),
     /** Modelo entregue nos alvos que não são combo (o combo já define o modelo de cada estágio). */
     modelo: z.string().trim().max(120).nullable().default(null),
-    alvos: esquemaAlvosDoModeloVirtual.max(8, 'no máximo 8 alvos'),
+    alvos: esquemaAlvosDoModeloVirtual.max(8, regra('alvosDemais', { max: 8 })),
   })
-  .refine((d) => d.modelo || d.alvos.every((a) => a.type === 'combo'), { message: 'Escolha o modelo entregue: só alvo combo dispensa.', path: ['modelo'] });
+  .refine((d) => d.modelo || d.alvos.every((a) => a.type === 'combo'), { message: regra('escolhaOModeloEntregue'), path: ['modelo'] });
 export type FormularioDoModeloVirtual = z.infer<typeof esquemaDoModeloVirtual>;
 
 async function conferirAlvos(alvos: AlvoDoModeloVirtual[]): Promise<void> {

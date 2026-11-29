@@ -1,4 +1,5 @@
 import type { ProblemaDeEstagio, TextosDasRecusas } from '../pt/recusas';
+import { destino } from './destino';
 
 const lista = (itens: string[]) => itens.join('; ');
 
@@ -87,7 +88,7 @@ export const recusas = {
   configuracaoIlegivel: { titulo: 'Unreadable settings', mensagem: 'The settings stored in the database are not in the expected shape. Fix the Settings row before saving from the panel.' },
 
   // ── src/server/painel/provedores.ts ──
-  enderecoInterno: { titulo: 'Internal address', mensagem: (p) => `This address cannot be used: ${p.problema}.` },
+  enderecoInterno: { titulo: 'Internal address', mensagem: (p) => `This address cannot be used: ${destino[p.problema.codigo](p.problema.host)}.` },
   contaNaoExiste: { titulo: 'Account not found', mensagem: 'This account no longer exists. Someone else may have removed it.' },
   contaApelidoEmUso: { titulo: 'Alias in use', mensagem: (p) => `The account ${p.ref} already exists. Choose another alias.` },
   prefixoDoCatalogoEmUso: { titulo: 'Prefix in use', mensagem: (p) => `The prefix ${p.prefixo}/ already belongs to provider ${p.provedor}.` },

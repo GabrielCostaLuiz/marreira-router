@@ -14,9 +14,10 @@ import { estadoVivo } from '@/server/estado';
 import { estrategiaDoBanco, estrategiaParaOBanco, invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerChaves } from '@/server/proxy/chave';
 import { esquecerCredencial } from '@/server/proxy/credenciais';
-import { problemaNaFormaDoDestino, problemaNoDestino } from '@/upstream';
+import { motivoDoDestino, problemaNaFormaDoDestino, problemaNoDestino } from '@/upstream';
 import { catalogoDeProvedores, itemDoCatalogo, servicoDoModelo, type ItemDoCatalogo, type TipoDoProvedor } from '@/upstream/catalogo';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 const DIA = 86_400_000;
 const log = logDaArea('painel');
@@ -26,26 +27,26 @@ const log = logDaArea('painel');
 export const esquemaApelido = z
   .string()
   .trim()
-  .regex(/^[a-z0-9][a-z0-9-]{1,23}$/, 'apelido: 2 a 24 caracteres, letras minúsculas, números e hífen');
+  .regex(/^[a-z0-9][a-z0-9-]{1,23}$/, regra('apelido'));
 
 const esquemaEtiquetas = z
-  .array(z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{0,23}$/, 'etiqueta: letras minúsculas, números e hífen'))
-  .max(12, 'no máximo 12 etiquetas')
+  .array(z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{0,23}$/, regra('etiqueta')))
+  .max(12, regra('etiquetasDemais', { max: 12 }))
   .transform((t) => [...new Set(t)]);
 
 export const esquemaDadosDaConta = z.object({
-  rotulo: z.string().trim().max(60, 'nome de exibição: no máximo 60 caracteres'),
+  rotulo: z.string().trim().max(60, regra('ateCaracteres', { max: 60 })),
   etiquetas: esquemaEtiquetas,
-  peso: z.number().int().min(0, 'peso entre 0 e 100').max(100, 'peso entre 0 e 100'),
-  tetoMensalUsd: z.number().min(0, 'teto não pode ser negativo').max(1_000_000).nullable(),
+  peso: z.number().int().min(0, regra('entre', { min: 0, max: 100 })).max(100, regra('entre', { min: 0, max: 100 })),
+  tetoMensalUsd: z.number().min(0, regra('tetoNegativo')).max(1_000_000).nullable(),
 });
 export type DadosDaConta = z.infer<typeof esquemaDadosDaConta>;
 
 const urlHttp = z
-  .url({ protocol: /^https?$/, error: 'endereço http(s) inválido' })
+  .url({ protocol: /^https?$/, error: regra('enderecoInvalido') })
   .superRefine((valor, ctx) => {
     const problema = problemaNaFormaDoDestino(valor);
-    if (problema) ctx.addIssue({ code: 'custom', message: problema });
+    if (problema) ctx.addIssue({ code: 'custom', message: motivoDoDestino(problema, 'pt-BR'), params: { destino: problema } });
   });
 
 /** O endereço que a pessoa digitou não pode levar o servidor para dentro dele mesmo (ver `src/upstream/destino.ts`). */
@@ -55,7 +56,7 @@ async function exigirDestinoPublico(url: string): Promise<void> {
 }
 
 export const esquemaCredencial = z.discriminatedUnion('tipo', [
-  z.object({ tipo: z.literal('chave'), valor: z.string().trim().min(8, 'cole a chave inteira do provedor').max(8192) }),
+  z.object({ tipo: z.literal('chave'), valor: z.string().trim().min(8, regra('chaveInteira')).max(8192) }),
   z.object({ tipo: z.literal('servidor-local'), url: urlHttp }),
   z.object({ tipo: z.literal('sem-credencial') }),
 ]);
@@ -74,11 +75,11 @@ export const esquemaProvedorCompativel = z.object({
   prefixo: z
     .string()
     .trim()
-    .regex(/^[a-z][a-z0-9-]{1,15}$/, 'prefixo: 2 a 16 caracteres, começando por letra (letras minúsculas, números e hífen)'),
-  nome: z.string().trim().min(1, 'dê um nome ao provedor').max(60),
+    .regex(/^[a-z][a-z0-9-]{1,15}$/, regra('prefixo')),
+  nome: z.string().trim().min(1, regra('nomeDoProvedor')).max(60),
   formato: z.enum(['openai-chat', 'openai-responses', 'anthropic']),
   baseUrl: urlHttp,
-  modelos: z.array(z.string().trim().min(1).max(120)).min(1, 'informe ao menos um modelo').max(200),
+  modelos: z.array(z.string().trim().min(1).max(120)).min(1, regra('aoMenosUmModelo')).max(200),
   conta: esquemaNovaConta.extend({
     credencial: z.discriminatedUnion('tipo', [esquemaCredencial.options[0], esquemaCredencial.options[2]]),
   }),
@@ -90,7 +91,7 @@ export const esquemaAjustesDoProvedor = z.object({
   sticky: z.boolean(),
   autoRoute: z.boolean(),
   timeoutS: esquemaTempoLimiteS,
-  retries: z.number().int().min(0, 'novas tentativas entre 0 e 5').max(5, 'novas tentativas entre 0 e 5'),
+  retries: z.number().int().min(0, regra('entre', { min: 0, max: 5 })).max(5, regra('entre', { min: 0, max: 5 })),
   /** Vazio vale: o provedor deixa o automático e atende só pedido com o prefixo explícito (`openrouter/<modelo>`). */
   modelos: z.array(z.string().trim().min(1).max(160)).max(500),
 });

@@ -8,6 +8,7 @@ import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 import { invalidarFoto } from '@/server/foto';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 export function fusoValido(fuso: string): boolean {
   try {
@@ -19,19 +20,19 @@ export function fusoValido(fuso: string): boolean {
 }
 
 export const esquemaGeral = z.object({
-  idioma: z.enum(IDIOMAS, 'idioma desconhecido'),
-  fuso: z.string().trim().min(1).refine(fusoValido, 'fuso horário desconhecido'),
+  idioma: z.enum(IDIOMAS, regra('idiomaDesconhecido')),
+  fuso: z.string().trim().min(1).refine(fusoValido, regra('fusoDesconhecido')),
   // Mínimo de 7: a Visão geral mostra 7 dias e leria um buraco com menos.
-  retencaoDias: z.number().int('retenção em dias inteiros').min(7, 'retenção entre 7 e 365 dias').max(365, 'retenção entre 7 e 365 dias'),
-  travaApos: z.number().int().min(3, 'travar entre 3 e 20 senhas erradas').max(20, 'travar entre 3 e 20 senhas erradas'),
+  retencaoDias: z.number().int(regra('diasInteiros')).min(7, regra('entreDias', { min: 7, max: 365 })).max(365, regra('entreDias', { min: 7, max: 365 })),
+  travaApos: z.number().int().min(3, regra('entreSenhas', { min: 3, max: 20 })).max(20, regra('entreSenhas', { min: 3, max: 20 })),
 });
 export type Geral = z.infer<typeof esquemaGeral>;
 
 export const esquemaPadroes = z.object({
   estrategia: esquemaEstrategia,
   timeoutS: esquemaTempoLimiteS,
-  esperaMaximaMin: z.number().int().min(1, 'espera máxima entre 1 e 10080 min').max(10_080, 'espera máxima entre 1 e 10080 min'),
-  keepAliveS: z.number().int().min(5, 'keep-alive entre 5 e 120 s').max(120, 'keep-alive entre 5 e 120 s'),
+  esperaMaximaMin: z.number().int().min(1, regra('entreMinutos', { min: 1, max: 10_080 })).max(10_080, regra('entreMinutos', { min: 1, max: 10_080 })),
+  keepAliveS: z.number().int().min(5, regra('entreSegundos', { min: 5, max: 120 })).max(120, regra('entreSegundos', { min: 5, max: 120 })),
 });
 export type Padroes = z.infer<typeof esquemaPadroes>;
 

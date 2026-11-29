@@ -6,22 +6,28 @@
 //
 // Servidor local de verdade (Ollama, LM Studio na rede da casa ou ao lado no Docker) entra pela lista da instância:
 // `MR_DESTINOS_INTERNOS` = hosts separados por vírgula, com ou sem porta (`ollama:11434,192.168.0.10`).
+import { textosDoDestino } from '@/i18n/destino';
+import type { Idioma } from '@/i18n/idioma';
+import type { ProblemaDoDestino } from '@/i18n/pt/destino';
 import { assertPublicUrlResolved } from '@/shared/utils/ssrfGuard.js';
 
 const VALIDADE_MS = 60_000;
-const conferidos = new Map<string, { motivo: string | null; ate: number }>();
+const conferidos = new Map<string, { problema: ProblemaDoDestino | null; ate: number }>();
 
-/** A forma do endereço, sem rede: o motivo da recusa, ou `null` se a forma serve. */
-export function problemaNaFormaDoDestino(valor: string): string | null {
+/** O problema como frase, no idioma pedido. */
+export const motivoDoDestino = (p: ProblemaDoDestino, idioma: Idioma): string => textosDoDestino[idioma][p.codigo](p.host);
+
+/** A forma do endereço, sem rede: o problema, ou `null` se a forma serve. */
+export function problemaNaFormaDoDestino(valor: string): ProblemaDoDestino | null {
   let url: URL;
   try {
     url = new URL(valor);
   } catch {
-    return 'endereço inválido';
+    return { codigo: 'invalido', host: '' };
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'o endereço precisa ser http(s)';
-  if (url.username || url.password) return 'o endereço não pode levar usuário e senha (a chave vai na credencial da conta)';
-  if (valor.includes('#')) return 'o endereço não pode ter "#"';
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { codigo: 'semHttp', host: url.host };
+  if (url.username || url.password) return { codigo: 'comSenha', host: url.host };
+  if (valor.includes('#')) return { codigo: 'comCerquilha', host: url.host };
   return null;
 }
 
@@ -43,23 +49,23 @@ export function destinoLiberado(url: URL, lista = liberados()): boolean {
 }
 
 /**
- * Pode chamar este endereço? Devolve o motivo da recusa, ou `null`. Guarda o resultado 60 s (o caminho quente do proxy
+ * Pode chamar este endereço? Devolve o problema (por código), ou `null`. Guarda o resultado 60 s (o caminho quente do proxy
  * confere a cada tentativa de conta com endereço próprio).
  */
-export async function problemaNoDestino(valor: string, agora = Date.now()): Promise<string | null> {
+export async function problemaNoDestino(valor: string, agora = Date.now()): Promise<ProblemaDoDestino | null> {
   const guardado = conferidos.get(valor);
-  if (guardado && guardado.ate > agora) return guardado.motivo;
-  let motivo = problemaNaFormaDoDestino(valor);
-  if (!motivo && !destinoLiberado(new URL(valor))) {
+  if (guardado && guardado.ate > agora) return guardado.problema;
+  let problema = problemaNaFormaDoDestino(valor);
+  if (!problema && !destinoLiberado(new URL(valor))) {
     try {
       await assertPublicUrlResolved(valor);
     } catch {
-      motivo = `o endereço ${new URL(valor).host} é interno (loopback, rede privada ou nome de container); libere em MR_DESTINOS_INTERNOS se for um servidor local de verdade`;
+      problema = { codigo: 'interno', host: new URL(valor).host };
     }
   }
-  conferidos.set(valor, { motivo, ate: agora + VALIDADE_MS });
+  conferidos.set(valor, { problema, ate: agora + VALIDADE_MS });
   if (conferidos.size > 1_000) for (const [k, v] of conferidos) if (v.ate <= agora) conferidos.delete(k);
-  return motivo;
+  return problema;
 }
 
 /** Só para os testes. */

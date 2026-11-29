@@ -6,12 +6,13 @@ import { headers } from 'next/headers';
 import { ZodError } from 'zod';
 import { recusas as recusasEmPortugues, type TextosDasRecusas } from '@/i18n/pt/recusas';
 import { textosDasRecusas } from '@/i18n/recusas';
-import { textosDe } from '@/i18n/servidor';
+import { idiomaDoPedido, textosDe } from '@/i18n/servidor';
 import { logDaArea } from '@/lib/log';
 import { pode, type Permissao } from '@/server/auth/papeis';
 import { sessaoAtual, type UsuarioDoPainel } from '@/server/auth/sessao';
 import { ipDoCliente, saltosDeProxy } from '@/server/proxy/pedido-http';
 import { recusaDoBanco } from './erro-do-banco';
+import { textoDoProblema } from './validacao';
 
 const log = logDaArea('painel');
 
@@ -65,8 +66,7 @@ export async function executar<T>(permissao: Permissao, fazer: (ator: Ator) => P
     if (erro instanceof Recusa) return { ok: false, codigo: erro.codigo, ...textoDaRecusa(textos, erro.codigo, erro.parametros as ParametrosDaRecusa<CodigoDeRecusa>) };
     if (erro instanceof ZodError) {
       const problema = erro.issues[0];
-      const onde = problema?.path.length ? `${problema.path.join('.')}: ` : '';
-      return recusar('dadosInvalidos', { problema: problema ? `${onde}${problema.message}` : null });
+      return recusar('dadosInvalidos', { problema: problema ? textoDoProblema(problema, await idiomaDoPedido()) : null });
     }
     const doBanco = recusaDoBanco(erro);
     if (doBanco) {

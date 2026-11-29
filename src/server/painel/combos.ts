@@ -19,6 +19,7 @@ import { estadoVivo } from '@/server/estado';
 import { estrategiaDoBanco, estrategiaParaOBanco, invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerChaves } from '@/server/proxy/chave';
 import { Recusa, type Ator } from './acao';
+import { regra } from './validacao';
 
 const DIA = 86_400_000;
 const MAX_ESTAGIOS = 8;
@@ -28,24 +29,24 @@ const MAX_ESTAGIOS = 8;
 export const esquemaNomeDoCombo = z
   .string()
   .trim()
-  .regex(/^[a-z0-9][a-z0-9-]{1,39}$/, 'nome: 2 a 40 caracteres, letras minúsculas, números e hífen');
+  .regex(/^[a-z0-9][a-z0-9-]{1,39}$/, regra('nomeDoCombo'));
 
 export const esquemaEstagioDoCombo = z.object({
-  modelo: z.string().trim().min(1, 'escolha o modelo do estágio').max(160),
+  modelo: z.string().trim().min(1, regra('modeloDoEstagio')).max(160),
   alvo: esquemaAlvo,
   estrategia: esquemaEstrategia,
   avancaEm: z.array(esquemaPortaoDeAvanco).transform((p) => [...new Set(p)]),
   timeoutS: esquemaTempoLimiteS,
-  tentativas: z.number().int().min(1, 'tentativas entre 1 e 6').max(6, 'tentativas entre 1 e 6'),
+  tentativas: z.number().int().min(1, regra('entre', { min: 1, max: 6 })).max(6, regra('entre', { min: 1, max: 6 })),
   sticky: z.boolean(),
 });
 export type EstagioDoCombo = z.infer<typeof esquemaEstagioDoCombo>;
 
 export const esquemaFormularioDoCombo = z.object({
   nome: esquemaNomeDoCombo,
-  descricao: z.string().trim().max(200, 'descrição: no máximo 200 caracteres'),
+  descricao: z.string().trim().max(200, regra('ateCaracteres', { max: 200 })),
   ativo: z.boolean(),
-  estagios: z.array(esquemaEstagioDoCombo).min(1, 'o combo precisa de ao menos um estágio').max(MAX_ESTAGIOS, `no máximo ${MAX_ESTAGIOS} estágios`),
+  estagios: z.array(esquemaEstagioDoCombo).min(1, regra('comboSemEstagio')).max(MAX_ESTAGIOS, regra('estagiosDemais', { max: MAX_ESTAGIOS })),
 });
 export type FormularioDoCombo = z.infer<typeof esquemaFormularioDoCombo>;
 
