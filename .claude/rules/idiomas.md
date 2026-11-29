@@ -26,7 +26,7 @@ texto e é puro, uma biblioteca de i18n do Next não entra lá.
 
 Áreas que já existem: `casca` (trilho, menu, topo, paleta, menu da conta, nome de cada área e tela), `cabecalhos`
 (texto fixo do cabeçalho de cada tela), `login`, `modais`, `geral` (erro, 404, descrição do site), `papeis`, `rotulos`,
-`formato`.
+`formato`, `seletor` (o dropdown: busca, "Usar …", nada encontrado, grupos do campo de modelo).
 
 ## Como um texto chega à tela
 
