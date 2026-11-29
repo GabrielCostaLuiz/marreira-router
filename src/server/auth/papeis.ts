@@ -34,5 +34,6 @@ const DE: Record<Papel, readonly Permissao[]> = {
 };
 
 export function pode(papel: Papel | string | null | undefined, permissao: Permissao): boolean {
-  return !!papel && papel in DE && DE[papel as Papel].includes(permissao);
+  // `Object.hasOwn`, não `in`: um papel que não existe (`constructor`) não pode chegar a `DE[papel].includes`.
+  return !!papel && Object.hasOwn(DE, papel) && DE[papel as Papel].includes(permissao);
 }
