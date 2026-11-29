@@ -200,6 +200,8 @@ model Combo {
   /// hybrid | models | accounts (só rótulo do painel)
   kind        String   @default("hybrid")
   active      Boolean  @default(true)
+  /// Ajustes do combo (hoje, a política de compressão). Ver `esquemaOpcoesDoCombo`.
+  options     Json     @default("{}")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -313,11 +315,18 @@ model RequestLog {
   inputTokens    Int?
   outputTokens   Int?
   cachedTokens   Int?
+  /// Tokens que o provedor gravou no cache de prompt (parte da entrada). Null = não relatado.
+  cacheWriteTokens Int?
   usageEstimated Boolean  @default(false)
   /// Custo cobrado pelo provedor (só conta cobrada por uso) e custo equivalente pelo preço de referência do modelo.
   costUsd        Decimal? @db.Decimal(14, 6)
   equivUsd       Decimal? @db.Decimal(14, 6)
   blockReason    String?
+  /// Tokens de entrada que o compressor economizou de verdade (modo `aplicar`) e o equivalente em US$. Null = nada.
+  savedTokens    Int?
+  savedEquivUsd  Decimal? @db.Decimal(14, 6)
+  /// O que o compressor fez ou faria. Ver `esquemaCompressaoDoPedido`. Null = compressão desligada neste pedido.
+  compression    Json?
   /// Passos do rastro (chave, regras, estágios, tentativas, resultado). Ver `esquemaPassoDoRastro`.
   trace          Json
 
@@ -358,8 +367,11 @@ model UsageDaily {
   inputTokens  BigInt   @default(0)
   outputTokens BigInt   @default(0)
   cachedTokens BigInt   @default(0)
+  cacheWriteTokens BigInt @default(0)
   costUsd      Decimal  @default(0) @db.Decimal(14, 6)
   equivUsd     Decimal  @default(0) @db.Decimal(14, 6)
+  savedTokens  BigInt   @default(0)
+  savedEquivUsd Decimal @default(0) @db.Decimal(14, 6)
 
   @@id([day, keyId, accountId, model])
 }
