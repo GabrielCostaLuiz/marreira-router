@@ -51,6 +51,7 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 - Cofre de credenciais e chaves de API (hierarquia de chaves, AAD por conta, rotação): `.claude/rules/cofre.md`.
 - Motor de roteamento (arquivos, semântica decidida de seletor, escopo, orçamento, falhas): `.claude/rules/engine.md`.
 - Proxy `/v1` (executor, keep-alive, IP do cliente, credenciais, registro, o que volta ao cliente): `.claude/rules/proxy.md`.
+- Compressor (política em cadeia, perfis, o que nunca é tocado, economia medida): `.claude/rules/compressao.md`.
 - Login do painel (primeiro acesso, trava, 2FA, papéis, seed de dev): `.claude/rules/login.md`.
 - Importação do 9router (de/para, o que não vem, proteção da rota de envio): `.claude/rules/importar.md`.
 - Produção (imagem, compose, deploy, backup validado e restauração): `.claude/rules/producao.md` + README, "Produção".

@@ -7,7 +7,7 @@
 // como 401 (o Claude Code acharia que a chave do Marreira Router morreu e pediria login); a mensagem de "prompt is
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
 import { politicaEfetiva } from '@/engine/compressao';
-import type { PerfilDeCompressao } from '@/engine/esquemas';
+import type { NivelDaRespostaConcisa, PerfilDeCompressao } from '@/engine/esquemas';
 import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar, planoParaOCliente } from '@/engine/planejar';
 import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
@@ -83,8 +83,13 @@ const servicoDo = (endpoint: EndpointDoProxy): ServicoDeMidia | null => (SERVICO
 const MAX_TENTATIVAS = 10;
 /** Sem stream, o motor só devolve quando a geração inteira acabou: o prazo do estágio não pode cortar resposta longa. */
 const PRAZO_MINIMO_SEM_STREAM_S = 300;
-/** Cabeçalhos do cliente que nunca seguem para o provedor (a chave do Marreira Router, cookies, os nossos X-MR-*). */
-const CABECALHOS_QUE_NAO_SEGUEM = /^(authorization|x-api-key|x-goog-api-key|xi-api-key|cookie|x-mr-.*)$/i;
+/**
+ * Cabeçalhos do cliente que nunca seguem (a chave do Marreira Router, cookies, os nossos X-MR-*). O `x-9router-token-saver`
+ * é lido pelo motor e desligaria a resposta concisa por fora da política: quem desliga aqui é o `X-MR-Compress`.
+ */
+const CABECALHOS_QUE_NAO_SEGUEM = /^(authorization|x-api-key|x-goog-api-key|xi-api-key|cookie|x-mr-.*|x-9router-token-saver)$/i;
+/** O nível da resposta concisa no motor. */
+const NIVEL_NO_MOTOR = { leve: 'lite', media: 'full', forte: 'ultra' } as const satisfies Record<Exclude<NivelDaRespostaConcisa, 'desligada'>, string>;
 
 export type Resultado =
   | { ok: true; resposta: Response; latenciaMs: number; uso: () => UsoDeTokens | null }
@@ -362,8 +367,9 @@ async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => ()
       noEstagio += 1;
       const titulo = `${candidata.ref} · ${estagio.modelo}`;
       const compressao = compressaoDaTentativa(ctx, chave, candidata);
-      const passoDaPolitica = passoDaCompressao(compressao, idioma);
-      if (passoDaPolitica && !passos.some((p) => p.tipo === 'compressao' && p.titulo === passoDaPolitica.titulo && p.detalhe === passoDaPolitica.detalhe)) passos.push(passoDaPolitica);
+      for (const passo of passosDaCompressao(compressao, idioma)) {
+        if (!passos.some((p) => p.tipo === 'compressao' && p.titulo === passo.titulo && p.detalhe === passo.detalhe)) passos.push(passo);
+      }
       // "Novas tentativas" do provedor: repetir na MESMA conta antes de passar à próxima (só 5xx, ver o motor).
       const permitidas = foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0;
       let classe: ClasseDeFalha = 'client';
@@ -480,11 +486,19 @@ function compressaoDaTentativa(ctx: Contexto, chave: Chave, candidata: Candidata
   return { politica, resultado };
 }
 
-function passoDaCompressao(c: CompressaoDaTentativa | null, idioma: Idioma): PassoDoRastro | null {
-  if (!c?.resultado) return null;
-  const { politica, resultado: r } = c;
+function passosDaCompressao(c: CompressaoDaTentativa | null, idioma: Idioma): PassoDoRastro[] {
+  if (!c) return [];
+  const t = textosDaCompressao[idioma];
+  const { politica } = c;
+  const concisa: PassoDoRastro[] =
+    politica.concisa === 'desligada' ? [] : [{ tipo: 'compressao', estado: 'info', titulo: t.rastro.concisa, detalhe: t.rastro.concisaDetalhe(t.concisa[politica.concisa], t.origem[politica.origem.concisa]) }];
+  const passo = passoDoModo(c, idioma);
+  return passo ? [passo, ...concisa] : concisa;
+}
+
+function passoDoModo({ politica, resultado: r }: CompressaoDaTentativa, idioma: Idioma): PassoDoRastro | null {
   const { modo } = politica;
-  if (modo === 'desligado') return null;
+  if (!r || modo === 'desligado') return null;
   const t = textosDaCompressao[idioma];
   const { num, pct } = formatoDe(idioma);
   const perfil = t.perfil[politica.perfil];
@@ -510,6 +524,7 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
     modelo: estagio.modelo,
     endpoint: ctx.endpoint,
     corpo: corpoDaTentativa(ctx, compressao),
+    concisa: compressao?.politica.concisa ?? 'desligada',
     formulario: ctx.formulario,
     formato: ctx.formato,
     cabecalhos: ctx.cabecalhos,
@@ -528,6 +543,8 @@ export type ChamadaAConta = {
   modelo: string;
   endpoint: EndpointDoProxy;
   corpo: Record<string, unknown>;
+  /** Nível da resposta concisa (a sondagem e o "Testar conta" não passam). */
+  concisa?: NivelDaRespostaConcisa;
   formulario?: FormData | null;
   formato: string;
   cabecalhos: Record<string, string>;
@@ -601,6 +618,7 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
       sourceFormatOverride: c.formato,
       providerThinking: config && config.thinking !== 'auto' ? { mode: config.thinking } : null,
       providerOverrides: config && Object.keys(config.headers).length ? { headers: config.headers } : null,
+      ...(c.concisa && c.concisa !== 'desligada' ? { cavemanEnabled: true, cavemanLevel: NIVEL_NO_MOTOR[c.concisa] } : {}),
       onCredentialsRefreshed: aoRenovar,
       signal: cancelar.signal,
     });

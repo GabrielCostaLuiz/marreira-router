@@ -40,6 +40,7 @@ texto e é puro, uma biblioteca de i18n do Next não entra lá.
 | `api`, `skill`, `perfis` | o que o roteador diz de si para fora (`/skill.md`, Endpoint, Integrações) | `?lang=` → navegador → instância |
 | `motor` | rastro, motivo de exclusão, recusa do plano, último erro da conta | **instância** (Simulador: de quem olha) |
 | `proxy` | passos da execução, mensagem dos erros de `/v1` (o `error.code` não muda) | **instância** |
+| `compressao` | modo, perfil, etapa e nível do compressor; os passos dele no rastro | telas: de quem olha; rastro: **instância** |
 | `upstream` | falha que não veio do provedor, aviso e pendência do catálogo, serviço de mídia | de quem chama |
 | `detalhes` | o detalhe gravado na auditoria | **instância** |
 

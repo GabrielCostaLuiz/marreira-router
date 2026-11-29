@@ -27,6 +27,7 @@ lê, decifra só na tentativa e renova antes de expirar.
 | `limitador.ts` | rpm, tpm (estimado na entrada) e simultâneas, em memória |
 | `registro.ts` | RequestLog + RequestAttempt + UsageDaily (upsert com incremento) a cada 1 s ou 100 itens; último uso e IP da chave |
 | `respostas.ts` | erro no formato do cliente (Anthropic em `/v1/messages`, OpenAI no resto) |
+| `compressao/` | o compressor: ver `.claude/rules/compressao.md` |
 | `pedido-http.ts` | IP do cliente, imagem no corpo, nome do cliente, cabeçalhos X-MR-*, custo |
 | `modelos.ts` | `/v1/models`: o planejador decide o que listar (nunca promete o que a rota recusaria) |
 | `gemini.ts` | `/v1beta/models/{modelo}:{método}`: modelo e stream vêm do caminho; `:countTokens` estima sem provedor |
@@ -54,8 +55,10 @@ lê, decifra só na tentativa e renova antes de expirar.
 - **Diagnóstico só com a chave liberada** (`seguranca.diagnostico`, 27/11/2026): `X-MR-Dry-Run` sem ele é 403
   `diagnostico_desligado` (nunca ignorado: a chamada iria ao provedor), e `X-MR-Explain` sem ele só não devolve o rastro.
   O plano do dry-run passa por `planoParaOCliente`: conta fora do escopo da chave não aparece (o Simulador mostra).
+- **Cada tentativa recebe a própria cópia das mensagens** (`copiaDasMensagens`, 29/11/2026): o motor muda o corpo no
+  lugar. Com o corpo dividido, a segunda conta recebia o pedido já sem a imagem ou o PDF que a primeira não lia.
 - **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `xi-api-key`, `cookie`,
-  `x-mr-*`. Na passagem nativa do ElevenLabs vale o contrário: só uma lista permitida segue (`content-type`, `accept`,
+  `x-mr-*` e `x-9router-token-saver`. Na passagem nativa do ElevenLabs vale o contrário: só uma lista permitida segue (`content-type`, `accept`,
   `accept-language`).
 - **IP do cliente:** o Next só preenche `X-Forwarded-For` quando o pedido chega sem ele; se o cliente manda, passa
   intacto (medido por HTTP em 26/11/2026). Exposto direto (`MR_PROXIES_CONFIAVEIS=0`) o IP é desconhecido e a chave
