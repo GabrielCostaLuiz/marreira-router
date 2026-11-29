@@ -156,7 +156,11 @@ export function invalidarFoto(): void {
   estado.geracao += 1;
 }
 
-/** Converte uma linha de ApiKey para o tipo do motor. Json fora da forma vira o padrão mais restrito. */
+/**
+ * Converte uma linha de ApiKey para o tipo do motor. Escopo ou modelos fora da forma viram o padrão mais restrito (nada).
+ * Segurança e limites não têm um padrão restrito que sirva: o vazio é "qualquer IP" e "sem teto". Ilegíveis, a chave não
+ * autentica (o log diz qual coluna).
+ */
 export function chaveDoBanco(linha: {
   id: string;
   name: string;
@@ -167,15 +171,17 @@ export function chaveDoBanco(linha: {
   limits: unknown;
   security: unknown;
 }): Chave {
+  const limites = lerJson(esquemaLimitesDaChave, linha.limits, `ApiKey ${linha.id}.limits`);
+  const seguranca = lerJson(esquemaSegurancaDaChave, linha.security, `ApiKey ${linha.id}.security`);
   return {
     id: linha.id,
     nome: linha.name,
-    status: linha.status,
+    status: limites && seguranca ? linha.status : 'revoked',
     expiraEm: linha.expiresAt?.getTime() ?? null,
     escopo: lerJson(esquemaEscopoDaChave, linha.scope, `ApiKey ${linha.id}.scope`) ?? esquemaEscopoDaChave.parse({}),
     modelos: lerJson(esquemaModelosDaChave, linha.models, `ApiKey ${linha.id}.models`) ?? esquemaModelosDaChave.parse({ mode: 'list' }),
-    limites: lerJson(esquemaLimitesDaChave, linha.limits, `ApiKey ${linha.id}.limits`) ?? esquemaLimitesDaChave.parse({}),
-    seguranca: lerJson(esquemaSegurancaDaChave, linha.security, `ApiKey ${linha.id}.security`) ?? esquemaSegurancaDaChave.parse({}),
+    limites: limites ?? esquemaLimitesDaChave.parse({}),
+    seguranca: seguranca ?? esquemaSegurancaDaChave.parse({}),
   };
 }
 
