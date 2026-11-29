@@ -4,11 +4,11 @@
 // URL, `?key=`, não é aceita: ficaria no log de qualquer proxy no caminho).
 import { textosDoProxy } from '@/i18n/proxy';
 import { idiomaDaInstancia } from '@/server/foto';
-import { estimateInputTokens } from '@/upstream';
 import { autenticar } from './chave';
 import { atender, ENDPOINT_GEMINI } from './executor';
 import { lerObjetoJson, mensagemDeCorpoGrande } from './pedido-http';
 import { respostaDeErro } from './respostas';
+import { medirCorpo, tokensEstimados } from './tamanho';
 
 const STREAM_DO_METODO: Record<string, boolean> = { generateContent: false, streamGenerateContent: true };
 
@@ -35,7 +35,7 @@ export async function atenderGemini(request: Request, caminho: string[]): Promis
   return atender(request, ENDPOINT_GEMINI, undefined, { modelo: lido.modelo, stream });
 }
 
-/** `:countTokens`: estimativa local (caracteres ÷ 4, a mesma do motor), sem chamar provedor. Exige a chave. */
+/** `:countTokens`: estimativa local (a mesma do proxy, `tamanho.ts`), sem chamar provedor. Exige a chave. */
 async function contarTokensGemini(request: Request): Promise<Response> {
   const auth = await autenticar(request.headers);
   if ('erro' in auth) return respostaDeErro(ENDPOINT_GEMINI, 401, textosDoProxy[await idiomaDaInstancia()].erros.semChaveValidaGemini);
@@ -43,5 +43,5 @@ async function contarTokensGemini(request: Request): Promise<Response> {
   if (corpo === 'grande') return respostaDeErro(ENDPOINT_GEMINI, 413, mensagemDeCorpoGrande(await idiomaDaInstancia(), 'json'), { codigo: 'corpo_grande' });
   if (!corpo) return respostaDeErro(ENDPOINT_GEMINI, 400, textosDoProxy[await idiomaDaInstancia()].erros.corpoInvalido);
   const pedido = (corpo as { generateContentRequest?: unknown }).generateContentRequest ?? corpo;
-  return Response.json({ totalTokens: estimateInputTokens(pedido) }, { headers: { 'Cache-Control': 'no-store' } });
+  return Response.json({ totalTokens: tokensEstimados(medirCorpo(pedido)) }, { headers: { 'Cache-Control': 'no-store' } });
 }

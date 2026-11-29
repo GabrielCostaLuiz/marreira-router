@@ -9,7 +9,6 @@ import { getExecutor } from 'open-sse/executors/index.js';
 import { handleChatCore } from 'open-sse/handlers/chatCore.js';
 import { detectFormatByEndpoint, FORMATS } from 'open-sse/translator/formats.js';
 import { resolveSessionIdentity } from 'open-sse/utils/sessionManager.js';
-import { estimateInputTokens } from 'open-sse/utils/usageTracking.js';
 import { logDaArea } from '@/lib/log';
 
 export type {
@@ -56,7 +55,7 @@ export {
 } from './oauth';
 export type { ContextoDaTentativa, DetalheDaTentativa, UsoDeTokens } from './contexto';
 
-export { handleChatCore, detectFormatByEndpoint, FORMATS, estimateInputTokens, getExecutor };
+export { handleChatCore, detectFormatByEndpoint, FORMATS, getExecutor };
 export type { ExecutorDoMotor } from 'open-sse/executors/index.js';
 
 const SEM_SESSAO = 'marreira-router:sem-sessao';

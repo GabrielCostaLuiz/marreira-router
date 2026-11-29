@@ -74,11 +74,6 @@ declare module 'open-sse/handlers/chatCore.js' {
   export function handleChatCore(args: ArgumentosDoChatCore): Promise<ResultadoDoChatCore>;
 }
 
-declare module 'open-sse/utils/usageTracking.js' {
-  /** Estimativa de tokens de entrada (~4 caracteres por token sobre o corpo inteiro). */
-  export function estimateInputTokens(body: unknown): number;
-}
-
 declare module 'open-sse/utils/sessionManager.js' {
   export function resolveSessionIdentity(opts: {
     headers?: Record<string, string>;

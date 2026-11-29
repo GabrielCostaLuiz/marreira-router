@@ -371,6 +371,19 @@ describe('messages (Claude Code)', () => {
     expect(provedor.pedidos).toHaveLength(0);
   });
 
+  it('imagem em base64 não conta como texto: um print grande cabe no contexto do modelo', async () => {
+    await db().model.update({ where: { id: 'modelo-a' }, data: { capabilities: ['tools', 'vision'] } });
+    invalidarFoto();
+    const imagem = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo'.repeat(60_000) } };
+    const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: [{ role: 'user', content: [{ type: 'text', text: 'olha' }, imagem] }] }, { 'x-mr-dry-run': '1' }));
+    const { plan } = await r.json();
+    expect(plan.estagios[0].candidatas.map((c: { ref: string }) => c.ref)).toEqual(['fb@assinatura']);
+    // Texto do mesmo tamanho, sim, não cabe (o modelo tem 100 mil tokens).
+    const texto = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: [{ role: 'user', content: 'palavra '.repeat(82_500) }] }, { 'x-mr-dry-run': '1' }));
+    const semLugar = (await texto.json()).plan;
+    expect(semLugar.estagios.flatMap((e: { candidatas: unknown[] }) => e.candidatas)).toEqual([]);
+  });
+
   it('X-MR-Explain devolve o rastro no cabeçalho', async () => {
     const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: mensagens }, { 'x-mr-explain': '1' }));
     await r.arrayBuffer();

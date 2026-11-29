@@ -1,13 +1,12 @@
 // Estimativa para `/v1/messages/count_tokens` (o Claude Code consulta para medir anexos e contexto). Conta só o
 // TEXTO (system, ferramentas, blocos das mensagens), ~4 caracteres por token. Mesma regra da rota do 9router (MIT),
 // que fica fora do motor copiado.
+import { medirCorpo, TOKENS_POR_MIDIA } from './tamanho';
+
+/** Imagem e PDF valem o custo fixo deles, em caracteres: contado por base64, um print virava 165 mil tokens. */
 function caracteres(valor: unknown): number {
-  if (valor == null) return 0;
-  if (typeof valor === 'string') return valor.length;
-  if (typeof valor === 'number' || typeof valor === 'boolean') return String(valor).length;
-  if (Array.isArray(valor)) return valor.reduce((soma: number, item) => soma + caracteres(item), 0);
-  if (typeof valor === 'object') return Object.entries(valor).reduce((soma, [chave, item]) => soma + chave.length + caracteres(item), 0);
-  return 0;
+  const { caracteres, midias } = medirCorpo(valor);
+  return caracteres + midias * TOKENS_POR_MIDIA * 4;
 }
 
 function caracteresDoBloco(bloco: unknown): number {
