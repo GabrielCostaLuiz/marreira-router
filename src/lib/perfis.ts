@@ -3,7 +3,10 @@
 // `~/.marreira/<ferramenta>`, apontada por `CLAUDE_CONFIG_DIR`, `CODEX_HOME` ou `OPENCODE_CONFIG` só na hora de abrir.
 // A chave fica num arquivo da pasta e entra pela variável de ambiente ao abrir: não vai para arquivo de configuração
 // nem para o histórico do terminal (é digitada num prompt). O painel não tem o valor da chave (guarda só o hash).
-// Puro: roda no cliente e no teste.
+// Puro: roda no cliente e no teste. O que a pessoa lê vem do dicionário (`src/i18n/pt/perfis.ts`), no idioma pedido.
+import type { Idioma } from '@/i18n/idioma';
+import { textosDosPerfis } from '@/i18n/perfis';
+import type { TextosDosPerfis } from '@/i18n/pt/perfis';
 
 export type Sistema = 'powershell' | 'bash';
 export type IdDaFerramenta = 'claude-code' | 'codex' | 'opencode' | 'cursor' | 'cline' | 'roo' | 'continue' | 'kilo';
@@ -21,16 +24,23 @@ export type Ferramenta = {
   onde?: string;
 };
 
+/** Só a estrutura: `onde` é texto e sai no idioma, por `ferramentasDe`. */
 export const FERRAMENTAS: Ferramenta[] = [
   { id: 'claude-code', nome: 'Claude Code', sigla: 'CC', cor: '#d97757', formato: 'Anthropic /v1/messages', tipo: 'perfil' },
   { id: 'codex', nome: 'Codex CLI', sigla: 'CX', cor: '#10a37f', formato: 'OpenAI Responses', tipo: 'perfil' },
   { id: 'opencode', nome: 'OpenCode', sigla: 'OC', cor: '#8fa3a0', formato: 'OpenAI /v1/chat/completions', tipo: 'perfil' },
-  { id: 'cursor', nome: 'Cursor', sigla: 'CU', cor: '#9a9a9a', formato: 'OpenAI /v1/chat/completions', tipo: 'colar', onde: 'Configurações › Modelos › OpenAI API Key, com "Override OpenAI Base URL"' },
-  { id: 'cline', nome: 'Cline', sigla: 'CL', cor: '#5b8def', formato: 'OpenAI /v1/chat/completions', tipo: 'colar', onde: 'VS Code › Cline › API Provider: "OpenAI Compatible"' },
-  { id: 'roo', nome: 'Roo Code', sigla: 'RO', cor: '#9b6bff', formato: 'OpenAI /v1/chat/completions', tipo: 'colar', onde: 'VS Code › Roo Code › API Provider: "OpenAI Compatible"' },
-  { id: 'continue', nome: 'Continue', sigla: 'CN', cor: '#7a8a99', formato: 'OpenAI /v1/chat/completions', tipo: 'colar', onde: 'config do Continue: provider "openai" com apiBase' },
-  { id: 'kilo', nome: 'Kilo Code', sigla: 'KC', cor: '#d9a520', formato: 'OpenAI /v1/chat/completions', tipo: 'colar', onde: 'VS Code › Kilo Code › API Provider: "OpenAI Compatible"' },
+  { id: 'cursor', nome: 'Cursor', sigla: 'CU', cor: '#9a9a9a', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
+  { id: 'cline', nome: 'Cline', sigla: 'CL', cor: '#5b8def', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
+  { id: 'roo', nome: 'Roo Code', sigla: 'RO', cor: '#9b6bff', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
+  { id: 'continue', nome: 'Continue', sigla: 'CN', cor: '#7a8a99', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
+  { id: 'kilo', nome: 'Kilo Code', sigla: 'KC', cor: '#d9a520', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
 ];
+
+/** As ferramentas com o texto num idioma (onde se cola, nas que não têm perfil isolado). */
+export function ferramentasDe(idioma: Idioma): Ferramenta[] {
+  const onde: Record<string, string> = textosDosPerfis[idioma].onde;
+  return FERRAMENTAS.map((f) => (f.tipo === 'colar' ? { ...f, onde: onde[f.id] } : f));
+}
 
 export type Passo = { titulo: string; texto: string; arquivo?: string; codigo: string; terminal: boolean };
 
@@ -51,7 +61,7 @@ const pasta = (id: keyof typeof PASTA, s: Sistema) => (s === 'powershell' ? `$HO
 const arquivoNaPasta = (id: keyof typeof PASTA, nome: string, s: Sistema) => `${pasta(id, s)}${s === 'powershell' ? '\\' : '/'}${nome}`;
 
 /** Script que cria a pasta, grava o arquivo de configuração e pede a chave num prompt (fora do histórico). */
-function scriptDeCriacao(id: keyof typeof PASTA, nomeDoArquivo: string, conteudo: string, d: DadosDoPerfil): string {
+function scriptDeCriacao(id: keyof typeof PASTA, nomeDoArquivo: string, conteudo: string, d: DadosDoPerfil, t: TextosDosPerfis): string {
   if (d.sistema === 'powershell') {
     // Here-string literal (@'…'@): nada dentro é interpretado pelo PowerShell. WriteAllText grava UTF-8 SEM BOM nas duas
     // versões (o Set-Content -Encoding utf8 do 5.1 põe BOM, e JSON/TOML com BOM pode não abrir).
@@ -61,7 +71,7 @@ function scriptDeCriacao(id: keyof typeof PASTA, nomeDoArquivo: string, conteudo
       conteudo,
       `'@`,
       `[IO.File]::WriteAllText("${arquivoNaPasta(id, nomeDoArquivo, 'powershell')}", $conteudo)`,
-      `$k = Read-Host "Cole a chave ${d.mascaraDaChave}"`,
+      `$k = Read-Host "${t.coleAChave(d.mascaraDaChave)}"`,
       `[IO.File]::WriteAllText("${arquivoNaPasta(id, 'chave.txt', 'powershell')}", $k.Trim()); Remove-Variable k`,
     ].join('\n');
   }
@@ -70,7 +80,7 @@ function scriptDeCriacao(id: keyof typeof PASTA, nomeDoArquivo: string, conteudo
     `cat > ${arquivoNaPasta(id, nomeDoArquivo, 'bash')} <<'MR_EOF'`,
     conteudo,
     'MR_EOF',
-    `read -rsp 'Cole a chave ${d.mascaraDaChave}: ' K && printf '%s' "$K" > ${arquivoNaPasta(id, 'chave.txt', 'bash')} && unset K && echo`,
+    `read -rsp '${t.coleAChave(d.mascaraDaChave)}: ' K && printf '%s' "$K" > ${arquivoNaPasta(id, 'chave.txt', 'bash')} && unset K && echo`,
     `chmod 600 ${arquivoNaPasta(id, 'chave.txt', 'bash')}`,
   ].join('\n');
 }
@@ -86,25 +96,26 @@ function comandoDeAbrir(id: keyof typeof PASTA, variaveis: Array<[string, 'pasta
   return `${partes.join(' \\\n  ')} \\\n  ${programa}`;
 }
 
-export function passosDoPerfil(id: IdDaFerramenta, d: DadosDoPerfil): Passo[] {
+export function passosDoPerfil(id: IdDaFerramenta, d: DadosDoPerfil, idioma: Idioma): Passo[] {
+  const t = textosDosPerfis[idioma];
   const v1 = `${d.origem}/v1`;
-  const modelo = d.modelo.trim() || 'escolha-um-modelo';
+  const modelo = d.modelo.trim() || t.semModelo;
   const ps = d.sistema === 'powershell';
-  const abrirTexto = ps ? 'As variáveis valem só para esta janela do PowerShell; o resto do sistema não muda.' : 'As variáveis valem só para esta execução; o resto do sistema não muda.';
+  const abrirTexto = ps ? t.soNestaJanela : t.soNestaExecucao;
 
   if (id === 'claude-code') {
     const config = JSON.stringify({ env: { ANTHROPIC_BASE_URL: d.origem, ANTHROPIC_MODEL: modelo, ANTHROPIC_DEFAULT_HAIKU_MODEL: d.modeloRapido.trim() || modelo } }, null, 2);
     return [
       {
-        titulo: 'Crie o perfil',
-        texto: `Pasta nova em ${pasta('claude-code', d.sistema)}, com o settings.json do perfil (endereço e modelos) e a chave num arquivo à parte. O seu ~/.claude não é tocado.`,
+        titulo: t.crie,
+        texto: t.claudeCode.criar(pasta('claude-code', d.sistema)),
         arquivo: arquivoNaPasta('claude-code', 'settings.json', d.sistema),
-        codigo: scriptDeCriacao('claude-code', 'settings.json', config, d),
+        codigo: scriptDeCriacao('claude-code', 'settings.json', config, d, t),
         terminal: true,
       },
       {
-        titulo: 'Abra o Claude Code pelo perfil',
-        texto: `${abrirTexto} Sem o CLAUDE_CONFIG_DIR, o Claude Code abre como sempre, com a sua conta.`,
+        titulo: t.claudeCode.abra,
+        texto: t.claudeCode.abrir(abrirTexto),
         codigo: comandoDeAbrir('claude-code', [['CLAUDE_CONFIG_DIR', 'pasta'], ['ANTHROPIC_AUTH_TOKEN', 'chave']], 'claude', d.sistema),
         terminal: true,
       },
@@ -114,15 +125,15 @@ export function passosDoPerfil(id: IdDaFerramenta, d: DadosDoPerfil): Passo[] {
     const config = [`model = "${modelo}"`, 'model_provider = "marreira"', '', '[model_providers.marreira]', 'name = "Marreira Router"', `base_url = "${v1}"`, 'env_key = "MR_KEY"', 'wire_api = "responses"'].join('\n');
     return [
       {
-        titulo: 'Crie o perfil',
-        texto: `Pasta nova em ${pasta('codex', d.sistema)}, com um config.toml que só conhece o roteador. O seu ~/.codex não é tocado; a chave entra pela variável MR_KEY.`,
+        titulo: t.crie,
+        texto: t.codex.criar(pasta('codex', d.sistema)),
         arquivo: arquivoNaPasta('codex', 'config.toml', d.sistema),
-        codigo: scriptDeCriacao('codex', 'config.toml', config, d),
+        codigo: scriptDeCriacao('codex', 'config.toml', config, d, t),
         terminal: true,
       },
       {
-        titulo: 'Abra o Codex pelo perfil',
-        texto: `${abrirTexto} Sem o CODEX_HOME, o Codex abre como sempre.`,
+        titulo: t.codex.abra,
+        texto: t.codex.abrir(abrirTexto),
         codigo: comandoDeAbrir('codex', [['CODEX_HOME', 'pasta'], ['MR_KEY', 'chave']], 'codex', d.sistema),
         terminal: true,
       },
@@ -140,26 +151,26 @@ export function passosDoPerfil(id: IdDaFerramenta, d: DadosDoPerfil): Passo[] {
     );
     return [
       {
-        titulo: 'Crie o perfil',
-        texto: `Pasta nova em ${pasta('opencode', d.sistema)}, com um opencode.json só do roteador. A configuração global do OpenCode não é tocada.`,
+        titulo: t.crie,
+        texto: t.opencode.criar(pasta('opencode', d.sistema)),
         arquivo: arquivoNaPasta('opencode', 'opencode.json', d.sistema),
-        codigo: scriptDeCriacao('opencode', 'opencode.json', config, d),
+        codigo: scriptDeCriacao('opencode', 'opencode.json', config, d, t),
         terminal: true,
       },
       {
-        titulo: 'Abra o OpenCode pelo perfil',
+        titulo: t.opencode.abra,
         texto: abrirTexto,
         codigo: comandoDeAbrir('opencode', [['OPENCODE_CONFIG', arquivoNaPasta('opencode', 'opencode.json', d.sistema)], ['MR_KEY', 'chave']], 'opencode', d.sistema),
         terminal: true,
       },
     ];
   }
-  const f = FERRAMENTAS.find((x) => x.id === id);
+  const f = ferramentasDe(idioma).find((x) => x.id === id);
   return [
     {
-      titulo: 'Cole na ferramenta',
-      texto: `${f?.onde ? `Onde: ${f.onde}. ` : ''}A chave é a que você copiou ao criá-la (${d.mascaraDaChave}); o painel não mostra o valor de novo.`,
-      codigo: [`Base URL:  ${v1}`, `API key:   ${d.mascaraDaChave}  (cole o valor completo)`, `Modelo:    ${modelo}`].join('\n'),
+      titulo: t.colar.titulo,
+      texto: t.colar.texto(f?.onde ?? null, d.mascaraDaChave),
+      codigo: [`Base URL:  ${v1}`, `API key:   ${d.mascaraDaChave}  (${t.colar.valorCompleto})`, `${`${t.colar.modelo}:`.padEnd(11)}${modelo}`].join('\n'),
       terminal: false,
     },
   ];
