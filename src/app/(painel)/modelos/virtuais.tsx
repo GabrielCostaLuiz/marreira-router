@@ -12,7 +12,11 @@ import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
 import { opcoesDoMapa } from '@/components/seletor-lista';
-import { plural } from '@/lib/formato';
+import { useFormato, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosModelos } from '@/i18n/modelos';
+import type { TextosDosModelos } from '@/i18n/pt/modelos';
+import { rico } from '@/i18n/rico';
 import type { AlvoDoModeloVirtual } from '@/engine/esquemas';
 import type { DadosDosModelosVirtuais } from '@/server/painel/modelos';
 import { acaoCriarModeloVirtual, acaoEditarModeloVirtual, acaoExcluirModeloVirtual } from './acoes';
@@ -21,19 +25,21 @@ type Virtual = DadosDosModelosVirtuais['virtuais'][number];
 type Opcoes = DadosDosModelosVirtuais['opcoes'];
 
 const ICONE: Record<AlvoDoModeloVirtual['type'], NomeDoIcone> = { combo: 'workflow', pool: 'layers', provider: 'plug', accounts: 'user' };
-const TIPO: Record<AlvoDoModeloVirtual['type'], string> = { combo: 'Combo', pool: 'Pool', provider: 'Provedor', accounts: 'Conta' };
 
 /** Chave estável de um alvo (para lista e para não repetir). */
 const chaveDoAlvo = (a: AlvoDoModeloVirtual) => (a.type === 'accounts' ? `accounts:${a.ids.join(',')}` : `${a.type}:${a.id}`);
 
-function rotuloDoAlvo(a: AlvoDoModeloVirtual, o: Opcoes): string {
+function rotuloDoAlvo(a: AlvoDoModeloVirtual, o: Opcoes, t: TextosDosModelos['virtuais']['alvo']): string {
   if (a.type === 'combo') return a.id;
-  if (a.type === 'pool') return o.pools.find((p) => p.id === a.id)?.nome ?? 'pool removido';
-  if (a.type === 'provider') return `${o.provedores.find((p) => p.id === a.id)?.nome ?? a.id} (todas as contas)`;
-  return a.ids.map((id) => o.contas.find((c) => c.id === id)?.ref ?? 'conta removida').join(', ');
+  if (a.type === 'pool') return o.pools.find((p) => p.id === a.id)?.nome ?? t.poolRemovido;
+  if (a.type === 'provider') return t.provedorTodas(o.provedores.find((p) => p.id === a.id)?.nome ?? a.id);
+  return a.ids.map((id) => o.contas.find((c) => c.id === id)?.ref ?? t.contaRemovida).join(', ');
 }
 
 function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtual | null; opcoes: Opcoes; aberto: boolean; aoFechar: () => void }) {
+  const t = useTextos(textosDosModelos).virtuais;
+  const c = useTextos(textosComuns);
+  const { plural } = useFormato();
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [enviando, chamar] = useEnvio();
@@ -44,12 +50,12 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
   const soCombos = alvos.length > 0 && alvos.every((a) => a.type === 'combo');
   const itens: Array<{ valor: string; rotulo: string }> =
     tipo === 'combo'
-      ? opcoes.combos.map((c) => ({ valor: c.id, rotulo: c.ativo ? c.id : `${c.id} (desligado)` }))
+      ? opcoes.combos.map((cb) => ({ valor: cb.id, rotulo: cb.ativo ? cb.id : t.alvo.desligado(cb.id) }))
       : tipo === 'pool'
         ? opcoes.pools.map((p) => ({ valor: p.id, rotulo: p.nome }))
         : tipo === 'provider'
           ? opcoes.provedores.map((p) => ({ valor: p.id, rotulo: p.nome }))
-          : opcoes.contas.map((c) => ({ valor: c.id, rotulo: c.ref }));
+          : opcoes.contas.map((conta) => ({ valor: conta.id, rotulo: conta.ref }));
 
   function adicionar() {
     const valor = escolha || itens[0]?.valor;
@@ -73,19 +79,15 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
     const modelo = String(fd.get('modelo') ?? '').trim();
     const dados = { id: String(fd.get('id') ?? '').trim(), descricao: String(fd.get('descricao') ?? '').trim(), modelo: modelo || null, alvos };
     const r = await chamar(async () => virtual ? await acaoEditarModeloVirtual(virtual.id, dados) : await acaoCriarModeloVirtual(dados));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
     aoFechar();
     // Só a edição devolve quantas chaves e regras levaram o nome novo junto.
     const ref = r.dados as { chaves?: number; regras?: number };
-    const propagou = ref.chaves || ref.regras ? ` O nome novo foi junto para ${plural(ref.chaves ?? 0, 'chave', 'chaves')} e ${plural(ref.regras ?? 0, 'regra', 'regras')}.` : '';
+    const propagou = ref.chaves || ref.regras ? { chaves: plural(ref.chaves ?? 0, ...c.plural.chave), regras: plural(ref.regras ?? 0, ...t.gravacao.regra) } : null;
     mostrar({
       ok: true,
-      titulo: virtual ? 'Modelo virtual salvo' : 'Modelo virtual criado',
-      mensagem: (
-        <>
-          Chame <code>{dados.id}</code> no campo <code>model</code>. Ele aparece em <code>/v1/models</code> para as chaves que o liberam.{propagou}
-        </>
-      ),
+      titulo: virtual ? t.gravacao.salvo : t.gravacao.criado,
+      mensagem: rico(t.gravacao.mensagem(dados.id, propagou)),
     });
     roteador.refresh();
   }
@@ -95,10 +97,10 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
       <form noValidate onSubmit={salvar} className="dlg__form">
         <header className="dlg__head">
           <div className="grow">
-            <h2 id={rotuloId}>{virtual ? `Editar ${virtual.id}` : 'Novo modelo virtual'}</h2>
-            <p>Um nome estável que o cliente usa. Se amanhã você trocar de provedor, muda aqui, e nenhuma ferramenta precisa ser reconfigurada.</p>
+            <h2 id={rotuloId}>{virtual ? t.editor.tituloEditar(virtual.id) : t.editor.tituloNovo}</h2>
+            <p>{t.editor.texto}</p>
           </div>
-          <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={aoFechar}>
+          <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={aoFechar}>
             <Icone nome="x" />
           </button>
         </header>
@@ -106,33 +108,33 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
           <div className="form-grid">
             <div className="field">
               <label htmlFor={`${rotuloId}-id`}>
-                Nome <span className="field__req">*</span>
+                {c.nome} <span className="field__req">*</span>
               </label>
               <input className="input input--mono" id={`${rotuloId}-id`} name="id" required pattern="mr/[a-z0-9][a-z0-9.\-]{1,30}" defaultValue={virtual?.id ?? 'mr/'} autoComplete="off" spellCheck={false} />
-              <span className="field__hint">Comece com mr/ e use letras minúsculas, números, ponto ou hífen.{virtual ? ' Renomear leva junto as chaves e regras que citam o nome.' : ''}</span>
+              <span className="field__hint">{t.editor.nomeDica(Boolean(virtual))}</span>
             </div>
             <div className="field">
-              <label htmlFor={`${rotuloId}-modelo`}>Modelo entregue{soCombos ? '' : <span className="field__req"> *</span>}</label>
+              <label htmlFor={`${rotuloId}-modelo`}>{t.editor.modeloEntregue}{soCombos ? '' : <span className="field__req"> *</span>}</label>
               <SeletorDeModelo
                 id={`${rotuloId}-modelo`}
                 name="modelo"
                 obrigatorio={!soCombos}
                 valorInicial={virtual?.modelo ?? ''}
-                antes={soCombos ? [{ valor: '', rotulo: 'o de cada estágio do combo' }] : undefined}
+                antes={soCombos ? [{ valor: '', rotulo: t.editor.modeloDeCadaEstagio }] : undefined}
                 fontes={{ modelos: opcoes.modelos }}
               />
-              <span className="field__hint">O modelo pedido nos alvos que não são combo.</span>
+              <span className="field__hint">{t.editor.modeloDica}</span>
             </div>
             <div className="field span-2">
-              <label htmlFor={`${rotuloId}-descricao`}>Descrição</label>
-              <input className="input" id={`${rotuloId}-descricao`} name="descricao" maxLength={200} defaultValue={virtual?.descricao ?? ''} placeholder="Para que serve este nome" />
+              <label htmlFor={`${rotuloId}-descricao`}>{c.descricao}</label>
+              <input className="input" id={`${rotuloId}-descricao`} name="descricao" maxLength={200} defaultValue={virtual?.descricao ?? ''} placeholder={t.editor.descricaoExemplo} />
             </div>
           </div>
           <fieldset className="field">
             <legend className="field__label">
-              Alvos, em ordem de preferência <span className="field__req">*</span>
+              {t.editor.alvosEmOrdem} <span className="field__req">*</span>
             </legend>
-            <input type="hidden" aria-required="true" data-label="Alvos" data-valid={alvos.length ? '1' : '0'} />
+            <input type="hidden" aria-required="true" data-label={t.editor.alvos} data-valid={alvos.length ? '1' : '0'} />
             {alvos.length ? (
               <ol className="stack-2">
                 {alvos.map((a, i) => (
@@ -140,49 +142,49 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
                     <span className="t-label">{i + 1}</span>
                     <span className="chip">
                       <Icone nome={ICONE[a.type]} />
-                      <span className={a.type === 'pool' || a.type === 'provider' ? undefined : 't-mono'} title={rotuloDoAlvo(a, opcoes)}>{rotuloDoAlvo(a, opcoes)}</span>
+                      <span className={a.type === 'pool' || a.type === 'provider' ? undefined : 't-mono'} title={rotuloDoAlvo(a, opcoes, t.alvo)}>{rotuloDoAlvo(a, opcoes, t.alvo)}</span>
                     </span>
                     <span className="grow" />
-                    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)}>
+                    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.editor.subir} disabled={i === 0} onClick={() => mover(i, -1)}>
                       <Icone nome="chevron-up" />
                     </button>
-                    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label="Descer" disabled={i === alvos.length - 1} onClick={() => mover(i, 1)}>
+                    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.editor.descer} disabled={i === alvos.length - 1} onClick={() => mover(i, 1)}>
                       <Icone nome="chevron-down" />
                     </button>
-                    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label="Tirar alvo" onClick={() => setAlvos(alvos.filter((_, j) => j !== i))}>
+                    <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.editor.tirar} onClick={() => setAlvos(alvos.filter((_, j) => j !== i))}>
                       <Icone nome="x" />
                     </button>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="t-sm t-faint">Nenhum alvo ainda. Se o primeiro falhar, o pedido segue para o próximo.</p>
+              <p className="t-sm t-faint">{t.editor.nenhumAlvo}</p>
             )}
             <div className="row-2 row-wrap">
               <Seletor
-                rotulo="Tipo de alvo"
+                rotulo={t.editor.tipoDeAlvo}
                 valor={tipo}
                 aoMudar={(v) => {
                   setTipo(v as AlvoDoModeloVirtual['type']);
                   setEscolha('');
                 }}
-                opcoes={opcoesDoMapa(TIPO)}
+                opcoes={opcoesDoMapa(t.alvo.tipo)}
               />
-              <Seletor classe="grow" rotulo="Alvo" valor={escolha || itens[0]?.valor || ''} aoMudar={setEscolha} desabilitado={!itens.length} vazio="Nada deste tipo ainda" opcoes={itens} />
+              <Seletor classe="grow" rotulo={t.editor.alvo} valor={escolha || itens[0]?.valor || ''} aoMudar={setEscolha} desabilitado={!itens.length} vazio={t.editor.nadaDesteTipo} opcoes={itens} />
               <button type="button" className="btn" onClick={adicionar} disabled={!itens.length}>
                 <Icone nome="plus" />
-                Adicionar alvo
+                {t.editor.adicionar}
               </button>
             </div>
           </fieldset>
         </div>
         <footer className="dlg__foot">
           <button type="button" className="btn" onClick={aoFechar}>
-            Cancelar
+            {c.cancelar}
           </button>
           <button type="submit" className="btn btn--primary" disabled={enviando}>
             <Icone nome="check" />
-            {enviando ? 'Salvando…' : virtual ? 'Salvar' : 'Criar modelo virtual'}
+            {enviando ? c.salvando : virtual ? t.editor.salvar : t.editor.criar}
           </button>
         </footer>
       </form>
@@ -191,6 +193,7 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
 }
 
 export function BotaoNovoVirtual({ opcoes }: { opcoes: Opcoes }) {
+  const t = useTextos(textosDosModelos);
   const [aberto, setAberto] = useState(false);
   const [vez, setVez] = useState(0);
   return (
@@ -204,7 +207,7 @@ export function BotaoNovoVirtual({ opcoes }: { opcoes: Opcoes }) {
         }}
       >
         <Icone nome="plus" />
-        Novo modelo virtual
+        {t.virtuais.novo}
       </button>
       <EditorDoVirtual key={vez} virtual={null} opcoes={opcoes} aberto={aberto} aoFechar={() => setAberto(false)} />
     </>
@@ -212,17 +215,19 @@ export function BotaoNovoVirtual({ opcoes }: { opcoes: Opcoes }) {
 }
 
 function CartaoDoVirtual({ v, opcoes, podeEditar }: { v: Virtual; opcoes: Opcoes; podeEditar: boolean }) {
+  const t = useTextos(textosDosModelos).virtuais;
+  const c = useTextos(textosComuns);
   const roteador = useRouter();
   const { mostrar, avisar, confirmar } = useResultado();
   const [editando, setEditando] = useState(false);
   const [vez, setVez] = useState(0);
 
   async function excluir() {
-    const sim = await confirmar({ titulo: `Excluir ${v.id}?`, mensagem: 'Quem chama este nome passa a receber 404, e ele sai da lista de modelos das chaves. Não dá para desfazer.', rotulo: 'Excluir modelo virtual', perigo: true, digitar: v.id });
+    const sim = await confirmar({ titulo: t.exclusao.pergunta(v.id), mensagem: t.exclusao.texto, rotulo: t.exclusao.botao, perigo: true, digitar: v.id });
     if (!sim) return;
     const r = await tentar(() => acaoExcluirModeloVirtual(v.id));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
-    avisar(`${v.id} excluído`);
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelExcluir, mensagem: r.mensagem });
+    avisar(t.exclusao.excluido(v.id));
     roteador.refresh();
   }
 
@@ -244,9 +249,9 @@ function CartaoDoVirtual({ v, opcoes, podeEditar }: { v: Virtual; opcoes: Opcoes
               }}
             >
               <Icone nome="pencil" />
-              Editar
+              {c.editar}
             </button>
-            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Excluir ${v.id}`} onClick={excluir}>
+            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.cartao.excluir(v.id)} onClick={excluir}>
               <Icone nome="trash" />
             </button>
           </div>
@@ -254,9 +259,9 @@ function CartaoDoVirtual({ v, opcoes, podeEditar }: { v: Virtual; opcoes: Opcoes
       </div>
       <div className="card__body">
         <dl className="kv kv--compact">
-          <dt>Entrega</dt>
-          <dd className="t-mono">{v.modelo ?? 'o modelo de cada estágio do combo'}</dd>
-          <dt>Alvos</dt>
+          <dt>{t.cartao.entrega}</dt>
+          <dd className="t-mono">{v.modelo ?? t.cartao.entregaPadrao}</dd>
+          <dt>{t.cartao.alvos}</dt>
           <dd>
             <div className="chip-list">
               {v.alvos.map((a, i) => (
@@ -275,11 +280,12 @@ function CartaoDoVirtual({ v, opcoes, podeEditar }: { v: Virtual; opcoes: Opcoes
 }
 
 export function ListaDeVirtuais({ virtuais, opcoes, podeEditar }: { virtuais: Virtual[]; opcoes: Opcoes; podeEditar: boolean }) {
+  const t = useTextos(textosDosModelos).virtuais;
   if (!virtuais.length) {
     return (
       <section className="card">
         <div className="card__body">
-          <Vazio icone="sparkles" titulo="Nenhum modelo virtual ainda" texto="Crie um nome estável (mr/opus) para as suas ferramentas: trocar o que está por trás dele não exige reconfigurar nenhuma." />
+          <Vazio icone="sparkles" titulo={t.vazio.titulo} texto={t.vazio.texto} />
         </div>
       </section>
     );

@@ -3,16 +3,18 @@
 import { EsqueletoDeAbas, EsqueletoDeBotao, EsqueletoDeCabecalho, TelaCarregando } from '@/components/esqueleto';
 import { EsqueletoPelaBusca } from '@/components/troca-na-url';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDosModelos } from '@/i18n/modelos';
 import { textosDe } from '@/i18n/servidor';
-import { ESQUELETOS_DE_MODELOS } from './esqueletos';
+import { esqueletosDeModelos } from './esqueletos';
 
 const ABAS = ['catalogo', 'virtuais'];
-/** Larguras medidas dos botões do cabeçalho ("Buscar nos provedores" e "Novo modelo virtual"). */
+/** Larguras medidas dos botões do cabeçalho ("Buscar nos provedores" e "Novo modelo virtual", em pt-BR). */
 const BUSCAR = 220;
 const NOVO_VIRTUAL = 201;
 
 export default async function CarregandoModelos() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosModelos)]);
+  const esqueletos = esqueletosDeModelos(t);
   return (
     <TelaCarregando>
       <EsqueletoPelaBusca
@@ -31,8 +33,8 @@ export default async function CarregandoModelos() {
                   </>
                 }
               />
-              <EsqueletoDeAbas rotulo="Seções de modelos" abas={['Catálogo', 'Modelos virtuais']} ativa={i} comContagem />
-              {ESQUELETOS_DE_MODELOS[aba]}
+              <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={[t.abas.catalogo, t.abas.virtuais]} ativa={i} comContagem />
+              {esqueletos[aba]}
             </>,
           ]),
         )}

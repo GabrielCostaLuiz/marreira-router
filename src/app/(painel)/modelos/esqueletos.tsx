@@ -1,9 +1,10 @@
 // Esqueleto de cada aba de Modelos: o loading.tsx usa o da aba pedida na URL; as abas, o do destino enquanto o
-// servidor responde.
+// servidor responde. Texto fixo (cabeçalho de coluna, rótulo do cartão) no idioma de quem pediu, por isso é função.
 import type { ReactNode } from 'react';
 import { EsqueletoDeTabela, Osso } from '@/components/esqueleto';
+import type { TextosDosModelos } from '@/i18n/pt/modelos';
 
-function CartaoDeVirtual() {
+function CartaoDeVirtual({ t }: { t: TextosDosModelos['virtuais']['cartao'] }) {
   return (
     <div className="card">
       <div className="card__head">
@@ -18,7 +19,7 @@ function CartaoDeVirtual() {
       </div>
       <div className="card__body">
         <dl className="kv kv--compact">
-          {['Entrega', 'Alvos'].map((r) => (
+          {[t.entrega, t.alvos].map((r) => (
             <div key={r} className="kv-par">
               <dt>{r}</dt>
               <dd>
@@ -32,48 +33,51 @@ function CartaoDeVirtual() {
   );
 }
 
-export const ESQUELETOS_DE_MODELOS: Record<string, ReactNode> = {
-  catalogo: (
-    <div className="stack-4">
-      <div className="filters" aria-hidden="true">
-        <span className="input-affix grow">
-          <span className="sk-campo sk-campo--pilula" />
-        </span>
-        <span className="select sk-campo" />
-        <Osso largura={110} altura={20} />
+export function esqueletosDeModelos(t: TextosDosModelos): Record<string, ReactNode> {
+  const col = t.catalogo.colunas;
+  return {
+    catalogo: (
+      <div className="stack-4">
+        <div className="filters" aria-hidden="true">
+          <span className="input-affix grow">
+            <span className="sk-campo sk-campo--pilula" />
+          </span>
+          <span className="select sk-campo" />
+          <Osso largura={110} altura={20} />
+        </div>
+        <section className="card">
+          <div className="card__body card__body--flush table-wrap">
+            <EsqueletoDeTabela
+              semEnvelope
+              classe="table table--modelos"
+              linhas={8}
+              colunas={[col.modelo, col.familia, { rotulo: col.contexto, num: true }, { rotulo: col.entrada, num: true }, { rotulo: col.saida, num: true }, col.capacidades, col.servidoPor]}
+              celula={(c) =>
+                c === 0 ? (
+                  <span className="cell-main">
+                    <Osso largura="14ch" />
+                    <Osso largura="18ch" />
+                  </span>
+                ) : c === 5 ? (
+                  <span className="chip-list">
+                    <Osso largura={64} altura={22} redondo />
+                    <Osso largura={52} altura={22} redondo />
+                  </span>
+                ) : null
+              }
+            />
+          </div>
+          <div className="card__foot">
+            <Osso largura="min(46ch, 80%)" />
+          </div>
+        </section>
       </div>
-      <section className="card">
-        <div className="card__body card__body--flush table-wrap">
-          <EsqueletoDeTabela
-            semEnvelope
-            classe="table table--modelos"
-            linhas={8}
-            colunas={['Modelo', 'Família', { rotulo: 'Contexto', num: true }, { rotulo: 'Entrada / 1M', num: true }, { rotulo: 'Saída / 1M', num: true }, 'Capacidades', 'Servido por (contas atendendo)']}
-            celula={(c) =>
-              c === 0 ? (
-                <span className="cell-main">
-                  <Osso largura="14ch" />
-                  <Osso largura="18ch" />
-                </span>
-              ) : c === 5 ? (
-                <span className="chip-list">
-                  <Osso largura={64} altura={22} redondo />
-                  <Osso largura={52} altura={22} redondo />
-                </span>
-              ) : null
-            }
-          />
-        </div>
-        <div className="card__foot">
-          <Osso largura="min(46ch, 80%)" />
-        </div>
-      </section>
-    </div>
-  ),
-  virtuais: (
-    <div className="grid-2">
-      <CartaoDeVirtual />
-      <CartaoDeVirtual />
-    </div>
-  ),
-};
+    ),
+    virtuais: (
+      <div className="grid-2">
+        <CartaoDeVirtual t={t.virtuais.cartao} />
+        <CartaoDeVirtual t={t.virtuais.cartao} />
+      </div>
+    ),
+  };
+}

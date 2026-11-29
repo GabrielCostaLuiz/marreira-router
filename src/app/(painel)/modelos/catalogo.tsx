@@ -10,24 +10,30 @@ import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { opcoesSimples } from '@/components/seletor-lista';
-import { dinheiro, plural, tokens } from '@/lib/formato';
+import { useFormato, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosModelos } from '@/i18n/modelos';
+import { rico } from '@/i18n/rico';
 import { seloDoProvedor } from '@/lib/selos';
 import type { ModeloDaLista } from '@/server/painel/modelos';
 import { acaoCompletarCatalogo, acaoEditarModeloDoCatalogo } from './acoes';
 
-const CAPACIDADES = { tools: ['wrench', 'Ferramentas'], vision: ['image', 'Visão'], reasoning: ['sparkles', 'Raciocínio'] } as const;
-type Capacidade = keyof typeof CAPACIDADES;
+/** O ícone de cada capacidade; o nome dela mora no dicionário. */
+const ICONE_DA_CAPACIDADE = { tools: 'wrench', vision: 'image', reasoning: 'sparkles' } as const;
+type Capacidade = keyof typeof ICONE_DA_CAPACIDADE;
+const CAPACIDADES = Object.keys(ICONE_DA_CAPACIDADE) as Capacidade[];
 
 type Servido = ModeloDaLista['servidoPor'];
 
 function Servidores({ lista }: { lista: Servido }) {
-  if (!lista.length) return <span className="t-faint t-sm">nenhum provedor conectado</span>;
+  const t = useTextos(textosDosModelos);
+  if (!lista.length) return <span className="t-faint t-sm">{t.catalogo.semProvedor}</span>;
   return (
     <div className="served-list">
       {lista.map((p) => {
         const selo = seloDoProvedor({ id: p.id, nome: p.nome });
         return (
-          <span key={p.id} className="served" title={`${p.nome}: ${p.atendendo} de ${p.total} contas atendendo`}>
+          <span key={p.id} className="served" title={t.catalogo.atendendo(p.nome, p.atendendo, p.total)}>
             <span className="mono-badge mono-badge--sm" style={{ ['--h' as string]: selo.cor }} aria-hidden="true">
               {selo.sigla}
             </span>
@@ -42,6 +48,8 @@ function Servidores({ lista }: { lista: Servido }) {
 }
 
 function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; aoFechar: () => void }) {
+  const t = useTextos(textosDosModelos);
+  const c = useTextos(textosComuns);
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [enviando, chamar] = useEnvio();
@@ -56,11 +64,11 @@ function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; a
       contexto: numero('contexto'),
       precoEntrada: numero('entrada'),
       precoSaida: numero('saida'),
-      capacidades: (Object.keys(CAPACIDADES) as Capacidade[]).filter((c) => fd.get(`cap-${c}`) === 'on'),
+      capacidades: CAPACIDADES.filter((cap) => fd.get(`cap-${cap}`) === 'on'),
     }));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
     aoFechar();
-    mostrar({ ok: true, titulo: 'Modelo salvo', mensagem: <>O preço e o contexto de <code>{modelo.id}</code> valem a partir da próxima requisição. O que já foi registrado não muda.</> });
+    mostrar({ ok: true, titulo: t.dialogo.salvo, mensagem: rico(t.dialogo.salvoTexto(modelo.id)) });
     roteador.refresh();
   }
 
@@ -70,12 +78,10 @@ function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; a
         <form noValidate onSubmit={salvar} className="dlg__form">
           <header className="dlg__head">
             <div className="grow">
-              <h2 id="dlg-modelo">
-                Editar <code>{modelo.id}</code>
-              </h2>
-              <p>Preço de referência por milhão de tokens: é a base do custo das contas por uso e do “equivalente por API” das assinaturas.</p>
+              <h2 id="dlg-modelo">{rico(t.dialogo.titulo(modelo.id))}</h2>
+              <p>{t.dialogo.texto}</p>
             </div>
-            <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={aoFechar}>
+            <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={aoFechar}>
               <Icone nome="x" />
             </button>
           </header>
@@ -83,36 +89,36 @@ function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; a
             <div className="form-grid">
               <div className="field span-2">
                 <label htmlFor="m-nome">
-                  Nome de exibição <span className="field__req">*</span>
+                  {t.dialogo.nomeDeExibicao} <span className="field__req">*</span>
                 </label>
                 <input className="input" id="m-nome" name="nome" required maxLength={80} defaultValue={modelo.nome} />
               </div>
               <div className="field">
                 <label htmlFor="m-entrada">
-                  Entrada (US$ / 1M) <span className="field__req">*</span>
+                  {t.dialogo.entrada} <span className="field__req">*</span>
                 </label>
                 <input className="input" id="m-entrada" name="entrada" type="number" min={0} max={10000} step="0.0001" inputMode="decimal" required defaultValue={modelo.precoEntrada} />
               </div>
               <div className="field">
                 <label htmlFor="m-saida">
-                  Saída (US$ / 1M) <span className="field__req">*</span>
+                  {t.dialogo.saida} <span className="field__req">*</span>
                 </label>
                 <input className="input" id="m-saida" name="saida" type="number" min={0} max={10000} step="0.0001" inputMode="decimal" required defaultValue={modelo.precoSaida} />
               </div>
               <div className="field">
                 <label htmlFor="m-contexto">
-                  Contexto (tokens) <span className="field__req">*</span>
+                  {t.dialogo.contexto} <span className="field__req">*</span>
                 </label>
                 <input className="input" id="m-contexto" name="contexto" type="number" min={1000} max={10000000} step={1} required defaultValue={modelo.contexto} />
-                <span className="field__hint">Pedido maior que isto pula a conta, com o motivo no rastro.</span>
+                <span className="field__hint">{t.dialogo.contextoDica}</span>
               </div>
               <fieldset className="field">
-                <legend className="field__label">Capacidades</legend>
+                <legend className="field__label">{t.dialogo.capacidades}</legend>
                 <div className="stack-2">
-                  {(Object.keys(CAPACIDADES) as Capacidade[]).map((c) => (
-                    <label key={c} className="check">
-                      <input type="checkbox" name={`cap-${c}`} defaultChecked={modelo.capacidades.includes(c)} />
-                      {CAPACIDADES[c][1]}
+                  {CAPACIDADES.map((cap) => (
+                    <label key={cap} className="check">
+                      <input type="checkbox" name={`cap-${cap}`} defaultChecked={modelo.capacidades.includes(cap)} />
+                      {t.catalogo.capacidade[cap]}
                     </label>
                   ))}
                 </div>
@@ -121,11 +127,11 @@ function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; a
           </div>
           <footer className="dlg__foot">
             <button type="button" className="btn" onClick={aoFechar}>
-              Cancelar
+              {c.cancelar}
             </button>
             <button type="submit" className="btn btn--primary" disabled={enviando}>
               <Icone nome="check" />
-              {enviando ? 'Salvando…' : 'Salvar modelo'}
+              {enviando ? c.salvando : t.dialogo.salvar}
             </button>
           </footer>
         </form>
@@ -135,6 +141,9 @@ function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; a
 }
 
 export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: ModeloDaLista[]; semPreco: Array<{ id: string; servidoPor: Servido }>; podeEditar: boolean }) {
+  const t = useTextos(textosDosModelos);
+  const c = useTextos(textosComuns);
+  const { dinheiro, plural, tokens } = useFormato();
   const roteador = useRouter();
   const { mostrar } = useResultado();
   const [busca, setBusca] = useState('');
@@ -150,19 +159,20 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
     setCompletando(true);
     const r = await tentar(() => acaoCompletarCatalogo());
     setCompletando(false);
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível completar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.completar.naoFoiPossivel, mensagem: r.mensagem });
     const { criados, semPreco: faltam } = r.dados;
     mostrar({
       ok: true,
-      titulo: criados.length ? `${plural(criados.length, 'modelo entrou', 'modelos entraram')} no catálogo` : 'O catálogo já estava completo',
+      titulo: criados.length ? t.completar.titulo(plural(criados.length, ...t.completar.entraram)) : t.completar.jaCompleto,
       mensagem: (
         <>
           {criados.length ? (
             <>
-              Com o preço e o contexto de referência do motor: <code>{criados.join(', ')}</code>.{' '}
+              {rico(t.completar.criados(criados.join(', ')))}
+              {' '}
             </>
           ) : null}
-          {faltam.length ? `${plural(faltam.length, 'modelo servido continua', 'modelos servidos continuam')} sem preço conhecido: o custo deles aparece como “sem preço”.` : 'Todo modelo servido tem preço.'}
+          {faltam.length ? t.completar.faltamPreco(plural(faltam.length, ...t.completar.continuam)) : t.completar.tudoComPreco}
         </>
       ),
     });
@@ -174,13 +184,13 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
       <div className="filters">
         <label className="input-affix grow">
           <Icone nome="search" />
-          <span className="sr-only">Buscar modelo</span>
-          <input className="input" placeholder="Buscar modelo" value={busca} onChange={(e) => setBusca(e.currentTarget.value)} />
+          <span className="sr-only">{t.catalogo.buscarModelo}</span>
+          <input className="input" placeholder={t.catalogo.buscarModelo} value={busca} onChange={(e) => setBusca(e.currentTarget.value)} />
         </label>
-        <Seletor rotulo="Família" valor={familia} aoMudar={setFamilia} opcoes={[{ valor: '', rotulo: 'Todas as famílias' }, ...opcoesSimples(familias)]} />
+        <Seletor rotulo={t.catalogo.familia} valor={familia} aoMudar={setFamilia} opcoes={[{ valor: '', rotulo: t.catalogo.todasAsFamilias }, ...opcoesSimples(familias)]} />
         <label className="check">
           <input type="checkbox" checked={soVisao} onChange={(e) => setSoVisao(e.currentTarget.checked)} />
-          Só com visão
+          {t.catalogo.soComVisao}
         </label>
       </div>
       <section className="card">
@@ -189,16 +199,16 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
             <table className="table table--modelos">
               <thead>
                 <tr>
-                  <th>Modelo</th>
-                  <th>Família</th>
-                  <th className="num">Contexto</th>
-                  <th className="num">Entrada / 1M</th>
-                  <th className="num">Saída / 1M</th>
-                  <th>Capacidades</th>
-                  <th>Servido por (contas atendendo)</th>
+                  <th>{t.catalogo.colunas.modelo}</th>
+                  <th>{t.catalogo.colunas.familia}</th>
+                  <th className="num">{t.catalogo.colunas.contexto}</th>
+                  <th className="num">{t.catalogo.colunas.entrada}</th>
+                  <th className="num">{t.catalogo.colunas.saida}</th>
+                  <th>{t.catalogo.colunas.capacidades}</th>
+                  <th>{t.catalogo.colunas.servidoPor}</th>
                   {podeEditar ? (
                     <th>
-                      <span className="sr-only">Ações</span>
+                      <span className="sr-only">{c.acoes}</span>
                     </th>
                   ) : null}
                 </tr>
@@ -214,16 +224,16 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
                     </td>
                     <td>{m.familia}</td>
                     <td className="num">{tokens(m.contexto)}</td>
-                    <td className="num">{m.precoEntrada ? dinheiro(m.precoEntrada) : 'grátis'}</td>
-                    <td className="num">{m.precoSaida ? dinheiro(m.precoSaida) : 'grátis'}</td>
+                    <td className="num">{m.precoEntrada ? dinheiro(m.precoEntrada) : t.catalogo.gratis}</td>
+                    <td className="num">{m.precoSaida ? dinheiro(m.precoSaida) : t.catalogo.gratis}</td>
                     <td>
                       <div className="chip-list">
                         {m.capacidades
-                          .filter((c): c is Capacidade => Object.hasOwn(CAPACIDADES, c))
-                          .map((c) => (
-                            <span key={c} className="badge" title={CAPACIDADES[c][1]}>
-                              <Icone nome={CAPACIDADES[c][0]} />
-                              {CAPACIDADES[c][1]}
+                          .filter((cap): cap is Capacidade => Object.hasOwn(ICONE_DA_CAPACIDADE, cap))
+                          .map((cap) => (
+                            <span key={cap} className="badge" title={t.catalogo.capacidade[cap]}>
+                              <Icone nome={ICONE_DA_CAPACIDADE[cap]} />
+                              {t.catalogo.capacidade[cap]}
                             </span>
                           ))}
                       </div>
@@ -233,7 +243,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
                     </td>
                     {podeEditar ? (
                       <td className="min">
-                        <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Editar ${m.id}`} onClick={() => setEditando(m)}>
+                        <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.catalogo.editar(m.id)} onClick={() => setEditando(m)}>
                           <Icone nome="pencil" />
                         </button>
                       </td>
@@ -245,7 +255,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
           </div>
         ) : (
           <div className="card__body">
-            <Vazio icone="search" titulo={modelos.length ? 'Nenhum modelo encontrado' : 'Catálogo vazio'} texto={modelos.length ? 'Tente outro nome ou limpe os filtros.' : 'Conecte um provedor: os modelos dele entram aqui com o preço de referência do motor.'} />
+            <Vazio icone="search" titulo={modelos.length ? t.catalogo.nenhumEncontrado.titulo : t.catalogo.vazio.titulo} texto={modelos.length ? t.catalogo.nenhumEncontrado.texto : t.catalogo.vazio.texto} />
           </div>
         )}
         {semPreco.length || podeEditar ? (
@@ -254,17 +264,17 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
             <span className="grow">
               {semPreco.length ? (
                 <>
-                  {plural(semPreco.length, 'modelo servido está', 'modelos servidos estão')} fora do catálogo, sem preço conhecido:{' '}
-                  <span className="t-mono">{semPreco.map((m) => m.id).join(', ')}</span>. O custo deles aparece como “sem preço”.
+                  {t.catalogo.foraDoCatalogo(plural(semPreco.length, ...t.catalogo.semPrecoPar))}{' '}
+                  <span className="t-mono">{semPreco.map((m) => m.id).join(', ')}</span>. {t.catalogo.custoSemPreco}
                 </>
               ) : (
-                'Todo modelo que os provedores servem está no catálogo.'
+                t.catalogo.tudoNoCatalogo
               )}
             </span>
             {podeEditar ? (
               <button type="button" className="btn btn--sm" onClick={completar} disabled={completando}>
                 <Icone nome="refresh" />
-                {completando ? 'Completando…' : 'Completar pelo motor'}
+                {completando ? t.completar.completando : t.completar.botao}
               </button>
             ) : null}
           </div>
