@@ -1,51 +1,56 @@
-// Rótulos de UI dos catálogos do roteamento (o `MR.reg` do protótipo). As CHAVES vêm da fonte única
-// (`src/engine/esquemas.ts` e os enums do banco); aqui fica só o texto que a pessoa lê. Tela que enumera estratégia,
-// portão de avanço, estado de conta ou circuito lê daqui.
+// Rótulos de UI dos catálogos do roteamento (o `MR.reg` do protótipo), por idioma. As CHAVES vêm da fonte única
+// (`src/engine/esquemas.ts` e os enums do banco); o texto mora no dicionário (`src/i18n/pt/rotulos.ts`) e aqui ele
+// ganha a cor de cada estado. Tela que enumera estratégia, portão de avanço, estado de conta ou circuito lê daqui.
+//
+// Quem usa: `rotulosDe(await idiomaDoPedido())` no servidor, `rotulosDe(useIdioma())` no navegador. As constantes
+// soltas do fim do arquivo são os rótulos em pt-BR, para as telas que ainda não foram traduzidas.
 import type { Estrategia, PortaoDeAvanco } from '@/engine/esquemas';
+import type { Idioma } from '@/i18n/idioma';
+import { textosDosRotulos } from '@/i18n/rotulos';
 
 export type Lamp = 'go' | 'caution' | 'hold' | 'stop' | 'off' | 'info';
+export type EstadoDaConta = 'ok' | 'warn' | 'cooldown' | 'error' | 'paused';
+export type EstadoDoCircuito = 'closed' | 'half' | 'open';
 
-export const ESTRATEGIA: Record<Estrategia, { rotulo: string; curto: string; descricao: string }> = {
-  quota: { rotulo: 'Ciente de cota', curto: 'Cota', descricao: 'Prefere a conta com mais folga na cota e a janela que renova mais cedo. Evita queimar uma conta enquanto outra sobra.' },
-  priority: { rotulo: 'Prioridade', curto: 'Prioridade', descricao: 'Usa a primeira conta da lista até a cota acabar ou ela falhar, depois a próxima.' },
-  'round-robin': { rotulo: 'Rodízio', curto: 'Rodízio', descricao: 'Alterna entre as contas saudáveis a cada requisição.' },
-  weighted: { rotulo: 'Rodízio ponderado', curto: 'Ponderado', descricao: 'Distribui as requisições pelo peso definido em cada conta.' },
-  'least-used': { rotulo: 'Menos usada', curto: 'Menos usada', descricao: 'Escolhe a conta com menos tokens consumidos nas últimas 5 horas.' },
-  latency: { rotulo: 'Menor latência', curto: 'Latência', descricao: 'Sorteia duas candidatas e usa a de menor latência recente.' },
-  cost: { rotulo: 'Menor custo', curto: 'Custo', descricao: 'Ordena pelo custo estimado da requisição; assinatura conta como custo zero.' },
-  random: { rotulo: 'Aleatória', curto: 'Aleatória', descricao: 'Sorteia entre as contas saudáveis, sem memória.' },
-};
+const LAMPADA_DA_CONTA: Record<EstadoDaConta, Lamp> = { ok: 'go', warn: 'caution', cooldown: 'hold', error: 'stop', paused: 'off' };
+const LAMPADA_DO_CIRCUITO: Record<EstadoDoCircuito, Lamp> = { closed: 'go', half: 'caution', open: 'stop' };
 
-export const PORTAO: Record<PortaoDeAvanco, { rotulo: string; curto: string }> = {
-  quota: { rotulo: 'Cota esgotada (429)', curto: '429' },
-  '5xx': { rotulo: 'Erro do provedor (5xx)', curto: '5xx' },
-  timeout: { rotulo: 'Tempo esgotado', curto: 'timeout' },
-  context: { rotulo: 'Contexto acima do limite', curto: 'contexto' },
-  budget: { rotulo: 'Orçamento da chave atingido', curto: 'orçamento' },
-  auth: { rotulo: 'Credencial inválida (401/403)', curto: '401' },
-};
+const comLampada = <C extends string, T>(textos: Record<C, T>, lampadas: Record<C, Lamp>, montar: (texto: T, lamp: Lamp) => unknown) =>
+  Object.fromEntries((Object.keys(lampadas) as C[]).map((c) => [c, montar(textos[c], lampadas[c])]));
 
-export const ESTADO_DA_CONTA: Record<'ok' | 'warn' | 'cooldown' | 'error' | 'paused', { rotulo: string; lamp: Lamp }> = {
-  ok: { rotulo: 'Ativa', lamp: 'go' },
-  warn: { rotulo: 'Cota alta', lamp: 'caution' },
-  cooldown: { rotulo: 'Em espera', lamp: 'hold' },
-  error: { rotulo: 'Com erro', lamp: 'stop' },
-  paused: { rotulo: 'Pausada', lamp: 'off' },
-};
+function criar(idioma: Idioma) {
+  const t = textosDosRotulos[idioma];
+  const ESTRATEGIA: Record<Estrategia, { rotulo: string; curto: string; descricao: string }> = t.estrategia;
+  const PORTAO: Record<PortaoDeAvanco, { rotulo: string; curto: string }> = t.portao;
+  const ESTADO_DA_CONTA = comLampada(t.estadoDaConta, LAMPADA_DA_CONTA, (rotulo, lamp) => ({ rotulo, lamp })) as Record<EstadoDaConta, { rotulo: string; lamp: Lamp }>;
+  const CIRCUITO = comLampada(t.circuito, LAMPADA_DO_CIRCUITO, (texto, lamp) => ({ ...texto, lamp })) as Record<EstadoDoCircuito, { rotulo: string; lamp: Lamp; descricao: string }>;
+  const TIPO_DE_PROVEDOR: Record<string, { rotulo: string; descricao: string }> = t.tipoDeProvedor;
+  const motivos: Record<string, string> = t.motivo;
 
-export const CIRCUITO: Record<'closed' | 'half' | 'open', { rotulo: string; lamp: Lamp; descricao: string }> = {
-  closed: { rotulo: 'Fechado', lamp: 'go', descricao: 'Tráfego normal' },
-  half: { rotulo: 'Meio-aberto', lamp: 'caution', descricao: 'Testando com uma requisição de sondagem' },
-  open: { rotulo: 'Aberto', lamp: 'stop', descricao: 'Fora do roteamento até a próxima sondagem' },
-};
+  /** O código gravado pelo proxy, legível (`falha_quota` → "as tentativas falharam: cota esgotada (429)"). */
+  function motivoLegivel(codigo: string | null | undefined): string {
+    if (!codigo) return t.semMotivo;
+    if (codigo.startsWith('falha_')) {
+      const classe = codigo.slice(6);
+      // `Object.hasOwn`: o código vem do banco, e `PORTAO.constructor` existiria na cadeia de protótipos.
+      return t.asTentativasFalharam(Object.hasOwn(PORTAO, classe) ? PORTAO[classe as PortaoDeAvanco].rotulo.toLowerCase() : classe);
+    }
+    return Object.hasOwn(motivos, codigo) ? (motivos[codigo] as string) : codigo.replaceAll('_', ' ');
+  }
 
-export const TIPO_DE_PROVEDOR: Record<string, { rotulo: string; descricao: string }> = {
-  oauth: { rotulo: 'Assinatura', descricao: 'Login OAuth de uma assinatura (cota por janela)' },
-  apikey: { rotulo: 'Chave de API', descricao: 'Cobrança por uso ou plano pré-pago' },
-  free: { rotulo: 'Grátis', descricao: 'Cota gratuita, com limites próprios' },
-  local: { rotulo: 'Local', descricao: 'Modelo rodando na sua máquina ou rede' },
-  webCookie: { rotulo: 'Sessão web', descricao: 'Cookie de uma sessão do site do provedor' },
-};
+  return { ESTRATEGIA, PORTAO, ESTADO_DA_CONTA, CIRCUITO, TIPO_DE_PROVEDOR, motivoLegivel };
+}
+
+export type Rotulos = ReturnType<typeof criar>;
+
+const prontos = new Map<Idioma, Rotulos>();
+
+/** Os rótulos de um idioma (montados uma vez). */
+export function rotulosDe(idioma: Idioma): Rotulos {
+  let r = prontos.get(idioma);
+  if (!r) prontos.set(idioma, (r = criar(idioma)));
+  return r;
+}
 
 /** Estado de uma requisição pelo código HTTP final. */
 export function estadoDaRequisicao(status: number): { rotulo: string; lamp: Lamp } {
@@ -65,29 +70,6 @@ export function ehBloqueioDaPolitica(codigo: string | null | undefined): boolean
   return Boolean(codigo) && !codigo!.startsWith('falha_') && codigo !== 'sem_rota';
 }
 
-const MOTIVOS: Record<string, string> = {
-  chave_invalida: 'chave inválida',
-  chave_expirada: 'chave expirada',
-  chave_revogada: 'chave revogada',
-  ip_recusado: 'IP fora da lista da chave',
-  orcamento_esgotado: 'orçamento da chave esgotado',
-  modelo_fora_da_chave: 'modelo não liberado na chave',
-  seletor_recusado: 'a chave não permite escolher conta',
-  modelo_ausente: 'pedido sem modelo',
-  modelo_desconhecido: 'nenhum provedor serve o modelo',
-  provedor_desconhecido: 'prefixo de provedor desconhecido',
-  combo_desconhecido: 'combo inexistente',
-  combo_inativo: 'combo desligado',
-  virtual_sem_modelo: 'modelo virtual sem modelo definido',
-  sem_rota: 'nenhuma conta disponível',
-};
-
-/** O código gravado pelo proxy em português (`falha_quota` → "todas as tentativas falharam: cota esgotada (429)"). */
-export function motivoLegivel(codigo: string | null | undefined): string {
-  if (!codigo) return 'sem rota';
-  if (codigo.startsWith('falha_')) {
-    const classe = codigo.slice(6) as keyof typeof PORTAO;
-    return `as tentativas falharam: ${PORTAO[classe]?.rotulo.toLowerCase() ?? classe}`;
-  }
-  return MOTIVOS[codigo] ?? codigo.replaceAll('_', ' ');
-}
+// ─── Em pt-BR, para as telas que ainda não foram traduzidas ──────────────────────────────────────────────────────────
+// Some quando a lista de dispensa do guard de texto solto zerar (Fase 6 do plano de idiomas).
+export const { ESTRATEGIA, PORTAO, ESTADO_DA_CONTA, CIRCUITO, TIPO_DE_PROVEDOR, motivoLegivel } = rotulosDe('pt-BR');
