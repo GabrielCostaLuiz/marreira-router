@@ -1,6 +1,6 @@
 // O que o compressor enxerga em cada formato, o que ele não pode enxergar, e a troca sem tocar no original.
 import { describe, expect, it } from 'vitest';
-import { aplicarEdicoes, caracteresDoCorpo, copiaParaInjetar, lerBlocos } from './blocos';
+import { aplicarEdicoes, caracteresDoCorpo, copiaDasMensagens, lerBlocos } from './blocos';
 import { leituraDeArquivo } from './leitura';
 
 /** Congela em profundidade: qualquer escrita no original vira exceção. */
@@ -151,14 +151,15 @@ describe('aplicarEdicoes', () => {
   });
 });
 
-describe('copiaParaInjetar', () => {
+describe('copiaDasMensagens', () => {
   it('o que o motor põe no system ou no começo das mensagens não volta para o corpo original', () => {
     const corpo = { system: [{ type: 'text', text: 'a' }], messages: [{ role: 'system', content: [{ type: 'text', text: 's' }] }, { role: 'user', content: 'oi' }], input: [{ type: 'message', role: 'system', content: 'i' }] };
     const antes = structuredClone(corpo);
-    const copia = copiaParaInjetar(corpo) as typeof corpo;
+    const copia = copiaDasMensagens(corpo) as typeof corpo;
     copia.system.push({ type: 'text', text: 'b' });
     copia.messages.unshift({ role: 'system', content: 'x' } as never);
     (copia.messages[1]!.content as object[]).push({});
+    (copia.messages[1]!.content as Array<{ text: string }>)[0]!.text = 'mudou';
     copia.input[0]!.content = 'mudou';
     expect(corpo).toEqual(antes);
   });

@@ -130,13 +130,23 @@ export function aplicarEdicoes(corpo: Objeto, edicoes: Edicao[]): Objeto {
 }
 
 /**
- * Cópia do que o motor muda por dentro quando injeta instrução no system (`injectSystemPrompt`): a lista de mensagens e
- * as mensagens de sistema. Sem ela, a segunda conta receberia o que foi injetado para a primeira.
+ * Cópia do que o motor muda por dentro: as listas de mensagens, cada mensagem e cada bloco dela. Ele tira do corpo a
+ * mídia que o modelo da conta não lê (`stripUnsupportedModalities`), apaga `cache_control` e assinatura de blocos e põe
+ * instrução no system (`injectSystemPrompt`), tudo no lugar: sem a cópia, a conta seguinte receberia o pedido já sem a imagem, ou com a
+ * instrução da anterior. O texto em si não é copiado.
  */
-export function copiaParaInjetar(corpo: Objeto): Objeto {
-  const copiaDaLista = (v: unknown) => (Array.isArray(v) ? v.map((m: unknown) => (ehObjeto(m) ? { ...m, ...(Array.isArray(m.content) ? { content: [...m.content] } : {}) } : m)) : v);
+export function copiaDasMensagens(corpo: Objeto): Objeto {
   const novo: Objeto = { ...corpo };
-  for (const campo of ['messages', 'input', 'system']) if (Array.isArray(novo[campo])) novo[campo] = copiaDaLista(novo[campo]);
+  for (const campo of ['messages', 'input', 'system', 'contents']) {
+    const listaAtual = novo[campo];
+    if (!Array.isArray(listaAtual)) continue;
+    novo[campo] = listaAtual.map((m: unknown) => {
+      if (!ehObjeto(m)) return m;
+      const copia = { ...m };
+      for (const conteudo of ['content', 'parts']) if (Array.isArray(copia[conteudo])) copia[conteudo] = (copia[conteudo] as unknown[]).map((b) => (ehObjeto(b) ? { ...b } : b));
+      return copia;
+    });
+  }
   return novo;
 }
 
