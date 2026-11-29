@@ -122,7 +122,7 @@ export const configuracoes = {
       entraPausada: 'entra pausada',
       provedores: 'Provedores',
       /** O que o `title` do provedor conta: modelos próprios dele e modelos desligados. */
-      modelosDoProvedor: (proprios: number, desligados: number) => `${proprios} modelo(s) próprio(s), ${desligados} desligado(s)`,
+      modelosDoProvedor: (proprios: number, desligados: number) => `${proprios} ${proprios === 1 ? 'modelo próprio' : 'modelos próprios'}, ${desligados} ${desligados === 1 ? 'desligado' : 'desligados'}`,
       /** `modelos` já vem contado: "12 modelos". */
       novo: (modelos: string) => `novo, ${modelos}`,
       jaExiste: 'já existe',

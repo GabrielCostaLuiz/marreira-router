@@ -44,7 +44,8 @@ export const inicio = {
     sucesso: 'Entregues com sucesso',
     /** `falhas` já vem contado ("3 falhas absorvidas"). */
     falhasAbsorvidas: (falhas: string) => `${falhas} por desvio`,
-    bloqueadas: (n: string) => `${n} bloqueada(s) pela política`,
+    /** `n` já vem formatado. */
+    bloqueadas: (quantas: number, n: string) => `${n} ${quantas === 1 ? 'bloqueada' : 'bloqueadas'} pela política`,
     latencia: 'Latência p95',
     semPrimeiroToken: 'sem primeiro token medido',
     primeiroToken: (ms: string) => `primeiro token em ${ms} (mediana)`,

@@ -113,7 +113,7 @@ export const configuracoes = {
       situacao: { importar: 'Will come in', 'ja-existe': 'Already exists', 'sem-provedor': 'Left out' },
       entraPausada: 'comes in paused',
       provedores: 'Providers',
-      modelosDoProvedor: (proprios, desligados) => `${proprios} own model(s), ${desligados} turned off`,
+      modelosDoProvedor: (proprios, desligados) => `${proprios} own ${proprios === 1 ? 'model' : 'models'}, ${desligados} turned off`,
       novo: (modelos) => `new, ${modelos}`,
       jaExiste: 'already exists',
       importarOsCombos: 'Import the combos',

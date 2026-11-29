@@ -98,7 +98,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
               icone="check"
               rotulo={t.leituras.sucesso}
               valor={r.sucesso === null ? '—' : <>{dec(r.sucesso)}<small>%</small></>}
-              meta={`${t.leituras.falhasAbsorvidas(plural(r.desvios, ...t.plural.falhaAbsorvida))}${r.bloqueadas ? ` · ${t.leituras.bloqueadas(num(r.bloqueadas))}` : ''}`}
+              meta={`${t.leituras.falhasAbsorvidas(plural(r.desvios, ...t.plural.falhaAbsorvida))}${r.bloqueadas ? ` · ${t.leituras.bloqueadas(r.bloqueadas, num(r.bloqueadas))}` : ''}`}
               faisca={<Faisca cor="var(--go)" valores={r.series.sucesso} rotulos={r.series.sucesso.map((v, i) => rotuloDoBalde(i, t.faisca.intervaloSucesso(dec(v))))} descricao={t.faisca.sucesso} />}
             />
             <Leitura

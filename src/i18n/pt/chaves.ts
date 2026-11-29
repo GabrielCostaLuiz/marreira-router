@@ -23,7 +23,7 @@ export const chaves = {
     nova: 'Nova chave',
     leituras: {
       ativas: 'Chaves ativas',
-      revogadas: (quantas: number) => `${quantas} revogada(s) no histórico`,
+      revogadas: (quantas: number) => `${quantas} ${quantas === 1 ? 'revogada' : 'revogadas'} no histórico`,
       comEscopo: 'Com escopo por conta',
       comEscopoMeta: 'escolhem contas específicas',
       comIp: 'Com lista de IP',
