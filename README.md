@@ -55,6 +55,7 @@ pnpm dev              # http://localhost:20140
 | `SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria a conta de teste do proprietário (a senha vem do ambiente, nunca literal) |
 | `NOVA_SENHA=… pnpm senha:redefinir --email <e-mail>` | no servidor: troca a senha de uma conta do painel, destrava e derruba as sessões dela |
 | `pnpm demo:semear` | popula o banco **de teste** com uma demonstração (provedores, contas, combos, chaves e ~40 requisições que passam pelo proxy real contra um provedor falso local). Para conferir telas; recusa banco que não seja local e de teste |
+| `pnpm carga` | quanto o roteador acrescenta a um pedido, fase por fase (corpos de 50 KB, 1 MB e 5 MB contra o provedor falso local, no banco **de teste**) |
 | `ARQUIVO_9ROUTER=<data.sqlite> pnpm importar:9router` | prévia da importação de um 9router no banco do `.env` (local); com `APLICAR=1`, importa contas e combos. Em produção, importe pelo painel (Configurações → Importar) |
 
 **Primeiro acesso:** não existe senha padrão. Com a instância vazia, o servidor imprime no log um token de uso único
@@ -191,7 +192,7 @@ Todo `/v1/*` e `/v1beta/*` exige a chave do Marreira Router (`Authorization: Bea
 | `X-MR-Session` | pedido | qual conversa é esta (`repo-api#feat-42`): mantém a sessão na mesma conta (afinidade); sem ele, vale a sessão que o cliente já manda |
 | `X-MR-Compress: off` | pedido | desliga a compressão e a resposta concisa neste pedido (só desliga; ver "Economia de tokens") |
 | `X-MR-Dry-Run: 1` | pedido | devolve o plano (estágios, candidatas, excluídas com motivo) sem chamar provedor |
-| `X-MR-Explain: 1` | pedido | devolve o rastro da decisão em `X-MR-Trace` |
+| `X-MR-Explain: 1` | pedido | devolve o rastro da decisão em `X-MR-Trace` e o tempo de cada fase em `Server-Timing` (exige o diagnóstico na chave) |
 | `X-MR-Request-Id` | resposta | id do registro da requisição |
 | `X-MR-Served` | resposta | conta e modelo que serviram (`cc@principal claude-opus-5-5`) |
 | `X-MR-Route` / `X-MR-Attempts` | resposta | combo e estágio (`dev-pesado#2`) / quantas tentativas |

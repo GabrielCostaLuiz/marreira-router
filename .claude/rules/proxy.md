@@ -55,6 +55,10 @@ lê, decifra só na tentativa e renova antes de expirar.
 - **Diagnóstico só com a chave liberada** (`seguranca.diagnostico`, 27/11/2026): `X-MR-Dry-Run` sem ele é 403
   `diagnostico_desligado` (nunca ignorado: a chamada iria ao provedor), e `X-MR-Explain` sem ele só não devolve o rastro.
   O plano do dry-run passa por `planoParaOCliente`: conta fora do escopo da chave não aparece (o Simulador mostra).
+- **Desempenho se mede antes de mexer** (`pnpm carga`, 29/11/2026): as fases saem de `fases.ts` e voltam no `Server-Timing`
+  de quem manda `X-MR-Explain`. Autenticar, foto, orçamento e credencial custam ~0,1 ms cada (já têm cache): não são
+  gargalo. O que cresce com o corpo é interpretar o JSON (~3,5 ms/MB), o motor até o provedor (~20 ms/MB) e o
+  compressor.
 - **Cada tentativa recebe a própria cópia das mensagens** (`copiaDasMensagens`, 29/11/2026): o motor muda o corpo no
   lugar. Com o corpo dividido, a segunda conta recebia o pedido já sem a imagem ou o PDF que a primeira não lia.
 - **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `xi-api-key`, `cookie`,

@@ -376,6 +376,7 @@ describe('messages (Claude Code)', () => {
     await r.arrayBuffer();
     const rastro = JSON.parse(decodeURIComponent(r.headers.get('x-mr-trace') ?? '[]')) as string[][];
     expect(rastro.at(-1)?.[1]).toBe('Servido por fb@assinatura');
+    expect(r.headers.get('server-timing')).toMatch(/^auth;dur=[\d.]+, body;dur=.*, plan;dur=.*, upstream;dur=[\d.]+, total;dur=[\d.]+$/);
   });
 
   it('sem o diagnóstico na chave: dry-run é recusado (nunca ignorado: iria ao provedor) e o rastro não sai', async () => {
@@ -392,6 +393,7 @@ describe('messages (Claude Code)', () => {
     await servida.arrayBuffer();
     expect(servida.status).toBe(200);
     expect(servida.headers.get('x-mr-trace')).toBeNull();
+    expect(servida.headers.get('server-timing')).toBeNull();
   });
 
   it('dry-run nunca mostra conta fora do escopo da chave (o Simulador do painel mostra)', async () => {

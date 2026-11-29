@@ -49,6 +49,7 @@ import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
 import { aplicarEdicoes, comprimirCorpo, copiaDasMensagens, type ResultadoDaCompressao } from './compressao';
 import { compressaoParaORegistro, type CompressaoDaTentativa } from './compressao/economia';
 import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais, motivoDaCredencial } from './credenciais';
+import { cronometro, type Cronometro } from './fases';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
 import {
@@ -124,6 +125,7 @@ type Contexto = {
   semCompressao: boolean;
   /** As trocas de cada perfil, calculadas uma vez por pedido (as contas tentadas podem ter políticas diferentes). */
   compressoes: Map<PerfilDeCompressao, ResultadoDaCompressao>;
+  fases: Cronometro;
   registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'compressao' | 'rastro' | 'tentativas'>;
 };
 
@@ -163,6 +165,7 @@ export type PedidoNativo = {
 
 export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno, gemini?: PedidoGemini, nativo?: PedidoNativo): Promise<Response> {
   const inicio = Date.now();
+  const fases = cronometro();
   const id = novoIdDeRequisicao();
   const idioma = await idiomaDaInstancia();
   const t = textosDoProxy[idioma].erros;
@@ -175,6 +178,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     const onde = gemini ? t.ondeVaiAChave.gemini : nativo ? t.ondeVaiAChave.elevenlabs : t.ondeVaiAChave.padrao;
     return erro(401, auth.erro === 'ausente' ? t.faltaChave(onde) : t.chaveInvalida, {}, 'chave_invalida');
   }
+  fases.fechar('auth');
   const { chave } = auth;
   const recusaDaChave = nativo?.recusaDaChave(chave);
   if (recusaDaChave) return erro(403, recusaDaChave.mensagem, {}, recusaDaChave.codigo);
@@ -215,6 +219,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   if (!servico && !gemini && !nativo) corpo.stream = querStream;
   if (endpoint === '/v1/responses/compact') corpo._compact = true;
 
+  fases.fechar('body');
   const servidor = await obterFoto();
   const agora = Date.now();
   const estado = estadoVivo();
@@ -225,8 +230,11 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   });
   const userAgent = request.headers.get('user-agent') ?? '';
   const sessao = sessaoDoPedido(request.headers.get('x-mr-session'), () => sessaoDoCliente(cabecalhos, corpo));
+  fases.fechar('snapshot');
   const tokensDeEntrada = estimateInputTokens(corpo);
+  fases.fechar('tokens');
   const gasto = await gastoDaChave(chave.id, foto.padroes.fuso, agora);
+  fases.fechar('budget');
 
   // Gemini entra como Antigravity: o tradutor dele aceita o corpo Gemini puro e tem ida e volta no motor.
   const formato = gemini ? FORMATS.ANTIGRAVITY : (detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI);
@@ -261,6 +269,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     rodizio: (chaveDoAlvo) => estado.rodizio(chaveDoAlvo),
   };
   const plano = planejar(foto, pedido);
+  fases.fechar('plan');
 
   if (cabecalhoLigado(request.headers.get('x-mr-dry-run'))) {
     // Nunca ignorar o pedido de dry-run (a chamada iria ao provedor e gastaria): sem o diagnóstico, recusa.
@@ -324,6 +333,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     comprimivel: !servico && !gemini && !nativo && endpoint !== '/v1/responses/compact',
     semCompressao: cabecalhoDesligado(request.headers.get('x-mr-compress')),
     compressoes: new Map(),
+    fases,
     registroBase,
   };
   let entregueAoStream = false;
@@ -366,7 +376,7 @@ async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => ()
       if (tentativas.length >= MAX_TENTATIVAS) break laco;
       noEstagio += 1;
       const titulo = `${candidata.ref} · ${estagio.modelo}`;
-      const compressao = compressaoDaTentativa(ctx, chave, candidata);
+      const compressao = ctx.fases.medir('compress', () => compressaoDaTentativa(ctx, chave, candidata));
       for (const passo of passosDaCompressao(compressao, idioma)) {
         if (!passos.some((p) => p.tipo === 'compressao' && p.titulo === passo.titulo && p.detalhe === passo.detalhe)) passos.push(passo);
       }
@@ -523,7 +533,7 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
     conta: candidata,
     modelo: estagio.modelo,
     endpoint: ctx.endpoint,
-    corpo: corpoDaTentativa(ctx, compressao),
+    corpo: ctx.fases.medir('copy', () => corpoDaTentativa(ctx, compressao)),
     concisa: compressao?.politica.concisa ?? 'desligada',
     formulario: ctx.formulario,
     formato: ctx.formato,
@@ -532,6 +542,7 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
     prazoS: (ctx.nativo ? ctx.nativo.emStream : ctx.querStream) ? estagio.timeoutS : Math.max(estagio.timeoutS, PRAZO_MINIMO_SEM_STREAM_S),
     servidor: ctx.servidor,
     sinal: ctx.sinal,
+    fases: ctx.fases,
     nativo: ctx.nativo ? { metodo: ctx.nativo.metodo, caminho: ctx.nativo.caminho, consulta: ctx.nativo.consulta, corpo: ctx.nativo.corpo } : null,
   });
 }
@@ -553,6 +564,7 @@ export type ChamadaAConta = {
   servidor: FotoDoServidor;
   /** O cliente foi embora: cancela o pedido ao provedor (também durante o stream). */
   sinal?: AbortSignal;
+  fases?: Cronometro;
   /** Passagem nativa do ElevenLabs: a chamada crua, no lugar do motor. */
   nativo?: { metodo: string; caminho: string; consulta: string; corpo: ArrayBuffer | null } | null;
 };
@@ -560,6 +572,7 @@ export type ChamadaAConta = {
 export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
   const { conta: candidata, prazoS } = c;
   const t0 = Date.now();
+  const aoComecar = c.fases?.agora() ?? 0;
   const idioma: Idioma = c.servidor.configuracao.prefs.idioma;
   const falhou = (status: number, mensagem: string, extra: Partial<Extract<Resultado, { ok: false }>> = {}): Resultado => ({
     ok: false,
@@ -592,6 +605,8 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
     const problema = await problemaNoDestino(destino);
     if (problema) return falhou(0, motivoDoDestino(problema, idioma));
   }
+  const aoChamar = c.fases?.agora() ?? 0;
+  c.fases?.somar('credential', aoChamar - aoComecar);
   const medida: { uso: UsoDeTokens | null } = { uso: null };
   // Prazo vencido ou cliente que saiu CANCELAM o pedido ao provedor (patch 005 do motor): sem isso ele seguia gerando
   // uma resposta que ninguém lê, a conta pagava, e a cota ficava ocupada enquanto a próxima conta já era chamada.
@@ -662,6 +677,7 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
     return falhou(0, (e as Error).message || textosDoUpstream[idioma].falhaDeRede);
   } finally {
     clearTimeout(relogio);
+    if (c.fases) c.fases.somar('upstream', c.fases.agora() - aoChamar);
   }
 }
 
@@ -704,7 +720,10 @@ function entregar(
   cabecalhos.set('X-MR-Attempts', String(tentativas.length));
   // Conta que não garante o schema nem chega aqui (o planejador a deixa fora): o cabeçalho confirma ao cliente.
   if (ctx.pedeSchema) cabecalhos.set('X-MR-Schema', 'nativo');
-  if (ctx.explicar) cabecalhos.set('X-MR-Trace', rastroNoCabecalho(passos));
+  if (ctx.explicar) {
+    cabecalhos.set('X-MR-Trace', rastroNoCabecalho(passos));
+    cabecalhos.set('Server-Timing', ctx.fases.cabecalho());
+  }
 
   const modelo = foto.modelos.find((m) => m.id === estagio.modelo);
   const fechar = (status: number, primeiroTokenMs: number | null) => {
