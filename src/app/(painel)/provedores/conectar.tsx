@@ -14,16 +14,17 @@ import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
 import { textosComuns } from '@/i18n/comum';
 import { textosDosProvedores } from '@/i18n/provedores';
 import { rico } from '@/i18n/rico';
+import { textosDoUpstream } from '@/i18n/upstream';
 import { seloDoProvedor } from '@/lib/selos';
 import type { ItemParaConectar } from '@/server/painel/provedores';
-import type { MetodoDeConexao, TipoDoProvedor } from '@/upstream/catalogo';
+import type { AvisoDoProvedor, MetodoDeConexao, PendenciaDoProvedor, TipoDoProvedor } from '@/upstream/catalogo';
 import { acaoAdicionarConta, acaoConectarConta, acaoCriarProvedorCompativel } from './acoes';
 import { LoginDaConta } from './login';
 
 /** Para quem a conta nova vai. */
 export type AlvoDaConta =
-  | { modo: 'catalogo'; upstreamId: string; nome: string; prefixo: string; tipo: TipoDoProvedor; metodos: MetodoDeConexao[]; aviso: string | null; cor: string | null }
-  | { modo: 'provedor'; provedorId: string; upstreamId: string; nome: string; prefixo: string; tipo: TipoDoProvedor; metodos: MetodoDeConexao[]; aviso: string | null; cor: string | null }
+  | { modo: 'catalogo'; upstreamId: string; nome: string; prefixo: string; tipo: TipoDoProvedor; metodos: MetodoDeConexao[]; aviso: AvisoDoProvedor | null; cor: string | null }
+  | { modo: 'provedor'; provedorId: string; upstreamId: string; nome: string; prefixo: string; tipo: TipoDoProvedor; metodos: MetodoDeConexao[]; aviso: AvisoDoProvedor | null; cor: string | null }
   | { modo: 'compativel' };
 
 const PADRAO_LOCAL = 'http://127.0.0.1:11434';
@@ -42,6 +43,7 @@ function numeroOuNulo(texto: FormDataEntryValue | null): number | null {
 }
 
 export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; aoFechar: () => void }) {
+  const upstream = useTextos(textosDoUpstream);
   const t = useTextos(textosDosProvedores);
   const c = useTextos(textosComuns);
   const roteador = useRouter();
@@ -159,7 +161,7 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
                 <div className="callout callout--caution">
                   <Icone nome="alert" />
                   <div className="callout__body">
-                    <span>{alvo.aviso}</span>
+                    <span>{upstream.avisos[alvo.aviso]}</span>
                   </div>
                 </div>
               ) : null}
@@ -290,6 +292,7 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
   const c = useTextos(textosComuns);
   const { plural } = useFormato();
   const { TIPO_DE_PROVEDOR } = useRotulos();
+  const upstream = useTextos(textosDoUpstream);
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<TipoDoProvedor | ''>('');
   const TIPOS: Array<[TipoDoProvedor | '', string]> = [['', t.catalogo.todos], ...(Object.entries(TIPO_DE_PROVEDOR).map(([k, v]) => [k, v.rotulo]) as Array<[TipoDoProvedor, string]>)];
@@ -353,7 +356,7 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
                       <code>{i.prefixo}/</code> · {TIPO_DE_PROVEDOR[i.tipo]?.rotulo ?? i.tipo}
                       {i.modelos ? ` · ${plural(i.modelos, ...c.plural.modelo)}` : i.repassaModelos ? ` · ${t.catalogo.qualquerModelo}` : ''}
                     </p>
-                    {i.pendente ? <p className="t-xs t-faint">{i.pendente}</p> : null}
+                    {i.pendente ? <p className="t-xs t-faint">{upstream.pendencias[i.pendente]}</p> : null}
                   </div>
                   <button
                     type="button"
@@ -411,12 +414,13 @@ export function BotaoConectar({ itens }: { itens: ItemParaConectar[] }) {
 }
 
 /** "Adicionar conta" no detalhe de um provedor já conectado. */
-export function BotaoAdicionarConta({ alvo, pendente }: { alvo: Extract<AlvoDaConta, { modo: 'provedor' }>; pendente: string | null }) {
+export function BotaoAdicionarConta({ alvo, pendente }: { alvo: Extract<AlvoDaConta, { modo: 'provedor' }>; pendente: PendenciaDoProvedor | null }) {
+  const upstream = useTextos(textosDoUpstream);
   const t = useTextos(textosDosProvedores);
   const [aberto, setAberto] = useState(false);
   return (
     <>
-      <button type="button" className="btn btn--primary" disabled={Boolean(pendente)} title={pendente ?? undefined} onClick={() => setAberto(true)}>
+      <button type="button" className="btn btn--primary" disabled={Boolean(pendente)} title={pendente ? upstream.pendencias[pendente] : undefined} onClick={() => setAberto(true)}>
         <Icone nome="plus" />
         {t.conectar.adicionarConta}
       </button>

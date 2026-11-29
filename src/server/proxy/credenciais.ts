@@ -5,6 +5,8 @@
 // renovando ao mesmo tempo com o mesmo token fazem o provedor revogar a sessão inteira (a conta desloga). Com a trava,
 // a segunda espera a primeira e usa o token novo. Duas travas: uma no processo (a segunda requisição nem vai ao banco)
 // e uma ENTRE processos (advisory lock do Postgres): no deploy sem queda dois containers ficam de pé ao mesmo tempo.
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoProxy } from '@/i18n/proxy';
 import type { CredenciaisDoMotor, ExecutorDoMotor } from '@/upstream';
 import { getExecutor, logParaOMotor } from '@/upstream';
 import { logDaArea } from '@/lib/log';
@@ -22,13 +24,26 @@ const { cache, renovando } = unicoNoProcesso('credenciais-do-proxy', () => ({
   renovando: new Map<string, Promise<Renovacao>>(),
 }));
 
-export class CredencialIlegivel extends Error {}
+type MotivoDaCredencial = 'contaRemovida' | 'chaveMestra';
+
+/** Leva código; o `message` fica em português, para o log. */
+export class CredencialIlegivel extends Error {
+  constructor(readonly codigo: MotivoDaCredencial) {
+    super(textosDoProxy['pt-BR'].credencial[codigo]);
+  }
+}
+
+/** Por que a credencial da conta não pôde ser usada, num idioma. Erro de outra origem passa como veio. */
+export function motivoDaCredencial(erro: unknown, idioma: Idioma): string {
+  if (erro instanceof CredencialIlegivel) return textosDoProxy[idioma].credencial[erro.codigo];
+  return erro instanceof Error ? erro.message : String(erro);
+}
 
 export async function lerCredenciais(contaId: string, agora = Date.now()): Promise<CredenciaisDoMotor> {
   let guardada = cache.get(contaId);
   if (!guardada || guardada.ate <= agora) {
     const linha = await db().account.findUnique({ where: { id: contaId }, select: { credentials: true, dataKeyId: true } });
-    if (!linha) throw new CredencialIlegivel('a conta não existe mais');
+    if (!linha) throw new CredencialIlegivel('contaRemovida');
     guardada = { dados: linha.credentials, dataKeyId: linha.dataKeyId, ate: agora + VALIDADE_MS };
     cache.set(contaId, guardada);
   }
@@ -40,7 +55,7 @@ async function decifrar(contaId: string, dados: Uint8Array, dataKeyId: number): 
     return await cofre().decifrarCredencial<CredenciaisDoMotor>(contaId, dados, dataKeyId);
   } catch {
     // Chave-mestra trocada, dado corrompido ou credencial de outra conta: nunca tentar com ela.
-    throw new CredencialIlegivel('a credencial não abre com a chave-mestra atual do cofre');
+    throw new CredencialIlegivel('chaveMestra');
   }
 }
 
@@ -112,7 +127,7 @@ export async function renovarComTravaNoBanco(executor: Pick<ExecutorDoMotor, 'ne
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`renovacao:${contaId}`}, 0))`;
       const linha = await tx.account.findUnique({ where: { id: contaId }, select: { credentials: true, dataKeyId: true } });
-      if (!linha) throw new CredencialIlegivel('a conta não existe mais');
+      if (!linha) throw new CredencialIlegivel('contaRemovida');
       const atual = await decifrar(contaId, linha.credentials, linha.dataKeyId);
       if (!executor.needsRefresh(atual)) return { credenciais: atual, resultado: 'em-dia' as const, gravada: null };
       const nova = await executor.refreshCredentials(atual, logParaOMotor);

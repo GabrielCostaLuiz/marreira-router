@@ -1,5 +1,6 @@
 import type { ProblemaDeEstagio, TextosDasRecusas } from '../pt/recusas';
 import { destino } from './destino';
+import { upstream } from './upstream';
 
 const lista = (itens: string[]) => itens.join('; ');
 
@@ -94,12 +95,12 @@ export const recusas = {
   prefixoDoCatalogoEmUso: { titulo: 'Prefix in use', mensagem: (p) => `The prefix ${p.prefixo}/ already belongs to provider ${p.provedor}.` },
   provedorForaDoCatalogo: { titulo: 'Unknown provider', mensagem: 'This provider is not in the engine catalog.' },
   provedorSoPorLogin: { titulo: 'Connects through account sign-in', mensagem: (p) => `${p.nome} connects through account sign-in: use "Sign in with the account" in the catalog.` },
-  provedorNaoConectaAssim: { titulo: 'Cannot connect this way yet', mensagem: (p) => p.pendente ?? `${p.nome} does not connect this way.` },
+  provedorNaoConectaAssim: { titulo: 'Cannot connect this way yet', mensagem: (p) => p.pendente ? upstream.pendencias[p.pendente] : `${p.nome} does not connect this way.` },
   provedorSemLoginDaConta: { titulo: 'Cannot connect this way yet', mensagem: 'This provider does not connect through account sign-in.' },
   prefixoEmUso: { titulo: 'Prefix in use', mensagem: (p) => `The prefix ${p.prefixo}/ already belongs to ${p.dono}. Choose another.` },
   provedorNaoExiste: { titulo: 'Provider not found', mensagem: 'This provider no longer exists.' },
   credencialComEndereco: { titulo: 'Wrong credential', mensagem: 'A compatible provider uses the provider’s own address; the account only takes the key.' },
-  credencialDeOutroTipo: { titulo: 'Wrong credential', mensagem: (p) => p.pendente ?? 'This account does not use that kind of credential.' },
+  credencialDeOutroTipo: { titulo: 'Wrong credential', mensagem: (p) => p.pendente ? upstream.pendencias[p.pendente] : 'This account does not use that kind of credential.' },
   contaSemLoginDaAssinatura: { titulo: 'Wrong credential', mensagem: 'This account does not sign in with a subscription.' },
   contaAindaUsada: {
     titulo: 'The account is still in use',

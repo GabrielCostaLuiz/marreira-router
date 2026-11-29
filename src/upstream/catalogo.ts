@@ -5,6 +5,7 @@
 // sumir): login OAuth (exige o fluxo de cada provedor, com chamada real), sessão web por cookie e os provedores que
 // pedem um formulário próprio (Azure, Bedrock, Vertex).
 // A pasta de dados vem antes de qualquer arquivo do motor (mesma ordem da fachada `index.ts`).
+import type { TextosDoUpstream } from '@/i18n/pt/upstream';
 import './shims/dataDir';
 import REGISTRY, { type EntradaDoRegistro } from 'open-sse/providers/registry/index.js';
 import { getCapabilitiesForModel } from 'open-sse/providers/capabilities.js';
@@ -17,6 +18,9 @@ export type ServicoDoModeloDeMidia = 'fala' | 'transcricao';
 /** `oauth` = login pela conta da assinatura (navegador ou código de dispositivo), conduzido por `src/upstream/oauth.ts`. */
 export type MetodoDeConexao = 'chave' | 'servidor-local' | 'sem-credencial' | 'oauth';
 
+export type AvisoDoProvedor = keyof TextosDoUpstream['avisos'];
+export type PendenciaDoProvedor = keyof TextosDoUpstream['pendencias'];
+
 export type ItemDoCatalogo = {
   /** Id do provedor no motor (vai em `Provider.upstreamId`). */
   upstreamId: string;
@@ -28,12 +32,12 @@ export type ItemDoCatalogo = {
   tipo: TipoDoProvedor;
   cor: string | null;
   site: string | null;
-  /** Aviso de risco (assinatura usada fora do app oficial) ou de descontinuação, em pt-BR. */
-  aviso: string | null;
+  /** Aviso de risco (assinatura usada fora do app oficial) ou de descontinuação (texto: `src/i18n/pt/upstream.ts`). */
+  aviso: AvisoDoProvedor | null;
   /** Como dá para conectar uma conta por este painel hoje. Vazio = só pela importação, por enquanto. */
   metodos: MetodoDeConexao[];
   /** Por que ainda não conecta pelo painel (null quando conecta). */
-  pendente: string | null;
+  pendente: PendenciaDoProvedor | null;
   /** `servico` só em provedor só de mídia: o modelo é de fala (TTS) ou de transcrição (STT). */
   modelos: { id: string; nome: string; servico?: ServicoDoModeloDeMidia }[];
   /** O provedor aceita qualquer id de modelo (a lista é só sugestão). */
@@ -51,9 +55,6 @@ const MIDIA_CONFERIDA = new Set(['elevenlabs']);
 const ehSoMidia = (e: EntradaDoRegistro) => !!e.serviceKinds && !e.serviceKinds.includes('llm');
 const FORMULARIO_PROPRIO = new Set(['azure', 'bedrock', 'bedrock-xai', 'vertex', 'vertex-partner']);
 
-const AVISO_DE_RISCO =
-  'Usa a sessão de uma assinatura fora do app oficial. O provedor pode restringir ou banir a conta: use por sua conta e risco, e nunca para revenda.';
-
 function tipoDe(e: EntradaDoRegistro): TipoDoProvedor {
   if (LOCAIS.has(e.id)) return 'local';
   if (e.category === 'webCookie') return 'webCookie';
@@ -62,17 +63,17 @@ function tipoDe(e: EntradaDoRegistro): TipoDoProvedor {
   return 'apikey';
 }
 
-function metodosDe(e: EntradaDoRegistro): { metodos: MetodoDeConexao[]; pendente: string | null } {
+function metodosDe(e: EntradaDoRegistro): Pick<ItemDoCatalogo, 'metodos' | 'pendente'> {
   if (e.noAuth) return { metodos: ['sem-credencial'], pendente: null };
   if (e.id === 'ollama-local') return { metodos: ['servidor-local'], pendente: null };
-  if (LOCAIS.has(e.id)) return { metodos: [], pendente: 'Conexão com o dispositivo local ainda não está neste painel.' };
-  if (FORMULARIO_PROPRIO.has(e.id) || e.credentialForm) return { metodos: [], pendente: 'Pede campos próprios (região, projeto ou credencial de nuvem); chega numa próxima versão.' };
-  if (e.category === 'webCookie') return { metodos: [], pendente: 'Sessão por cookie ainda não está neste painel.' };
+  if (LOCAIS.has(e.id)) return { metodos: [], pendente: 'dispositivoLocal' };
+  if (FORMULARIO_PROPRIO.has(e.id) || e.credentialForm) return { metodos: [], pendente: 'camposProprios' };
+  if (e.category === 'webCookie') return { metodos: [], pendente: 'cookie' };
   const aceitaChave = e.authModes ? e.authModes.includes('apikey') : !e.oauth && e.authType !== 'oauth';
   const login = (e.oauth || e.authType === 'oauth' || e.authModes?.includes('oauth') || e.category === 'oauth') && fluxoDoLogin(e.id) !== null;
   const metodos: MetodoDeConexao[] = [...(login ? (['oauth'] as const) : []), ...(aceitaChave ? (['chave'] as const) : [])];
   if (metodos.length) return { metodos, pendente: null };
-  return { metodos: [], pendente: 'O login desta conta usa um fluxo próprio que ainda não está neste painel. Por enquanto, entra pela importação do 9router.' };
+  return { metodos: [], pendente: 'fluxoProprio' };
 }
 
 function modelosDe(e: EntradaDoRegistro): ItemDoCatalogo['modelos'] {
@@ -116,7 +117,7 @@ export function catalogoDeProvedores(): ItemDoCatalogo[] {
         tipo: tipoDe(e),
         cor: e.display?.color && /^#[0-9a-f]{6}$/i.test(e.display.color) ? e.display.color : null,
         site: e.display?.website ?? null,
-        aviso: risco ? AVISO_DE_RISCO : e.display?.deprecated ? 'Marcado como descontinuado pelo motor do 9router.' : null,
+        aviso: risco ? 'risco' : e.display?.deprecated ? 'descontinuado' : null,
         ...metodosDe(e),
         modelos: modelosDe(e),
         repassaModelos: Boolean(e.passthroughModels),

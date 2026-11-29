@@ -1,6 +1,7 @@
 // As 8 estratégias de escolha de conta: cada uma ORDENA as candidatas de um alvo e explica a posição (o "motivo" do
 // rastro). O executor tenta na ordem. Aleatório e contador do rodízio são injetados: o motor continua puro e os
 // testes, determinísticos. Descrições de cada uma: `MR.reg.strategies` do protótipo.
+import type { TextosDoMotor } from '@/i18n/pt/motor';
 import type { Estrategia } from './esquemas';
 import type { Conta, Estatistica, Modelo, Provedor } from './tipos';
 
@@ -13,6 +14,8 @@ type Contexto = {
   vezDoRodizio: number;
   modelo: Modelo | undefined;
   agora: number;
+  /** Como cada posição se explica, no idioma da foto. */
+  textos: TextosDoMotor['posicao'];
 };
 
 const porPrioridade = (a: Entrada, b: Entrada) => a.conta.prioridade - b.conta.prioridade || a.conta.alias.localeCompare(b.conta.alias);
@@ -41,9 +44,9 @@ function embaralhar<T>(itens: T[], aleatorio: () => number): T[] {
 }
 
 const fmtPct = (n: number) => `${Math.round(n)}%`;
-const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1e3 ? `${Math.round(n / 1e3)} mil` : String(n));
 
 export function ordenar(entradas: Entrada[], estrategia: Estrategia, ctx: Contexto): Ordenada[] {
+  const t = ctx.textos;
   const com = (e: Entrada, motivo: string): Ordenada => ({ ...e, motivo });
   switch (estrategia) {
     case 'quota': {
@@ -56,14 +59,14 @@ export function ordenar(entradas: Entrada[], estrategia: Estrategia, ctx: Contex
       };
       return [...entradas]
         .sort((a, b) => nota(b) - nota(a) || porPrioridade(a, b))
-        .map((e) => com(e, e.conta.cotas.length ? `folga de ${fmtPct(100 - pressao(e.conta))} na cota` : 'sem cota informada pelo provedor'));
+        .map((e) => com(e, e.conta.cotas.length ? t.folga(fmtPct(100 - pressao(e.conta))) : t.semCota));
     }
     case 'priority':
-      return [...entradas].sort(porPrioridade).map((e) => com(e, `prioridade ${e.conta.prioridade}`));
+      return [...entradas].sort(porPrioridade).map((e) => com(e, t.prioridade(e.conta.prioridade)));
     case 'round-robin': {
       const base = [...entradas].sort(porPrioridade);
       const deslocamento = base.length ? ctx.vezDoRodizio % base.length : 0;
-      return [...base.slice(deslocamento), ...base.slice(0, deslocamento)].map((e, i) => com(e, i === 0 ? 'vez dela no rodízio' : 'próxima no rodízio'));
+      return [...base.slice(deslocamento), ...base.slice(0, deslocamento)].map((e, i) => com(e, i === 0 ? t.vezDela : t.proxima));
     }
     case 'weighted': {
       // Sorteio ponderado sem reposição: a primeira sai com probabilidade proporcional ao peso.
@@ -75,34 +78,34 @@ export function ordenar(entradas: Entrada[], estrategia: Estrategia, ctx: Contex
         let indice = restantes.findIndex((e) => (alvo -= Math.max(0, e.conta.peso)) < 0);
         if (indice < 0 || total === 0) indice = 0;
         const [escolhida] = restantes.splice(indice, 1);
-        if (escolhida) saida.push(com(escolhida, `peso ${escolhida.conta.peso}`));
+        if (escolhida) saida.push(com(escolhida, t.peso(escolhida.conta.peso)));
       }
       return saida;
     }
     case 'least-used': {
       const tokens = (e: Entrada) => e.estatistica?.tokens5h ?? 0;
-      return [...entradas].sort((a, b) => tokens(a) - tokens(b) || porPrioridade(a, b)).map((e) => com(e, `${fmtTokens(tokens(e))} tokens nas últimas 5 h`));
+      return [...entradas].sort((a, b) => tokens(a) - tokens(b) || porPrioridade(a, b)).map((e) => com(e, t.tokens5h(tokens(e))));
     }
     case 'latency': {
       // Power of two choices: sorteia duas e fica com a de menor p95; as demais seguem por p95. Conta SEM medida vale 0
       // (otimista): é chamada para ganhar a medida. Valendo infinito, perdia todo sorteio e nunca era medida (num pool
       // de duas, a segunda não recebia tráfego enquanto a primeira respondesse).
       const p95 = (e: Entrada) => e.estatistica?.p95Ms ?? 0;
-      const motivo = (e: Entrada) => (e.estatistica?.p95Ms == null ? 'latência ainda sem medida: entra para ser medida' : `p95 de ${Math.round(e.estatistica.p95Ms)} ms`);
+      const motivo = (e: Entrada) => (e.estatistica?.p95Ms == null ? t.semMedida : t.p95(Math.round(e.estatistica.p95Ms)));
       if (entradas.length < 2) return entradas.map((e) => com(e, motivo(e)));
       const [a, b] = embaralhar(entradas, ctx.aleatorio);
       const vencedora = p95(a as Entrada) <= p95(b as Entrada) ? (a as Entrada) : (b as Entrada);
       const resto = entradas.filter((e) => e !== vencedora).sort((x, y) => p95(x) - p95(y) || porPrioridade(x, y));
-      return [com(vencedora, `${motivo(vencedora)} (melhor de duas sorteadas)`), ...resto.map((e) => com(e, motivo(e)))];
+      return [com(vencedora, t.melhorDeDuas(motivo(vencedora))), ...resto.map((e) => com(e, motivo(e)))];
     }
     case 'cost': {
       const preco = ctx.modelo ? ctx.modelo.precoEntrada + ctx.modelo.precoSaida : 0;
       const custo = (e: Entrada) => (e.custoZero ? 0 : preco || Number.MAX_SAFE_INTEGER);
       return [...entradas]
         .sort((a, b) => custo(a) - custo(b) || porPrioridade(a, b))
-        .map((e) => com(e, e.custoZero ? 'sem custo por uso' : preco ? `US$ ${preco.toFixed(2)} por milhão (entrada + saída)` : 'cobrado por uso'));
+        .map((e) => com(e, e.custoZero ? t.semCusto : preco ? t.preco(preco.toFixed(2)) : t.cobrado));
     }
     case 'random':
-      return embaralhar(entradas, ctx.aleatorio).map((e) => com(e, 'sorteio'));
+      return embaralhar(entradas, ctx.aleatorio).map((e) => com(e, t.sorteio));
   }
 }

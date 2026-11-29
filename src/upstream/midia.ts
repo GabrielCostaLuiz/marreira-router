@@ -1,5 +1,7 @@
 // Serviços de mídia pelo motor do 9router: embeddings, geração de imagem, fala (TTS) e transcrição (STT). Mesma forma
 // de resultado do handleChatCore, então o executor do proxy trata tudo igual (failover, espera, circuito, registro).
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoUpstream } from '@/i18n/upstream';
 import { getEmbeddingAdapter } from 'open-sse/handlers/embeddingProviders/index.js';
 import { handleEmbeddingsCore } from 'open-sse/handlers/embeddingsCore.js';
 import { handleImageGenerationCore } from 'open-sse/handlers/imageGenerationCore.js';
@@ -23,9 +25,6 @@ export const SERVICO_DO_ENDPOINT = {
   '/v1/audio/transcriptions': 'transcricao',
 } as const satisfies Record<string, ServicoDeMidia>;
 export type EndpointDeMidia = keyof typeof SERVICO_DO_ENDPOINT;
-
-/** Como o serviço aparece no rastro ("GLM não faz embeddings"). */
-export const NOME_DO_SERVICO: Record<ServicoDeMidia, string> = { embeddings: 'embeddings', imagem: 'geração de imagem', fala: 'fala (TTS)', transcricao: 'transcrição (STT)' };
 
 /** O provedor faz o serviço? O mesmo teste que o handler do motor faz antes de chamar (adaptador ou configuração). */
 export function serveOServico(upstreamId: string, servico: ServicoDeMidia): boolean {
@@ -57,26 +56,27 @@ export type TesteSemCusto = { ok: true; vozes: Voz[]; semVozes?: string } | { ok
  * Recusa por PERMISSÃO (chave restrita sem `voices_read`) prova que a chave vale: passa, com a lista vazia e o porquê.
  * `null` = o provedor não tem teste sem custo.
  */
-export async function testarSemCusto(upstreamId: string, credenciais: CredenciaisDoMotor, prazoMs = 20_000): Promise<TesteSemCusto | null> {
+export async function testarSemCusto(upstreamId: string, credenciais: CredenciaisDoMotor, idioma: Idioma, prazoMs = 20_000): Promise<TesteSemCusto | null> {
   if (upstreamId !== 'elevenlabs') return null;
   const config = registroDe(upstreamId)?.ttsConfig as { baseUrl?: string; authHeader?: string } | undefined;
   if (!config?.baseUrl || !config.authHeader) return null;
+  const t = textosDoUpstream[idioma];
   const chave = typeof credenciais.apiKey === 'string' ? credenciais.apiKey : '';
-  if (!chave) return { ok: false, status: 401, mensagem: 'A conta não tem chave de API.' };
+  if (!chave) return { ok: false, status: 401, mensagem: t.semChave };
   try {
     const r = await fetch(`${new URL(config.baseUrl).origin}/v1/voices`, { headers: { [config.authHeader]: chave }, signal: AbortSignal.timeout(prazoMs) });
     if (!r.ok) {
       const corpo = (await r.json().catch(() => null)) as { detail?: { message?: string } | string } | null;
       const detalhe = typeof corpo?.detail === 'string' ? corpo.detail : corpo?.detail?.message;
-      if ((r.status === 401 || r.status === 403) && detalhe && permissaoQueFalta(detalhe)) return { ok: true, vozes: [], semVozes: mensagemLegivel(detalhe) };
-      return { ok: false, status: r.status, mensagem: detalhe || `o provedor respondeu ${r.status}` };
+      if ((r.status === 401 || r.status === 403) && detalhe && permissaoQueFalta(detalhe)) return { ok: true, vozes: [], semVozes: mensagemLegivel(detalhe, idioma) };
+      return { ok: false, status: r.status, mensagem: detalhe || t.respondeu(r.status) };
     }
     const dados = (await r.json()) as { voices?: Array<{ voice_id?: string; name?: string; labels?: { language?: string } }> };
     const vozes = (dados.voices ?? []).filter((v) => v.voice_id).map((v) => ({ id: v.voice_id as string, nome: v.name || (v.voice_id as string), idioma: v.labels?.language ?? null }));
     return { ok: true, vozes };
   } catch (erro) {
     const e = erro as Error;
-    return { ok: false, status: e.name === 'TimeoutError' ? 504 : 0, mensagem: e.name === 'TimeoutError' ? `sem resposta em ${prazoMs / 1000} s` : e.message || 'falha de rede' };
+    return { ok: false, status: e.name === 'TimeoutError' ? 504 : 0, mensagem: e.name === 'TimeoutError' ? t.semRespostaEm(prazoMs / 1000) : e.message || t.falhaDeRede };
   }
 }
 

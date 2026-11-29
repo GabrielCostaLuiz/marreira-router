@@ -5,7 +5,7 @@ describe('catálogo de provedores', () => {
   it('lê o registro do motor: prefixo, tipo e modelos', () => {
     const cc = itemDoCatalogo('claude');
     expect(cc).toMatchObject({ prefixo: 'cc', tipo: 'oauth', metodos: ['oauth'], pendente: null });
-    expect(cc?.aviso).toMatch(/banir/);
+    expect(cc?.aviso).toBe('risco');
     expect(cc?.modelos.length).toBeGreaterThan(0);
     expect(itemDoCatalogo('openrouter')).toMatchObject({ tipo: 'apikey', metodos: ['chave'], repassaModelos: true });
     expect(itemDoCatalogo('ollama-local')).toMatchObject({ tipo: 'local', metodos: ['servidor-local'] });
@@ -13,12 +13,12 @@ describe('catálogo de provedores', () => {
   });
 
   it('o que ainda não conecta pelo painel fica com o motivo, não some', () => {
-    expect(itemDoCatalogo('bedrock')?.pendente).toMatch(/campos próprios/);
+    expect(itemDoCatalogo('bedrock')?.pendente).toBe('camposProprios');
     // login pela conta: navegador (Codex, Antigravity) e código de dispositivo (GitHub, Kiro)
     for (const id of ['codex', 'antigravity', 'gemini-cli', 'github', 'kiro']) expect(itemDoCatalogo(id)?.metodos, id).toContain('oauth');
     // fluxo próprio do 9router (servidor local, chave RSA): ainda não, com o motivo
     expect(itemDoCatalogo('zed')?.metodos).toEqual([]);
-    expect(itemDoCatalogo('zed')?.pendente).toMatch(/fluxo próprio/);
+    expect(itemDoCatalogo('zed')?.pendente).toBe('fluxoProprio');
     expect(itemDoCatalogo('glm')?.metodos).toEqual(['oauth', 'chave']); // chave de API ou login da z.ai
   });
 

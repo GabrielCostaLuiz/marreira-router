@@ -1,6 +1,7 @@
 // Vozes das contas do ElevenLabs no painel: listar (com a prévia para ouvir), criar por descrição, clonar por envio e
 // apagar. Cada operação fala com a conta escolhida, pela chave dela; a lista fica guardada 5 min por conta e é esquecida
 // quando algo muda. Os áudios da clonagem só passam adiante: nada fica gravado aqui.
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
 import { EXTENSAO_DE_AUDIO, LIMITE_DA_CLONAGEM, LIMITES_DA_VOZ, LIMITES_DO_DESENHO } from '@/lib/vozes';
 import { z } from 'zod';
@@ -66,7 +67,7 @@ export async function listarVozes(provedorId: string, dados: { contaId?: string 
   const status = contas.find((c) => c.id === conta.id)!.status;
   const guardada = listas.get(conta.id);
   if (guardada && !dados.renovar && Date.now() - guardada.em < VALIDADE_DA_LISTA_MS) return { conta: { ...conta, status }, contas, vozes: guardada.vozes, em: guardada.em };
-  const r = await listarVozesElevenLabs(await credenciaisDoElevenLabs(conta.id));
+  const r = await listarVozesElevenLabs(await credenciaisDoElevenLabs(conta.id), await idiomaDoPedido());
   if (!r.ok) throw new Recusa('vozesListaRecusada', { conta: conta.ref, motivo: r.mensagem });
   const em = Date.now();
   listas.set(conta.id, { em, vozes: r.dados });
@@ -82,7 +83,7 @@ export async function apagarVoz(provedorId: string, dados: { contaId: string; vo
     if (voz.tipo === 'library') throw new Recusa('vozDaBiblioteca', { nome: voz.nome });
     throw new Recusa('vozPronta', { nome: voz.nome });
   }
-  const r = await apagarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), voz.id);
+  const r = await apagarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), voz.id, await idiomaDoPedido());
   if (!r.ok) throw new Recusa('vozNaoApagada', { nome: voz.nome, motivo: r.mensagem });
   esquecerVozes(conta.id);
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.voz-excluida', alvo: conta.ref, detalhe: `${voz.nome} (${voz.id})`, ip: ator.ip, antes: { voz: voz.id, nome: voz.nome, tipo: voz.tipo } });
@@ -113,7 +114,7 @@ export type DesenhoDeVoz = { conta: string; previas: PreviaDeVoz[]; texto: strin
 export async function desenharVoz(provedorId: string, dados: z.input<typeof esquemaDesenhoDeVoz>): Promise<DesenhoDeVoz> {
   const d = esquemaDesenhoDeVoz.parse(dados);
   const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
-  const r = await desenharVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { descricao: d.descricao, texto: d.texto });
+  const r = await desenharVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { descricao: d.descricao, texto: d.texto }, await idiomaDoPedido());
   if (!r.ok) throw new Recusa('previasNaoGeradas', { conta: conta.ref, motivo: r.mensagem });
   if (!r.dados.previas.length) throw new Recusa('semPrevias');
   return { conta: conta.ref, previas: r.dados.previas, texto: r.dados.texto };
@@ -123,7 +124,7 @@ export async function desenharVoz(provedorId: string, dados: z.input<typeof esqu
 export async function salvarVozDesenhada(provedorId: string, dados: z.input<typeof esquemaVozDesenhada>, ator: Ator): Promise<{ vozId: string; nome: string }> {
   const d = esquemaVozDesenhada.parse(dados);
   const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
-  const r = await salvarVozDesenhadaElevenLabs(await credenciaisDoElevenLabs(conta.id), { idGerado: d.idGerado, nome: d.nome, descricao: d.descricao });
+  const r = await salvarVozDesenhadaElevenLabs(await credenciaisDoElevenLabs(conta.id), { idGerado: d.idGerado, nome: d.nome, descricao: d.descricao }, await idiomaDoPedido());
   if (!r.ok) throw new Recusa('vozNaoSalva', { conta: conta.ref, motivo: r.mensagem });
   esquecerVozes(conta.id);
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.voz-criada', alvo: conta.ref, detalhe: `${d.nome} (${r.dados.vozId})`, ip: ator.ip, depois: { voz: r.dados.vozId, nome: d.nome, descricao: d.descricao } });
@@ -161,16 +162,15 @@ export async function clonarVoz(
   if (estranhos.length) throw new Recusa('clonagemNaoEAudio', { arquivos: estranhos.map((a) => a.name) });
   if (arquivos.reduce((t, a) => t + a.size, 0) > LIMITE_DA_CLONAGEM.bytes) throw new Recusa('clonagemAudiosGrandes');
   const { conta } = await contaDoElevenLabs(provedorId, d.contaId);
-  const r = await clonarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { nome: d.nome, descricao: d.descricao, removerRuido: d.removerRuido, arquivos });
+  const r = await clonarVozElevenLabs(await credenciaisDoElevenLabs(conta.id), { nome: d.nome, descricao: d.descricao, removerRuido: d.removerRuido, arquivos }, await idiomaDoPedido());
   if (!r.ok) throw new Recusa('vozNaoClonada', { conta: conta.ref, motivo: r.mensagem });
   esquecerVozes(conta.id);
-  const amostras = arquivos.length === 1 ? '1 amostra' : `${arquivos.length} amostras`;
   await auditar({
     atorId: ator.id,
     atorNome: ator.nome,
     acao: 'conta.voz-clonada',
     alvo: conta.ref,
-    detalhe: `${d.nome} (${r.dados.vozId}), ${amostras}`,
+    detalhe: (t) => t.conta.amostras(`${d.nome} (${r.dados.vozId})`, arquivos.length),
     ip: ator.ip,
     depois: { voz: r.dados.vozId, nome: d.nome, amostras: arquivos.map((a) => ({ nome: a.name, bytes: a.size })), removerRuido: d.removerRuido, autorizado: true },
   });

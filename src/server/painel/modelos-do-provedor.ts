@@ -7,6 +7,9 @@
 //   - Acrescentar: grava o modelo na lista servida do provedor, na hora, auditado (e o tira da lista de removidos).
 //   - Remover (lixeira do cartão): tira da lista servida E põe na de removidos (`hiddenModels`), para o modelo do
 //     catálogo do motor não voltar ao cartão como desligado. "Desfazer" (`restaurarModelo`) devolve como estava.
+import { textosDoMotor } from '@/i18n/motor';
+import { textosDoPainel } from '@/i18n/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { z } from 'zod';
 import { mensagemLegivel } from '@/engine/falhas';
 import { auditar } from '@/server/auditoria';
@@ -15,8 +18,8 @@ import { contaPadraoDoTeste, FRASE_DO_TESTE_DE_FALA } from '@/lib/conta-do-teste
 import { db } from '@/server/db';
 import { unicoNoProcesso } from '@/server/unico';
 import { estadoVivo } from '@/server/estado';
-import { invalidarFoto, obterFoto } from '@/server/foto';
-import { CredencialIlegivel, garantirTokenValido, lerCredenciais } from '@/server/proxy/credenciais';
+import { idiomaDaInstancia, invalidarFoto, obterFoto } from '@/server/foto';
+import { CredencialIlegivel, garantirTokenValido, lerCredenciais, motivoDaCredencial } from '@/server/proxy/credenciais';
 import { chamarConta } from '@/server/proxy/executor';
 import { corpoDaSonda, PRAZO_DA_SONDA_S } from '@/server/tarefas/sondagem';
 import { listarModelosAoVivo, testarSemCusto, type ListaAoVivo } from '@/upstream';
@@ -97,11 +100,12 @@ async function listaAoVivo(p: Linha, contaId: string, renovar: boolean): Promise
   const chave = `${p.id}:${contaId}`;
   const guardada = listas.get(chave);
   if (!renovar && guardada && Date.now() - guardada.em < VALIDADE_DA_LISTA_MS) return guardada.lista;
+  const idioma = await idiomaDoPedido();
   let lista: ListaAoVivo | null;
   try {
-    lista = await listarModelosAoVivo(p.upstreamId, await credenciaisDaConta(p, contaId));
+    lista = await listarModelosAoVivo(p.upstreamId, await credenciaisDaConta(p, contaId), idioma);
   } catch (e) {
-    lista = { ok: false, url: '', status: e instanceof CredencialIlegivel ? 401 : 0, mensagem: (e as Error).message };
+    lista = { ok: false, url: '', status: e instanceof CredencialIlegivel ? 401 : 0, mensagem: motivoDaCredencial(e, idioma) };
   }
   // Falha não fica guardada: a próxima abertura tenta de novo.
   if (lista?.ok !== false) listas.set(chave, { em: Date.now(), lista });
@@ -124,7 +128,7 @@ export async function modelosDoProvedor(provedorId: string, opcoes: { contaId?: 
       ? { tipo: 'sem-lista' }
       : lista.ok
         ? { tipo: 'ok', total: lista.modelos.length, conta: refDaConta(p, conta) }
-        : { tipo: 'falhou', conta: refDaConta(p, conta), mensagem: `${lista.status ? `${lista.status}: ` : ''}${mensagemLegivel(lista.mensagem).slice(0, 240)}` };
+        : { tipo: 'falhou', conta: refDaConta(p, conta), mensagem: `${lista.status ? `${lista.status}: ` : ''}${mensagemLegivel(lista.mensagem, await idiomaDoPedido()).slice(0, 240)}` };
 
   const porId = new Map<string, Achado>();
   const servidos = new Set(p.models);
@@ -203,7 +207,7 @@ export async function testarModelo(provedorId: string, dados: { modelo: string; 
     }
     teste = { ok: true, modelo, conta: ref, em: Date.now(), latenciaMs: resultado.latenciaMs, modeloServido, resposta, detalhe: null };
   } else {
-    teste = { ok: false, modelo, conta: ref, em: Date.now(), status: resultado.status, mensagem: mensagemLegivel(resultado.mensagem).slice(0, 300) };
+    teste = { ok: false, modelo, conta: ref, em: Date.now(), status: resultado.status, mensagem: mensagemLegivel(resultado.mensagem, await idiomaDoPedido()).slice(0, 300) };
   }
   return auditarTeste(p, teste, ator);
 }
@@ -213,20 +217,22 @@ export async function testarModelo(provedorId: string, dados: { modelo: string; 
  * crédito e já confere a chave; a fala gasta os caracteres da frase. Mesma rota do proxy (`/v1/audio/speech`).
  */
 async function testarFala(p: Linha, contaId: string, ref: string, modelo: string): Promise<TesteDoModelo> {
-  const falhou = (status: number, mensagem: string): TesteDoModelo => ({ ok: false, modelo, conta: ref, em: Date.now(), status, mensagem: mensagemLegivel(mensagem).slice(0, 300) });
+  const idioma = await idiomaDoPedido();
+  const t = textosDoPainel[idioma].testes;
+  const falhou = (status: number, mensagem: string): TesteDoModelo => ({ ok: false, modelo, conta: ref, em: Date.now(), status, mensagem: mensagemLegivel(mensagem, idioma).slice(0, 300) });
   let vozes;
   try {
-    vozes = await testarSemCusto(p.upstreamId, await credenciaisDaConta(p, contaId));
+    vozes = await testarSemCusto(p.upstreamId, await credenciaisDaConta(p, contaId), idioma);
   } catch (e) {
-    return falhou(e instanceof CredencialIlegivel ? 401 : 0, (e as Error).message);
+    return falhou(e instanceof CredencialIlegivel ? 401 : 0, motivoDaCredencial(e, idioma));
   }
   if (!vozes) throw new Recusa('semTesteDeFala');
   if (!vozes.ok) return falhou(vozes.status, vozes.mensagem);
   const voz = vozes.vozes[0];
   // Chave sem permissão de listar vozes: o teste não tem como escolher uma. A fala pela API pode funcionar com o id
   // da voz em `voice`; o painel não afirma nem nega isso sem gastar crédito.
-  if (!voz && vozes.semVozes) return falhou(401, `o teste usa a primeira voz da conta, e ${vozes.semVozes}. Pela API, com o id da voz em voice, a fala depende só da permissão de fala`);
-  if (!voz) return falhou(0, 'a conta não tem nenhuma voz: adicione uma voz no ElevenLabs para testar a fala');
+  if (!voz && vozes.semVozes) return falhou(401, t.semVozParaTestar(vozes.semVozes));
+  if (!voz) return falhou(0, t.nenhumaVoz);
   const resultado = await chamarConta({
     id: `teste-modelo-${contaId}-${Date.now()}`,
     conta: { contaId, upstreamId: p.upstreamId, provedorId: p.id },
@@ -241,17 +247,18 @@ async function testarFala(p: Linha, contaId: string, ref: string, modelo: string
   });
   if (!resultado.ok) return falhou(resultado.status, resultado.mensagem);
   void resultado.resposta.body?.cancel().catch(() => undefined);
-  return { ok: true, modelo, conta: ref, em: Date.now(), latenciaMs: resultado.latenciaMs, modeloServido: null, resposta: null, detalhe: `gerou “${FRASE_DO_TESTE_DE_FALA}” com a voz ${voz.nome}` };
+  return { ok: true, modelo, conta: ref, em: Date.now(), latenciaMs: resultado.latenciaMs, modeloServido: null, resposta: null, detalhe: t.gerou(FRASE_DO_TESTE_DE_FALA, voz.nome) };
 }
 
 async function auditarTeste(p: Linha, teste: TesteDoModelo, ator: Ator): Promise<TesteDoModelo> {
   const { modelo, conta: ref } = teste;
+  const { semResposta } = textosDoMotor[await idiomaDaInstancia()];
   await auditar({
     atorId: ator.id,
     atorNome: ator.nome,
     acao: 'modelo.testado',
     alvo: `${p.id}/${modelo}`,
-    detalhe: teste.ok ? `respondeu em ${teste.latenciaMs} ms pela conta ${ref}` : `${teste.status || 'sem resposta'} pela conta ${ref} · ${teste.mensagem.slice(0, 120)}`,
+    detalhe: ({ modelo: d }) => (teste.ok ? d.respondeu(teste.latenciaMs, ref) : d.falhou(String(teste.status || semResposta), ref, teste.mensagem.slice(0, 120))),
     ip: ator.ip,
   });
   return teste;

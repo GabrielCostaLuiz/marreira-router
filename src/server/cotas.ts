@@ -2,6 +2,8 @@
 // estratégia "Cliente de cota", os medidores do provedor e o "Cotas que acabam primeiro" da Visão geral. Usada pela
 // tarefa de fundo e pelo "Testar conta". Janela que o provedor deixou de informar some junto. O plano que o provedor
 // informa (o `tier` do ElevenLabs, o plano do Claude) vai para a conta.
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoUpstream } from '@/i18n/upstream';
 import type { JanelaLida } from '@/upstream';
 import { lerCotaNoProvedor } from '@/upstream';
 import { db } from '@/server/db';
@@ -12,13 +14,13 @@ const PRAZO_MS = 20_000;
 
 export type CotaDaConta = { janelas: JanelaLida[] } | { semLeitura: string };
 
-export async function atualizarCotaDaConta(contaId: string, upstreamId: string): Promise<CotaDaConta> {
+export async function atualizarCotaDaConta(contaId: string, upstreamId: string, idioma: Idioma): Promise<CotaDaConta> {
   const credenciais = await garantirTokenValido(upstreamId, contaId, await lerCredenciais(contaId));
   let relogio: ReturnType<typeof setTimeout> | undefined;
   const prazo = new Promise<never>((_, falhar) => {
-    relogio = setTimeout(() => falhar(new Error(`o provedor não respondeu a leitura de cota em ${PRAZO_MS / 1000} s`)), PRAZO_MS);
+    relogio = setTimeout(() => falhar(new Error(textosDoUpstream[idioma].cota.semRespostaEm(PRAZO_MS / 1000))), PRAZO_MS);
   });
-  const lida = await Promise.race([lerCotaNoProvedor(upstreamId, credenciais), prazo]).finally(() => clearTimeout(relogio));
+  const lida = await Promise.race([lerCotaNoProvedor(upstreamId, credenciais, idioma), prazo]).finally(() => clearTimeout(relogio));
   if ('semLeitura' in lida) return lida;
   // Dois rótulos do provedor podem virar o mesmo em pt-BR ("session" e "session (5h)"): fica o mais apertado.
   const porRotulo = new Map<string, JanelaLida>();

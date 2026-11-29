@@ -7,6 +7,7 @@
 // veio de fora (o provedor, a validação do endereço) e passa como chegou.
 
 import { destino, type ProblemaDoDestino } from './destino';
+import { upstream, type TextosDoUpstream } from './upstream';
 
 /** Itens de uma enumeração que já podem ter vírgula dentro: separados por "; ". */
 const lista = (itens: string[]) => itens.join('; ');
@@ -112,12 +113,12 @@ export const recusas = {
   provedorForaDoCatalogo: { titulo: 'Provedor desconhecido', mensagem: 'Este provedor não está no catálogo do motor.' },
   provedorSoPorLogin: { titulo: 'Conecta pelo login da conta', mensagem: (p: { nome: string }) => `${p.nome} conecta pelo login da conta: use "Entrar com a conta" no catálogo.` },
   /** `pendente` é o motivo que o catálogo dá para o que o painel ainda não conecta (`src/upstream/catalogo.ts`). */
-  provedorNaoConectaAssim: { titulo: 'Ainda não dá para conectar assim', mensagem: (p: { nome: string; pendente: string | null }) => p.pendente ?? `${p.nome} não conecta desse jeito.` },
+  provedorNaoConectaAssim: { titulo: 'Ainda não dá para conectar assim', mensagem: (p: { nome: string; pendente: keyof TextosDoUpstream['pendencias'] | null }) => p.pendente ? upstream.pendencias[p.pendente] : `${p.nome} não conecta desse jeito.` },
   provedorSemLoginDaConta: { titulo: 'Ainda não dá para conectar assim', mensagem: 'Este provedor não conecta pelo login da conta.' },
   prefixoEmUso: { titulo: 'Prefixo em uso', mensagem: (p: { prefixo: string; dono: string }) => `O prefixo ${p.prefixo}/ já é de ${p.dono}. Escolha outro.` },
   provedorNaoExiste: { titulo: 'Provedor não encontrado', mensagem: 'Este provedor não existe mais.' },
   credencialComEndereco: { titulo: 'Credencial errada', mensagem: 'Provedor compatível usa o endereço do próprio provedor; a conta leva só a chave.' },
-  credencialDeOutroTipo: { titulo: 'Credencial errada', mensagem: (p: { pendente: string | null }) => p.pendente ?? 'Esta conta não usa esse tipo de credencial.' },
+  credencialDeOutroTipo: { titulo: 'Credencial errada', mensagem: (p: { pendente: keyof TextosDoUpstream['pendencias'] | null }) => p.pendente ? upstream.pendencias[p.pendente] : 'Esta conta não usa esse tipo de credencial.' },
   contaSemLoginDaAssinatura: { titulo: 'Credencial errada', mensagem: 'Esta conta não entra pelo login da assinatura.' },
   /** Quem ficaria sem conta nenhuma se esta saísse. `estagio` conta a partir de 1. */
   contaAindaUsada: {

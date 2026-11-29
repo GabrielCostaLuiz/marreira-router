@@ -14,8 +14,10 @@ import { useTextos } from '@/i18n/cliente';
 import { textosComuns } from '@/i18n/comum';
 import { textosDosProvedores } from '@/i18n/provedores';
 import { rico } from '@/i18n/rico';
+import { textosDoUpstream } from '@/i18n/upstream';
 import type { DestinoDoLogin, InicioDoLogin, LoginConcluido } from '@/server/painel/login-oauth';
 import { acaoCancelarLogin, acaoComecarLogin, acaoConcluirLogin, acaoConsultarLogin } from './acoes';
+import type { AvisoDoProvedor } from '@/upstream/catalogo';
 
 type Props = {
   upstreamId: string;
@@ -24,7 +26,7 @@ type Props = {
   /** Conta existente (entrar de novo) ou conta nova. */
   contaId?: string;
   /** Aviso de risco da assinatura (uso fora do app oficial), o mesmo do formulário de chave. */
-  aviso?: string | null;
+  aviso?: AvisoDoProvedor | null;
   aoConcluir: (r: LoginConcluido) => void;
   aoCancelar: () => void;
 };
@@ -32,6 +34,7 @@ type Props = {
 export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConcluir, aoCancelar }: Props) {
   const t = useTextos(textosDosProvedores);
   const c = useTextos(textosComuns);
+  const upstream = useTextos(textosDoUpstream);
   const { mostrar, conferir } = useResultado();
   const [inicio, setInicio] = useState<InicioDoLogin | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -131,7 +134,7 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
               <div className="callout callout--caution">
                 <Icone nome="alert" />
                 <div className="callout__body">
-                  <span>{aviso}</span>
+                  <span>{upstream.avisos[aviso]}</span>
                 </div>
               </div>
             ) : null}

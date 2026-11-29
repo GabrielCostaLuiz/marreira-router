@@ -1,5 +1,7 @@
 // O que o executor extrai do pedido HTTP antes de chamar o motor de roteamento: IP do cliente, imagem no corpo, nome
 // do cliente, listas dos cabeçalhos X-MR-* e o custo do uso. Funções puras (testadas sem servidor).
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoProxy } from '@/i18n/proxy';
 import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
 import type { Modelo } from '@/engine/tipos';
 
@@ -114,9 +116,10 @@ export const LIMITE_DO_CORPO_JSON = 64 * 1024 * 1024;
 export const LIMITE_DO_CORPO_DE_AUDIO = 100 * 1024 * 1024;
 
 const emMb = (bytes: number) => Math.round(bytes / (1024 * 1024));
-export const MENSAGEM_DE_CORPO_GRANDE = {
-  json: `O corpo do pedido passa de ${emMb(LIMITE_DO_CORPO_JSON)} MB, o teto de um pedido em JSON.`,
-  audio: `O arquivo passa de ${emMb(LIMITE_DO_CORPO_DE_AUDIO)} MB, o teto da transcrição.`,
+/** Por que um corpo acima do teto foi recusado (413). */
+export const mensagemDeCorpoGrande = (idioma: Idioma, qual: 'json' | 'audio') => {
+  const t = textosDoProxy[idioma].erros;
+  return qual === 'json' ? t.corpoGrande(emMb(LIMITE_DO_CORPO_JSON)) : t.audioGrande(emMb(LIMITE_DO_CORPO_DE_AUDIO));
 };
 
 /**
