@@ -48,6 +48,7 @@ const SENTIDO_DO_CABECALHO: Record<keyof TextosDaApi['cabecalhos'], 'pedido' | '
   'X-MR-Exclude': 'pedido',
   'X-MR-Strategy': 'pedido',
   'X-MR-Session': 'pedido',
+  'X-MR-Compress': 'pedido',
   'X-MR-Dry-Run': 'pedido',
   'X-MR-Explain': 'pedido',
   'X-MR-Request-Id': 'resposta',

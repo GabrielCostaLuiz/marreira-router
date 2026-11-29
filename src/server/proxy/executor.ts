@@ -6,14 +6,18 @@
 // O que corrige do 9router: pedido sem `stream` responde JSON (lá, SSE); erro de credencial do PROVEDOR não volta
 // como 401 (o Claude Code acharia que a chave do Marreira Router morreu e pediria login); a mensagem de "prompt is
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
+import { politicaEfetiva } from '@/engine/compressao';
+import type { PerfilDeCompressao } from '@/engine/esquemas';
 import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar, planoParaOCliente } from '@/engine/planejar';
 import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
+import { textosDaCompressao } from '@/i18n/compressao';
 import type { Idioma } from '@/i18n/idioma';
 import { textosDoMotor } from '@/i18n/motor';
 import { textosDoProxy } from '@/i18n/proxy';
 import { textosDoUpstream } from '@/i18n/upstream';
 import { ENDPOINTS_ROTEADOS } from '@/lib/api-publica';
+import { formatoDe } from '@/lib/formato';
 import { logDaArea } from '@/lib/log';
 import { estadoVivo, type EstadoVivo } from '@/server/estado';
 import { idiomaDaInstancia, obterFoto, type FotoDoServidor } from '@/server/foto';
@@ -42,10 +46,13 @@ import {
   type UsoDeTokens,
 } from '@/upstream';
 import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
+import { aplicarEdicoes, comprimirCorpo, type ResultadoDaCompressao } from './compressao';
+import { compressaoParaORegistro, type CompressaoDaTentativa } from './compressao/economia';
 import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais, motivoDaCredencial } from './credenciais';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
 import {
+  cabecalhoDesligado,
   cabecalhoLigado,
   custoDoUso,
   estrategiaDoCabecalho,
@@ -106,7 +113,13 @@ type Contexto = {
   sinal: AbortSignal;
   /** Passagem nativa: o pedido cru (método, caminho, bytes do corpo). Null nas rotas compatíveis. */
   nativo: (PedidoNativo & { corpo: ArrayBuffer | null }) | null;
-  registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'rastro' | 'tentativas'>;
+  /** O pedido é conversa num formato que o compressor lê. */
+  comprimivel: boolean;
+  /** `X-MR-Compress: off`. */
+  semCompressao: boolean;
+  /** As trocas de cada perfil, calculadas uma vez por pedido (as contas tentadas podem ter políticas diferentes). */
+  compressoes: Map<PerfilDeCompressao, ResultadoDaCompressao>;
+  registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'compressao' | 'rastro' | 'tentativas'>;
 };
 
 const cortar = (texto: string, n: number) => (texto.length > n ? `${texto.slice(0, n - 1)}…` : texto);
@@ -268,7 +281,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     ip: pedido.ip,
   };
   const recusar = (http: number, codigo: string, mensagem: string, extra: Record<string, string> = {}) => {
-    registrar({ ...registroBase, status: http, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: codigo, rastro: plano.passos, tentativas: [] });
+    registrar({ ...registroBase, status: http, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: codigo, compressao: null, rastro: plano.passos, tentativas: [] });
     return erro(http, mensagem, extra, codigo);
   };
 
@@ -303,11 +316,14 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     pedeSchema,
     sinal: request.signal,
     nativo: nativo ? { ...nativo, corpo: corpoNativo } : null,
+    comprimivel: !servico && !gemini && !nativo && endpoint !== '/v1/responses/compact',
+    semCompressao: cabecalhoDesligado(request.headers.get('x-mr-compress')),
+    compressoes: new Map(),
     registroBase,
   };
   let entregueAoStream = false;
   try {
-    const resposta = await percorrer(ctx, chave.id, () => {
+    const resposta = await percorrer(ctx, chave, () => {
       entregueAoStream = true;
       return reserva.liberar;
     });
@@ -320,7 +336,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   }
 }
 
-async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () => () => void): Promise<Response> {
+async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => () => void): Promise<Response> {
   const { plano, estado, foto, servidor } = ctx;
   const { idioma } = foto.padroes;
   const { rastro: t, erros } = textosDoProxy[idioma];
@@ -334,7 +350,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
   /** O cliente foi embora: nenhuma conta nova é chamada, e a tentativa cortada não conta como falha da conta. */
   const desistiu = () => {
     passos.push({ tipo: 'fim', estado: 'fail', titulo: t.desistiu, detalhe: t.desistiuDetalhe });
-    registrar({ ...ctx.registroBase, status: 499, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - ctx.inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: 'cliente_desistiu', rastro: passos, tentativas });
+    registrar({ ...ctx.registroBase, status: 499, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - ctx.inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: 'cliente_desistiu', compressao: null, rastro: passos, tentativas });
     return respostaDeErro(ctx.endpoint, 499, erros.clienteDesistiu, { codigo: 'cliente_desistiu', cabecalhos: { 'X-MR-Request-Id': ctx.id } });
   };
 
@@ -345,18 +361,21 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
       if (tentativas.length >= MAX_TENTATIVAS) break laco;
       noEstagio += 1;
       const titulo = `${candidata.ref} · ${estagio.modelo}`;
+      const compressao = compressaoDaTentativa(ctx, chave, candidata);
+      const passoDaPolitica = passoDaCompressao(compressao, idioma);
+      if (passoDaPolitica && !passos.some((p) => p.tipo === 'compressao' && p.titulo === passoDaPolitica.titulo && p.detalhe === passoDaPolitica.detalhe)) passos.push(passoDaPolitica);
       // "Novas tentativas" do provedor: repetir na MESMA conta antes de passar à próxima (só 5xx, ver o motor).
       const permitidas = foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0;
       let classe: ClasseDeFalha = 'client';
       for (let repetidas = 0; ; repetidas++) {
         if (ctx.sinal.aborted) return desistiu();
-        const r = await tentar(ctx, candidata, estagio, tentativas.length + 1);
+        const r = await tentar(ctx, candidata, estagio, compressao, tentativas.length + 1);
 
         if (r.ok) {
           tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'ok', status: r.resposta.status, erro: null, latenciaMs: r.latenciaMs });
           passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: t.respondeuEm(r.latenciaMs), ms: r.latenciaMs });
           passos.push({ tipo: 'fim', estado: 'ok', titulo: t.servidoPor(candidata.ref), detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
-          return entregar(ctx, chaveId, { estagio, indice: i, candidata, resultado: r, passos, tentativas, entregarAoStream });
+          return entregar(ctx, chave.id, { estagio, indice: i, candidata, compressao, resultado: r, passos, tentativas, entregarAoStream });
         }
 
         if (ctx.sinal.aborted) return desistiu();
@@ -416,6 +435,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
     custoUsd: null,
     equivalenteUsd: null,
     motivoDoBloqueio: ultima ? `falha_${ultima.classe}` : 'sem_rota',
+    compressao: null,
     rastro: passos,
     tentativas,
   });
@@ -443,13 +463,50 @@ export function statusParaOCliente(ultima: { status: number; classe: ClasseDeFal
   }
 }
 
-async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlanejado, n: number): Promise<Resultado> {
+/** A política que vale nesta conta e o que o compressor faz com o pedido. Null = o pedido não é conversa que ele leia. */
+function compressaoDaTentativa(ctx: Contexto, chave: Chave, candidata: Candidata): CompressaoDaTentativa | null {
+  if (!ctx.comprimivel) return null;
+  const { servidor, plano } = ctx;
+  const politica = politicaEfetiva({
+    desligadaNoPedido: ctx.semCompressao,
+    chave: chave.seguranca.compressao,
+    combo: (plano.comboId && servidor.opcoesDosCombos.get(plano.comboId)?.compressao) || null,
+    provedor: servidor.configDosProvedores.get(candidata.provedorId)?.compressao ?? null,
+    instancia: servidor.configuracao.compressao,
+  });
+  if (politica.modo === 'desligado') return { politica, resultado: null };
+  const resultado = ctx.compressoes.get(politica.perfil) ?? comprimirCorpo(ctx.corpo, ctx.formato, politica.perfil);
+  ctx.compressoes.set(politica.perfil, resultado);
+  return { politica, resultado };
+}
+
+function passoDaCompressao(c: CompressaoDaTentativa | null, idioma: Idioma): PassoDoRastro | null {
+  if (!c?.resultado) return null;
+  const { politica, resultado: r } = c;
+  const { modo } = politica;
+  if (modo === 'desligado') return null;
+  const t = textosDaCompressao[idioma];
+  const { num, pct } = formatoDe(idioma);
+  const perfil = t.perfil[politica.perfil];
+  const origem = t.origem[politica.origem.modo];
+  const tirados = r.antes - r.depois;
+  const etapas = Object.entries(r.etapas).map(([etapa, e]) => t.rastro.etapa(t.etapa[etapa as keyof typeof t.etapa] ?? etapa, e.blocos));
+  const detalhe = tirados
+    ? t.rastro.detalhe({ perfil, origem, antes: num(r.antes), depois: num(r.depois), pct: pct((tirados / r.antes) * 100, 1), etapas: etapas.join(', '), ms: `${Math.max(1, Math.round(r.ms))} ms` })
+    : t.rastro.nada(perfil, origem);
+  return { tipo: 'compressao', estado: 'info', titulo: t.rastro.titulo[modo], detalhe: modo === 'observar' && tirados ? `${detalhe}. ${t.rastro.soObservou}` : detalhe };
+}
+
+/** O corpo que vai à conta. Cópia de caminho: o motor muda mensagens por dentro, e a próxima conta parte do original. */
+const corpoDaTentativa = (ctx: Contexto, c: CompressaoDaTentativa | null) => (c?.resultado && c.politica.modo === 'aplicar' ? aplicarEdicoes(ctx.corpo, c.resultado.edicoes) : ctx.corpo);
+
+async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlanejado, compressao: CompressaoDaTentativa | null, n: number): Promise<Resultado> {
   return chamarConta({
     id: `${ctx.id}#${n}`,
     conta: candidata,
     modelo: estagio.modelo,
     endpoint: ctx.endpoint,
-    corpo: ctx.corpo,
+    corpo: corpoDaTentativa(ctx, compressao),
     formulario: ctx.formulario,
     formato: ctx.formato,
     cabecalhos: ctx.cabecalhos,
@@ -599,6 +656,7 @@ function entregar(
     estagio: EstagioPlanejado;
     indice: number;
     candidata: Candidata;
+    compressao: CompressaoDaTentativa | null;
     resultado: Extract<Resultado, { ok: true }>;
     passos: PassoDoRastro[];
     tentativas: Tentativa[];
@@ -647,6 +705,7 @@ function entregar(
       custoUsd: custo,
       equivalenteUsd: equivalente,
       motivoDoBloqueio: null,
+      compressao: compressaoParaORegistro(a.compressao, uso, modelo),
       rastro: passos,
       tentativas,
     });

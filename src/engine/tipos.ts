@@ -160,7 +160,7 @@ export type Pedido = {
 export type EstadoDoPasso = 'ok' | 'info' | 'skip' | 'fail';
 
 export type PassoDoRastro = {
-  tipo: 'chave' | 'regra' | 'estagio' | 'tentativa' | 'pulo' | 'bloqueio' | 'fim';
+  tipo: 'chave' | 'regra' | 'estagio' | 'compressao' | 'tentativa' | 'pulo' | 'bloqueio' | 'fim';
   estado: EstadoDoPasso;
   titulo: string;
   detalhe: string;
