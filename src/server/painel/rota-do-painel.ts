@@ -11,6 +11,8 @@ export function recusado(status: number, titulo: string, mensagem: string): Resp
 export function recusaDeOrigem(request: Request): Response | null {
   if (request.headers.get('x-mr-painel') !== '1') return recusado(403, 'Pedido recusado', 'Esta rota só atende o próprio painel.');
   const origem = request.headers.get('origin');
-  if (origem && new URL(origem).host !== request.headers.get('host')) return recusado(403, 'Pedido recusado', 'Origem diferente do painel.');
+  // `Origin: null` (iframe isolado, redirecionamento vindo de outro site) não é um endereço: recusa, em vez de o
+  // `new URL` lançar e a rota responder 500.
+  if (origem && (!URL.canParse(origem) || new URL(origem).host !== request.headers.get('host'))) return recusado(403, 'Pedido recusado', 'Origem diferente do painel.');
   return null;
 }
