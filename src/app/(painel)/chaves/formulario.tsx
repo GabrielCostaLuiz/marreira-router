@@ -11,6 +11,9 @@ import { Icone } from '@/components/icone';
 import { Interruptor, Lampada, Selo } from '@/components/pecas';
 import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { SeletorDeModelo } from '@/components/seletor-de-modelo';
+import { opcoesSimples } from '@/components/seletor-lista';
 import { dinheiro, plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
@@ -174,11 +177,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
               </div>
               <div className="field">
                 <label htmlFor="k-dono">Responsável</label>
-                <select className="select" id="k-dono" value={responsavel} onChange={(e) => setResponsavel(e.currentTarget.value)}>
-                  {[...new Set([...dados.equipe, responsavel].filter(Boolean))].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
+                <Seletor id="k-dono" valor={responsavel} aoMudar={setResponsavel} opcoes={opcoesSimples([...new Set([...dados.equipe, responsavel].filter(Boolean))])} />
               </div>
             </div>
           </div>
@@ -250,11 +249,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                             <label className="t-sm" htmlFor={`tag-${p.id}`}>
                               Contas com a etiqueta
                             </label>
-                            <select className="select select--sm" id={`tag-${p.id}`} value={e.tag} onChange={(ev) => mudarProvedor(p.id, { tag: ev.currentTarget.value })}>
-                              {tags.map((t) => (
-                                <option key={t}>{t}</option>
-                              ))}
-                            </select>
+                            <Seletor tamanho="sm" id={`tag-${p.id}`} valor={e.tag} aoMudar={(tag) => mudarProvedor(p.id, { tag })} opcoes={opcoesSimples(tags)} />
                             <span className="t-xs t-faint">Conta nova com a etiqueta entra sozinha.</span>
                           </div>
                         </div>
@@ -365,24 +360,14 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
             )}
             <div className="field">
               <label htmlFor="k-fixo">Modelo fixo</label>
-              <select className="select" id="k-fixo" value={forcado} onChange={(e) => setForcado(e.currentTarget.value)}>
-                <option value="">Nenhum: respeitar o que o cliente pedir</option>
-                {dados.combos.map((c) => (
-                  <option key={`c-${c.id}`} value={c.id}>
-                    Combo {c.id}
-                  </option>
-                ))}
-                {dados.virtuais.map((v) => (
-                  <option key={`v-${v}`} value={v}>
-                    {v}
-                  </option>
-                ))}
-                {dados.modelos.map((m) => (
-                  <option key={`m-${m}`} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+              <SeletorDeModelo
+                id="k-fixo"
+                soDaLista
+                valor={forcado}
+                aoMudar={setForcado}
+                antes={[{ valor: '', rotulo: 'Nenhum: respeitar o que o cliente pedir' }]}
+                fontes={{ combos: dados.combos.map((c) => c.id), virtuais: dados.virtuais, modelos: dados.modelos }}
+              />
               <span className="field__hint">
                 Ignora o campo <code>model</code> da requisição. Bom para CI e bots.
               </span>

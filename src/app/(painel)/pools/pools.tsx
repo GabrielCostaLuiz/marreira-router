@@ -9,6 +9,8 @@ import { MenuDeAcoes } from '@/components/menu-de-acoes';
 import { Interruptor, Lampada, Selo } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { opcoesDoMapa } from '@/components/seletor-lista';
 import { pct, plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
@@ -71,13 +73,7 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
             </div>
             <div className="field">
               <label htmlFor={`${rotuloId}-estrategia`}>Estratégia dentro do pool</label>
-              <select className="select" id={`${rotuloId}-estrategia`} name="estrategia" defaultValue={pool?.estrategia ?? 'quota'}>
-                {(Object.keys(ESTRATEGIA) as Estrategia[]).map((k) => (
-                  <option key={k} value={k}>
-                    {ESTRATEGIA[k].rotulo}
-                  </option>
-                ))}
-              </select>
+              <Seletor id={`${rotuloId}-estrategia`} name="estrategia" valorInicial={pool?.estrategia ?? 'quota'} opcoes={opcoesDoMapa(ESTRATEGIA)} />
             </div>
             <div className="field span-2">
               <label htmlFor={`${rotuloId}-descricao`}>Descrição</label>

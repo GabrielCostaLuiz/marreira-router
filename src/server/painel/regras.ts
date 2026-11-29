@@ -7,6 +7,7 @@ import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 import { invalidarFoto } from '@/server/foto';
 import { Recusa, type Ator } from './acao';
+import type { FontesDeModelo } from '@/components/seletor-lista';
 
 export const esquemaDaRegra = z.object({
   nome: z.string().trim().min(1, 'Dê um nome que explique a regra.').max(80),
@@ -116,7 +117,11 @@ export async function listarRegras(agora = Date.now()) {
     }),
     opcoes: {
       chaves: chaves.map((k) => ({ id: k.id, nome: k.status === 'active' ? k.name : `${k.name} (revogada)` })),
-      destinos: [...combos.map((c) => c.id), ...virtuais.map((v) => v.id), ...provedores.flatMap((p) => p.models.filter((m) => m !== '*').map((m) => `${p.id}/${m}`))],
+      destinos: {
+        combos: combos.map((c) => c.id),
+        virtuais: virtuais.map((v) => v.id),
+        diretos: provedores.flatMap((p) => p.models.filter((m) => m !== '*').map((m) => `${p.id}/${m}`)),
+      } satisfies FontesDeModelo,
     },
   };
 }

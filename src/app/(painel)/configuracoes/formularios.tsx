@@ -6,6 +6,8 @@ import { useState, type FormEvent } from 'react';
 import { Icone } from '@/components/icone';
 import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { opcoesDoMapa, opcoesSimples } from '@/components/seletor-lista';
 import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { IDIOMAS, NOME_DO_IDIOMA } from '@/i18n/idioma';
@@ -54,31 +56,23 @@ export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasi
             <label htmlFor="g-idioma">
               Idioma da instância <span className="field__req">*</span>
             </label>
-            <select className="select" id="g-idioma" name="idioma" required defaultValue={geral.idioma}>
-              {IDIOMAS.map((i) => (
-                <option key={i} value={i}>
-                  {NOME_DO_IDIOMA[i]}
-                </option>
-              ))}
-            </select>
+            <Seletor id="g-idioma" name="idioma" obrigatorio valorInicial={geral.idioma} opcoes={IDIOMAS.map((i) => ({ valor: i, rotulo: NOME_DO_IDIOMA[i] }))} />
             <span className="field__hint">Vale para quem chega sem idioma escolhido e para o que é escrito sem ninguém olhando (rastro, auditoria, erros da API). Cada pessoa troca o próprio no menu da conta.</span>
           </div>
           <div className="field">
             <label htmlFor="g-fuso">
               Fuso horário <span className="field__req">*</span>
             </label>
-            <select className="select" id="g-fuso" name="fuso" required defaultValue={geral.fuso}>
-              <optgroup label="Brasil">
-                {fusos.brasil.map((f) => (
-                  <option key={f}>{f}</option>
-                ))}
-              </optgroup>
-              <optgroup label="Outros">
-                {fusos.todos.map((f) => (
-                  <option key={f}>{f}</option>
-                ))}
-              </optgroup>
-            </select>
+            <Seletor
+              id="g-fuso"
+              name="fuso"
+              obrigatorio
+              valorInicial={geral.fuso}
+              opcoes={[
+                { grupo: 'Brasil', opcoes: opcoesSimples(fusos.brasil) },
+                { grupo: 'Outros', opcoes: opcoesSimples(fusos.todos) },
+              ]}
+            />
             <span className="field__hint">Datas do painel, faixa de horário das regras e virada do orçamento do dia.</span>
           </div>
           <div className="field">
@@ -131,13 +125,7 @@ export function FormularioPadroes({ padroes }: { padroes: Padroes }) {
         <div className="form-grid">
           <div className="field">
             <label htmlFor="r-estrategia">Estratégia padrão</label>
-            <select className="select" id="r-estrategia" value={estrategia} onChange={(e) => setEstrategia(e.currentTarget.value as Estrategia)}>
-              {ESTRATEGIAS.map((s) => (
-                <option key={s} value={s}>
-                  {ESTRATEGIA[s].rotulo}
-                </option>
-              ))}
-            </select>
+            <Seletor id="r-estrategia" valor={estrategia} aoMudar={(v) => setEstrategia(v as Estrategia)} opcoes={opcoesDoMapa(ESTRATEGIA, ESTRATEGIAS)} />
             <span className="field__hint">{ESTRATEGIA[estrategia].descricao}</span>
           </div>
           <div className="field">

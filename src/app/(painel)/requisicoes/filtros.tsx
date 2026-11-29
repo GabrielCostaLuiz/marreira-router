@@ -4,6 +4,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Icone } from '@/components/icone';
+import { Seletor } from '@/components/seletor';
 import { urlDasRequisicoes, type FiltrosNaUrl } from '@/lib/url';
 
 type Opcao = { id: string; nome: string };
@@ -67,22 +68,8 @@ export function FiltrosDasRequisicoes({
           </label>
         ))}
       </div>
-      <select className="select" aria-label="Chave" value={filtros.chave} onChange={(e) => ir({ chave: e.currentTarget.value })}>
-        <option value="">Todas as chaves</option>
-        {chaves.map((k) => (
-          <option key={k.id} value={k.id}>
-            {k.nome}
-          </option>
-        ))}
-      </select>
-      <select className="select" aria-label="Provedor" value={filtros.provedor} onChange={(e) => ir({ provedor: e.currentTarget.value })}>
-        <option value="">Todos os provedores</option>
-        {provedores.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.nome}
-          </option>
-        ))}
-      </select>
+      <Seletor rotulo="Chave" valor={filtros.chave} aoMudar={(chave) => ir({ chave })} opcoes={[{ valor: '', rotulo: 'Todas as chaves' }, ...chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))]} />
+      <Seletor rotulo="Provedor" valor={filtros.provedor} aoMudar={(provedor) => ir({ provedor })} opcoes={[{ valor: '', rotulo: 'Todos os provedores' }, ...provedores.map((p) => ({ valor: p.id, rotulo: p.nome }))]} />
     </div>
   );
 }

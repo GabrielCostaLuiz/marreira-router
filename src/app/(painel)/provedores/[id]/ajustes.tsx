@@ -9,6 +9,8 @@ import { Icone } from '@/components/icone';
 import { Interruptor } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { opcoesDoMapa } from '@/components/seletor-lista';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
 import { tokens } from '@/lib/formato';
@@ -109,13 +111,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
           <div className="card__body">
             <div className="field">
               <label htmlFor="p-estrategia">Estratégia</label>
-              <select className="select" id="p-estrategia" value={estrategia} onChange={(e) => setEstrategia(e.currentTarget.value as typeof estrategia)}>
-                {(Object.keys(ESTRATEGIA) as Array<keyof typeof ESTRATEGIA>).map((k) => (
-                  <option key={k} value={k}>
-                    {ESTRATEGIA[k].rotulo}
-                  </option>
-                ))}
-              </select>
+              <Seletor id="p-estrategia" valor={estrategia} aoMudar={(v) => setEstrategia(v as typeof estrategia)} opcoes={opcoesDoMapa(ESTRATEGIA)} />
               <span className="field__hint">{ESTRATEGIA[estrategia].descricao}</span>
             </div>
             <div className="stack-2">

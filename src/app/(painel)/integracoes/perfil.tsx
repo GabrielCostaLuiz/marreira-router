@@ -6,17 +6,20 @@ import { useState } from 'react';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
+import { Seletor } from '@/components/seletor';
+import { SeletorDeModelo } from '@/components/seletor-de-modelo';
+import { primeiroDasFontes, type FontesDeModelo } from '@/components/seletor-lista';
 import { passosDoPerfil, type Ferramenta, type Sistema } from '@/lib/perfis';
 import { MolduraDaFerramenta } from './moldura';
 
 type Chave = { id: string; nome: string; mascara: string };
 
-export function CartaoDaFerramenta({ ferramenta: f, chaves, modelos, origem, sistemaPadrao }: { ferramenta: Ferramenta; chaves: Chave[]; modelos: string[]; origem: string; sistemaPadrao: Sistema }) {
+export function CartaoDaFerramenta({ ferramenta: f, chaves, modelos, origem, sistemaPadrao }: { ferramenta: Ferramenta; chaves: Chave[]; modelos: FontesDeModelo; origem: string; sistemaPadrao: Sistema }) {
   const [aberto, setAberto] = useState(false);
   // Chave com o nome da ferramenta, se houver (uma chave por ferramenta: revoga uma sem derrubar as outras).
   const sugerida = chaves.find((k) => k.nome.toLowerCase().includes(f.nome.toLowerCase().split(' ')[0]!)) ?? chaves[0];
   const [chaveId, setChaveId] = useState(sugerida?.id ?? '');
-  const [modelo, setModelo] = useState(modelos[0] ?? '');
+  const [modelo, setModelo] = useState(() => primeiroDasFontes(modelos));
   const [modeloRapido, setModeloRapido] = useState('');
   const [sistema, setSistema] = useState<Sistema>(sistemaPadrao);
   const chave = chaves.find((k) => k.id === chaveId);
@@ -57,31 +60,20 @@ export function CartaoDaFerramenta({ ferramenta: f, chaves, modelos, origem, sis
           <div className="form-grid">
             <div className="field">
               <label htmlFor={`${rotuloId}-chave`}>Chave usada pela ferramenta</label>
-              <select className="select" id={`${rotuloId}-chave`} value={chaveId} onChange={(e) => setChaveId(e.currentTarget.value)} disabled={!chaves.length}>
-                {chaves.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.nome} ({k.mascara})
-                  </option>
-                ))}
-              </select>
+              <Seletor id={`${rotuloId}-chave`} valor={chaveId} aoMudar={setChaveId} desabilitado={!chaves.length} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: `${k.nome} (${k.mascara})` }))} />
               <span className="field__hint">
                 Prefira uma chave por ferramenta: dá para revogar uma sem derrubar as outras. <Link className="link" href="/chaves/nova">Criar uma chave</Link>
               </span>
             </div>
             <div className="field">
               <label htmlFor={`${rotuloId}-modelo`}>Modelo padrão</label>
-              <input className="input input--mono" id={`${rotuloId}-modelo`} list={`${rotuloId}-modelos`} value={modelo} onChange={(e) => setModelo(e.currentTarget.value)} autoComplete="off" spellCheck={false} />
-              <datalist id={`${rotuloId}-modelos`}>
-                {modelos.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
+              <SeletorDeModelo id={`${rotuloId}-modelo`} valor={modelo} aoMudar={setModelo} fontes={modelos} />
               <span className="field__hint">Combo, modelo virtual ou modelo que a chave libera.</span>
             </div>
             {f.id === 'claude-code' ? (
               <div className="field">
                 <label htmlFor={`${rotuloId}-rapido`}>Modelo das tarefas de fundo</label>
-                <input className="input input--mono" id={`${rotuloId}-rapido`} list={`${rotuloId}-modelos`} value={modeloRapido} onChange={(e) => setModeloRapido(e.currentTarget.value)} placeholder="o mesmo do padrão" autoComplete="off" spellCheck={false} />
+                <SeletorDeModelo id={`${rotuloId}-rapido`} valor={modeloRapido} aoMudar={setModeloRapido} antes={[{ valor: '', rotulo: 'o mesmo do padrão' }]} fontes={modelos} />
                 <span className="field__hint">Título da sessão e resumos; um modelo barato basta.</span>
               </div>
             ) : null}

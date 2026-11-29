@@ -3,12 +3,15 @@
 // motivo desce para o próximo. A prévia conta, por estágio, as contas que servem o modelo e as que atendem agora (o
 // mesmo critério do servidor, que recusa estágio sem conta válida).
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Interruptor, Lampada, Selo, Vazio } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { SeletorDeModelo } from '@/components/seletor-de-modelo';
+import { opcoesDoMapa, type FontesDeModelo } from '@/components/seletor-lista';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } from '@/lib/rotulos';
@@ -43,11 +46,24 @@ export function ConstrutorDeCombo({
   const cabecalhos = useTextos(textosDosCabecalhos);
   const roteador = useRouter();
   const { mostrar, conferir, confirmar, avisar } = useResultado();
-  const listaId = useId();
   const [nome, setNome] = useState(inicial?.nome ?? '');
   const [descricao, setDescricao] = useState(inicial?.descricao ?? '');
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
   const [enviando, chamar] = useEnvio();
+  // Cada modelo com o nome do catálogo e os provedores que o listam: é o que ajuda a escolher.
+  const fontesDeModelo = useMemo<FontesDeModelo>(
+    () => ({
+      modelos: dados.modelos.map((m) => ({
+        id: m.id,
+        nome: m.nome,
+        descricao: dados.provedores
+          .filter((p) => p.modelos.includes(m.id))
+          .map((p) => p.nome)
+          .join(', '),
+      })),
+    }),
+    [dados],
+  );
 
   const contas = new Map(dados.provedores.flatMap((p) => p.contas.map((c) => [c.id, { ...c, provedorId: p.id, provedorNome: p.nome }] as const)));
   const provedor = (id: string) => dados.provedores.find((p) => p.id === id);
@@ -186,13 +202,6 @@ export function ConstrutorDeCombo({
           ) : undefined
         }
       />
-      <datalist id={listaId}>
-        {dados.modelos.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.nome ?? undefined}
-          </option>
-        ))}
-      </datalist>
       <form className="grid-main-side" id="combo-form" noValidate onSubmit={salvar}>
         <fieldset disabled={!podeEditar} className="contents">
           <section className="card">
@@ -246,38 +255,25 @@ export function ConstrutorDeCombo({
                             <label htmlFor={`modelo-${e.chave}`}>
                               Modelo <span className="field__req">*</span>
                             </label>
-                            <input
-                              className="input input--mono"
+                            <SeletorDeModelo
                               id={`modelo-${e.chave}`}
-                              list={listaId}
-                              required
-                              value={e.modelo}
-                              onChange={(ev) => {
-                                const modelo = ev.currentTarget.value.trim();
-                                mudar(e.chave, (x) => trocarModelo(x, modelo));
-                              }}
-                              placeholder="claude-sonnet-5-5"
-                              autoComplete="off"
-                              spellCheck={false}
+                              obrigatorio
+                              valor={e.modelo}
+                              aoMudar={(modelo) => mudar(e.chave, (x) => trocarModelo(x, modelo))}
+                              fontes={fontesDeModelo}
                             />
                           </div>
                           <div className="field">
                             <label htmlFor={`estrategia-${e.chave}`}>Estratégia entre as contas</label>
-                            <select
-                              className="select"
+                            <Seletor
                               id={`estrategia-${e.chave}`}
-                              value={e.estrategia}
-                              onChange={(ev) => {
-                                const estrategia = ev.currentTarget.value as EstagioDoCombo['estrategia'];
+                              valor={e.estrategia}
+                              aoMudar={(v) => {
+                                const estrategia = v as EstagioDoCombo['estrategia'];
                                 mudar(e.chave, (x) => ({ ...x, estrategia }));
                               }}
-                            >
-                              {(Object.keys(ESTRATEGIA) as Array<keyof typeof ESTRATEGIA>).map((k) => (
-                                <option key={k} value={k}>
-                                  {ESTRATEGIA[k].rotulo}
-                                </option>
-                              ))}
-                            </select>
+                              opcoes={opcoesDoMapa(ESTRATEGIA)}
+                            />
                           </div>
                           <fieldset className="field span-2">
                             <legend className="field__label">Contas que atendem</legend>
@@ -290,41 +286,19 @@ export function ConstrutorDeCombo({
                               ))}
                             </div>
                             {e.alvo.type === 'pool' ? (
-                              <select
-                                className="select"
-                                aria-label="Pool"
-                                value={e.alvo.id}
-                                onChange={(ev) => {
-                                  const id = ev.currentTarget.value;
-                                  mudar(e.chave, (x) => ({ ...x, alvo: { type: 'pool', id } }));
-                                }}
-                              >
-                                {dados.pools.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.nome} ({p.membros.length})
-                                  </option>
-                                ))}
-                              </select>
+                              <Seletor
+                                rotulo="Pool"
+                                valor={e.alvo.id}
+                                aoMudar={(id) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'pool', id } }))}
+                                opcoes={dados.pools.map((p) => ({ valor: p.id, rotulo: `${p.nome} (${p.membros.length})` }))}
+                              />
                             ) : e.alvo.type === 'provider' ? (
-                              <select
-                                className="select"
-                                aria-label="Provedor"
-                                value={e.alvo.id}
-                                onChange={(ev) => {
-                                  const id = ev.currentTarget.value;
-                                  mudar(e.chave, (x) => ({ ...x, alvo: { type: 'provider', id } }));
-                                }}
-                              >
-                                {dados.provedores.map((p) => {
-                                  const ok = !e.modelo || serve(p.id, e.modelo);
-                                  return (
-                                    <option key={p.id} value={p.id} disabled={!ok}>
-                                      {p.nome}
-                                      {ok ? '' : ' (não serve este modelo)'}
-                                    </option>
-                                  );
-                                })}
-                              </select>
+                              <Seletor
+                                rotulo="Provedor"
+                                valor={e.alvo.id}
+                                aoMudar={(id) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'provider', id } }))}
+                                opcoes={dados.provedores.map((p) => ({ valor: p.id, rotulo: p.nome, indisponivel: Boolean(e.modelo) && !serve(p.id, e.modelo) && 'não serve este modelo' }))}
+                              />
                             ) : (
                               <div className="acc-picker acc-picker--compact">
                                 {quemServe.length ? (

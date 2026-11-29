@@ -8,6 +8,8 @@ import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { opcoesSimples } from '@/components/seletor-lista';
 import { dinheiro, plural, tokens } from '@/lib/formato';
 import { seloDoProvedor } from '@/lib/selos';
 import type { ModeloDaLista } from '@/server/painel/modelos';
@@ -175,12 +177,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
           <span className="sr-only">Buscar modelo</span>
           <input className="input" placeholder="Buscar modelo" value={busca} onChange={(e) => setBusca(e.currentTarget.value)} />
         </label>
-        <select className="select" aria-label="Família" value={familia} onChange={(e) => setFamilia(e.currentTarget.value)}>
-          <option value="">Todas as famílias</option>
-          {familias.map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </select>
+        <Seletor rotulo="Família" valor={familia} aoMudar={setFamilia} opcoes={[{ valor: '', rotulo: 'Todas as famílias' }, ...opcoesSimples(familias)]} />
         <label className="check">
           <input type="checkbox" checked={soVisao} onChange={(e) => setSoVisao(e.currentTarget.checked)} />
           Só com visão

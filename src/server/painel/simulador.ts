@@ -10,6 +10,7 @@ import { chaveDoBanco, obterFoto } from '@/server/foto';
 import { gastoDaChave } from '@/server/proxy/chave';
 import { custoDoUso, listaDoCabecalho } from '@/server/proxy/pedido-http';
 import { comoChegaOSchema, FORMATS } from '@/upstream';
+import type { FontesDeModelo } from '@/components/seletor-lista';
 
 export const CLIENTES_DE_EXEMPLO = ['claude-cli/2.4.1', 'codex-cli/0.61', 'cursor/1.9', 'opencode/1.2', 'github-actions', 'curl/8.9'];
 
@@ -109,15 +110,18 @@ export type ResultadoDaSimulacao = NonNullable<Awaited<ReturnType<typeof simular
 /** O que a tela oferece: chaves (ativas primeiro) e sugestões de modelo tiradas da configuração de verdade. */
 export async function dadosDoSimulador() {
   const [{ foto }, chaves] = await Promise.all([obterFoto(), db().apiKey.findMany({ orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], select: { id: true, name: true, status: true } })]);
-  const sugestoes = new Set<string>();
-  for (const c of foto.combos) sugestoes.add(c.id);
-  for (const v of foto.modelosVirtuais) sugestoes.add(v.id);
-  for (const p of foto.provedores) for (const m of p.modelos) if (m !== '*') sugestoes.add(`${p.id}/${m}`);
+  // Tudo o que dá para pedir, pela fonte do nome: é assim que o campo de modelo agrupa a lista.
+  const diretos = foto.provedores.flatMap((p) => p.modelos.filter((m) => m !== '*').map((m) => `${p.id}/${m}`));
   for (const c of foto.contas.slice(0, 8)) {
     const m = foto.provedores.find((p) => p.id === c.provedorId)?.modelos.find((x) => x !== '*');
-    if (m) sugestoes.add(`${c.provedorId}/${m}@${c.alias}`);
+    if (m) diretos.push(`${c.provedorId}/${m}@${c.alias}`);
   }
-  for (const m of foto.modelos) sugestoes.add(m.id);
+  const sugestoes: FontesDeModelo = {
+    combos: foto.combos.map((c) => c.id),
+    virtuais: foto.modelosVirtuais.map((v) => v.id),
+    modelos: foto.modelos.map((m) => ({ id: m.id, nome: m.nome })),
+    diretos,
+  };
 
   // Exemplos prontos montados com o que existe (nada de nome inventado que daria "não encontrado").
   const ativa = chaves.find((k) => k.status === 'active');
@@ -139,5 +143,5 @@ export async function dadosDoSimulador() {
   const revogada = chaves.find((k) => k.status === 'revoked');
   if (revogada && combo) exemplos.push({ rotulo: 'Chave revogada', s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, schema: false } });
 
-  return { chaves, sugestoes: [...sugestoes].slice(0, 200), exemplos, padrao: exemplos[0]?.s ?? null };
+  return { chaves, sugestoes, exemplos, padrao: exemplos[0]?.s ?? null };
 }

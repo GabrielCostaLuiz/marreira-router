@@ -68,6 +68,23 @@ classes do protótipo.
 - **Toda escrita responde num modal; confirmação destrutiva é o nosso `Dialogo`.** O guard
   `src/components/padrao-de-modais.test.ts` reprova `confirm(`/`alert(`/`prompt(` e `<dialog>`/`showModal` fora do
   `Dialogo`.
+- **Lista de opções só pelo `Seletor`** (29/11/2026): o guard `src/components/seletor.test.ts` reprova `<select>`,
+  `<optgroup>`, `<datalist>` e `list=` nas telas. Como ele funciona, para não desfazer sem querer:
+  - **Overlay pequeno**: sem portal, sem trava de rolagem, sem fundo. O painel é `position: fixed`, na posição que
+    `posicaoDoPainel` calcula pelo botão (abre para cima quando embaixo não cabe); dentro de modal e de `.table-wrap`
+    um painel `absolute` saía cortado. Acompanha a rolagem e fecha quando o botão sai da tela, por clique fora, Esc
+    (dentro de modal fecha só a lista), Tab ou escolha.
+  - **Formulário**: com `name`, o valor vai num campo escondido (`FormData`); o obrigatório é `aria-required="true"` +
+    `data-valid` no BOTÃO (contrato do `camposFaltando`), e o `rotulo` vira o nome do campo na lista do que falta.
+    `form.reset()` devolve o valor inicial.
+  - **Componente de servidor monta as opções com as funções de `seletor-lista.ts`** (módulo puro): reexportadas do
+    `seletor.tsx` virariam referência de cliente e a chamada quebraria.
+  - **Armadilhas já pagas**: painel escondido com `visibility: hidden` enquanto mede recusa o foco da busca (é
+    `opacity: 0`); `top: 0` de reserva no CSS prendia no alto o painel ancorado pelo `bottom`; o `.select--sm` do
+    protótipo zera o respiro da direita e a seta cai em cima do valor (regra própria em `marreira.css`); a largura é
+    medida UMA vez ao abrir, senão a lista muda de largura enquanto a busca filtra.
+  - Mono (`mono`, e todo `SeletorDeModelo`) vale para identificador: a opção de valor vazio ("Nenhum", "Todas") sai em
+    prosa.
 - **Valor do evento se lê NA HORA, numa constante** (29/11/2026): `ev.currentTarget` vira `null` assim que o handler
   retorna. Lido dentro da função entregue a um `setState` (o React a executa no render quando já há atualização
   pendente) ou depois de um `await`, quebra: era o crash do construtor de combo ao trocar a estratégia depois do

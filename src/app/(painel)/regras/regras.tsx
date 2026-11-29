@@ -8,6 +8,9 @@ import { Icone } from '@/components/icone';
 import { Interruptor, Vazio } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { SeletorDeModelo } from '@/components/seletor-de-modelo';
+import { opcoesDoMapa, opcoesSimples } from '@/components/seletor-lista';
 import type { Acao, Condicao } from '@/engine/regras';
 import { ENDPOINTS_ROTEADOS as ENDPOINTS } from '@/lib/api-publica';
 import { num } from '@/lib/formato';
@@ -70,14 +73,7 @@ function ValorDaCondicao({ r, opcoes, mudar, id }: { r: Rascunho; opcoes: Opcoes
   }
   if (r.campo === 'endpoint') {
     return (
-      <select className="select" id={id} aria-label="Valor da condição" required value={r.texto} onChange={(e) => mudar({ texto: e.currentTarget.value })}>
-        <option value="" disabled>
-          Escolha a rota
-        </option>
-        {ENDPOINTS.map((e) => (
-          <option key={e}>{e}</option>
-        ))}
-      </select>
+      <Seletor id={id} rotulo="Valor da condição" obrigatorio mono vazio="Escolha a rota" valor={r.texto} aoMudar={(texto) => mudar({ texto })} opcoes={opcoesSimples(ENDPOINTS)} />
     );
   }
   if (r.campo === 'input_tokens' || r.campo === 'key_budget') {
@@ -87,10 +83,16 @@ function ValorDaCondicao({ r, opcoes, mudar, id }: { r: Rascunho; opcoes: Opcoes
   }
   if (r.campo === 'has_images') {
     return (
-      <select className="select" id={id} aria-label="Valor da condição" value={r.sim ? 'sim' : 'nao'} onChange={(e) => mudar({ sim: e.currentTarget.value === 'sim' })}>
-        <option value="sim">sim</option>
-        <option value="nao">não</option>
-      </select>
+      <Seletor
+        id={id}
+        rotulo="Valor da condição"
+        valor={r.sim ? 'sim' : 'nao'}
+        aoMudar={(v) => mudar({ sim: v === 'sim' })}
+        opcoes={[
+          { valor: 'sim', rotulo: 'sim' },
+          { valor: 'nao', rotulo: 'não' },
+        ]}
+      />
     );
   }
   if (r.campo === 'time') {
@@ -171,28 +173,16 @@ function EditorDaRegra({ regra, opcoes, aberto, aoFechar }: { regra: RegraDaList
             <div className="stack-2">
               {condicoes.map((c, i) => (
                 <div key={c.chave} className="cond-row">
-                  <select
-                    className="select"
-                    aria-label="Campo"
-                    value={c.campo}
-                    onChange={(e) => {
-                      const campo = e.currentTarget.value as Campo;
+                  <Seletor
+                    rotulo="Campo"
+                    valor={c.campo}
+                    aoMudar={(v) => {
+                      const campo = v as Campo;
                       mudar(c.chave, { campo, op: OPERADORES_DO_CAMPO[campo][0]!, texto: '', numero: '' });
                     }}
-                  >
-                    {(Object.keys(CAMPOS) as Campo[]).map((k) => (
-                      <option key={k} value={k}>
-                        {CAMPOS[k]}
-                      </option>
-                    ))}
-                  </select>
-                  <select className="select" aria-label="Operador" value={c.op} onChange={(e) => mudar(c.chave, { op: e.currentTarget.value })} disabled={OPERADORES_DO_CAMPO[c.campo].length < 2}>
-                    {OPERADORES_DO_CAMPO[c.campo].map((o) => (
-                      <option key={o} value={o}>
-                        {OPERADORES[o]}
-                      </option>
-                    ))}
-                  </select>
+                    opcoes={opcoesDoMapa(CAMPOS)}
+                  />
+                  <Seletor rotulo="Operador" valor={c.op} aoMudar={(op) => mudar(c.chave, { op })} desabilitado={OPERADORES_DO_CAMPO[c.campo].length < 2} opcoes={opcoesDoMapa(OPERADORES, OPERADORES_DO_CAMPO[c.campo])} />
                   <ValorDaCondicao r={c} opcoes={opcoes} id={`${rotuloId}-v${i}`} mudar={(m) => mudar(c.chave, m)} />
                   <button type="button" className="btn btn--ghost btn--icon" aria-label="Remover condição" disabled={condicoes.length < 2} onClick={() => setCondicoes(condicoes.filter((x) => x.chave !== c.chave))}>
                     <Icone nome="x" />
@@ -210,13 +200,7 @@ function EditorDaRegra({ regra, opcoes, aberto, aoFechar }: { regra: RegraDaList
           <div className="form-grid">
             <div className="field">
               <label htmlFor={`${rotuloId}-acao`}>Ação</label>
-              <select className="select" id={`${rotuloId}-acao`} value={acao.tipo} onChange={(e) => setAcao({ ...acao, tipo: e.currentTarget.value as Acao['tipo'] })}>
-                {(Object.keys(ACOES) as Array<Acao['tipo']>).map((k) => (
-                  <option key={k} value={k}>
-                    {ACOES[k]}
-                  </option>
-                ))}
-              </select>
+              <Seletor id={`${rotuloId}-acao`} valor={acao.tipo} aoMudar={(v) => setAcao({ ...acao, tipo: v as Acao['tipo'] })} opcoes={opcoesDoMapa(ACOES)} />
               <span className="field__hint">
                 {acao.tipo === 'route' ? 'A primeira regra de rota que valer manda; as seguintes são ignoradas.' : acao.tipo === 'filter' ? 'Filtros se somam: candidatas sem o exigido saem, com o motivo no rastro.' : 'Só reordena: as outras contas continuam como reserva.'}
               </span>
@@ -226,12 +210,7 @@ function EditorDaRegra({ regra, opcoes, aberto, aoFechar }: { regra: RegraDaList
                 <label htmlFor={`${rotuloId}-para`}>
                   Para onde <span className="field__req">*</span>
                 </label>
-                <input className="input input--mono" id={`${rotuloId}-para`} list={`${rotuloId}-destinos`} required maxLength={200} value={acao.para} onChange={(e) => setAcao({ ...acao, para: e.currentTarget.value })} placeholder="dev-pesado" autoComplete="off" spellCheck={false} />
-                <datalist id={`${rotuloId}-destinos`}>
-                  {opcoes.destinos.map((d) => (
-                    <option key={d} value={d} />
-                  ))}
-                </datalist>
+                <SeletorDeModelo id={`${rotuloId}-para`} obrigatorio tamanhoMaximo={200} valor={acao.para} aoMudar={(para) => setAcao({ ...acao, para })} fontes={opcoes.destinos} />
                 <span className="field__hint">Combo, modelo virtual, prefixo/modelo ou modelo.</span>
               </div>
             ) : acao.tipo === 'prefer' ? (
@@ -255,11 +234,16 @@ function EditorDaRegra({ regra, opcoes, aberto, aoFechar }: { regra: RegraDaList
                   ))}
                 </div>
                 <div className="row-2 row-wrap">
-                  <select className="select" aria-label="Contexto mínimo" value={acao.contexto} onChange={(e) => setAcao({ ...acao, contexto: e.currentTarget.value as RascunhoDaAcao['contexto'] })}>
-                    <option value="nenhum">sem contexto mínimo</option>
-                    <option value="pedido">contexto que caiba o pedido</option>
-                    <option value="numero">contexto de pelo menos…</option>
-                  </select>
+                  <Seletor
+                    rotulo="Contexto mínimo"
+                    valor={acao.contexto}
+                    aoMudar={(v) => setAcao({ ...acao, contexto: v as RascunhoDaAcao['contexto'] })}
+                    opcoes={[
+                      { valor: 'nenhum', rotulo: 'sem contexto mínimo' },
+                      { valor: 'pedido', rotulo: 'contexto que caiba o pedido' },
+                      { valor: 'numero', rotulo: 'contexto de pelo menos…' },
+                    ]}
+                  />
                   {acao.contexto === 'numero' ? <input className="input" type="number" aria-label="Tokens de contexto" required min={1} step={1} value={acao.contextoNumero} onChange={(e) => setAcao({ ...acao, contextoNumero: e.currentTarget.value })} placeholder="200000" /> : null}
                 </div>
               </fieldset>
