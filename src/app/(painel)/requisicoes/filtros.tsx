@@ -22,7 +22,24 @@ export function FiltrosDasRequisicoes({
   const roteador = useRouter();
   const [busca, setBusca] = useState(filtros.q);
   const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const ir = (mudanca: Partial<FiltrosNaUrl>) => roteador.replace(urlDasRequisicoes({ ...filtros, ...mudanca }), { scroll: false });
+  const cancelarEspera = () => {
+    if (espera.current) clearTimeout(espera.current);
+    espera.current = null;
+  };
+  // Sair da tela com a busca ainda esperando: sem cancelar, 350 ms depois o temporizador trazia a pessoa DE VOLTA para
+  // Requisições (o `replace` roda de qualquer tela).
+  useEffect(
+    () => () => {
+      if (espera.current) clearTimeout(espera.current);
+    },
+    [],
+  );
+  // Todo filtro leva a busca como está digitada e cancela a espera: clicar num status antes de ela vencer não perde o
+  // que foi digitado, nem é desfeito pelo temporizador (que guardava os filtros de antes do clique).
+  const ir = (mudanca: Partial<FiltrosNaUrl>) => {
+    cancelarEspera();
+    roteador.replace(urlDasRequisicoes({ ...filtros, q: busca.trim(), ...mudanca }), { scroll: false });
+  };
 
   return (
     <div className="filters">
@@ -35,7 +52,7 @@ export function FiltrosDasRequisicoes({
           onChange={(e) => {
             const q = e.currentTarget.value;
             setBusca(q);
-            if (espera.current) clearTimeout(espera.current);
+            cancelarEspera();
             espera.current = setTimeout(() => ir({ q: q.trim() }), 350);
           }}
           placeholder="ID, cliente, modelo ou conta (ex.: cc@principal)"
