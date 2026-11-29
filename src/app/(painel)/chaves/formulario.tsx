@@ -14,8 +14,10 @@ import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
 import { opcoesSimples } from '@/components/seletor-lista';
-import { dinheiro, plural } from '@/lib/formato';
-import { ESTADO_DA_CONTA } from '@/lib/rotulos';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
+import { textosDasChaves } from '@/i18n/chaves';
+import { textosComuns } from '@/i18n/comum';
+import { rico } from '@/i18n/rico';
 import { seloDoProvedor } from '@/lib/selos';
 import type { DadosDoFormulario } from '@/server/painel/chaves';
 import { acaoCriarChave, acaoEditarChave } from './acoes';
@@ -41,19 +43,16 @@ type NoProvedor = { modo: ModoNoProvedor; contas: string[]; tag: string; incluir
  */
 const SEM_ACESSO: NoProvedor = { modo: 'none', contas: [], tag: '', incluirNovas: true };
 
+/** Validade da chave: os dias que vão ao servidor e o id do texto no dicionário. */
 const VALIDADES = [
-  ['7', '7 dias'],
-  ['30', '30 dias'],
-  ['90', '90 dias'],
-  ['365', '1 ano'],
-  ['0', 'Nunca'],
+  ['7', 'seteDias'],
+  ['30', 'trintaDias'],
+  ['90', 'noventaDias'],
+  ['365', 'umAno'],
+  ['0', 'nunca'],
 ] as const;
 
-const NIVEIS_ELEVENLABS: Array<[SegurancaDaChave['elevenlabs'], string]> = [
-  ['desligado', 'Desligada'],
-  ['gerar', 'Só gerar: fala, transcrição, efeitos, música, troca de voz e leitura'],
-  ['tudo', 'Tudo: também clonar e apagar vozes, dublagem e agentes'],
-];
+const NIVEIS_ELEVENLABS: Array<SegurancaDaChave['elevenlabs']> = ['desligado', 'gerar', 'tudo'];
 
 const texto = (n: number | null | undefined) => (n == null || n === 0 ? '' : String(n));
 const linhas = (s: string) =>
@@ -63,6 +62,11 @@ const linhas = (s: string) =>
     .filter(Boolean);
 
 export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual }: { dados: DadosDoFormulario; inicial: ChaveInicial | null; enderecoDaApi: string; usuarioAtual: string }) {
+  const t = useTextos(textosDasChaves);
+  const f = t.formulario;
+  const comum = useTextos(textosComuns);
+  const { dinheiro, plural } = useFormato();
+  const { ESTADO_DA_CONTA } = useRotulos();
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const revelar = useRevelarSegredo(enderecoDaApi);
@@ -126,7 +130,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    (form.elements.namedItem('ips') as HTMLTextAreaElement).setCustomValidity(ipsRuins.length ? `“${ipsRuins[0]}” não é um IP ou rede válida` : '');
+    (form.elements.namedItem('ips') as HTMLTextAreaElement).setCustomValidity(ipsRuins.length ? f.seguranca.ipInvalido(ipsRuins[0] ?? '') : '');
     if (!conferir(form)) return;
     const payload = {
       nome,
@@ -139,23 +143,23 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
     };
     if (inicial) {
       const r = await chamar(() => acaoEditarChave(inicial.id, payload));
-      if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
-      mostrar({ ok: true, titulo: 'Escopo salvo', mensagem: `“${nome}” agora alcança ${plural(r.dados.contas, 'conta', 'contas')}. Vale na próxima requisição; o valor da chave não mudou.` });
+      if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? comum.naoFoiPossivelSalvar, mensagem: r.mensagem });
+      mostrar({ ok: true, titulo: f.gravacao.escopoSalvo, mensagem: f.gravacao.resumo(nome, plural(r.dados.contas, ...comum.plural.conta)) });
       roteador.push(`/chaves/${inicial.id}`);
       return;
     }
     const r = await chamar(() => acaoCriarChave(payload));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível criar a chave', mensagem: r.mensagem });
-    revelar(r.dados.valor, 'Chave criada');
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? f.gravacao.naoFoiPossivelCriar, mensagem: r.mensagem });
+    revelar(r.dados.valor, f.gravacao.criada);
     roteador.push(`/chaves/${r.dados.id}`);
   }
 
   const avisos: Array<[Parameters<typeof Lampada>[0]['tipo'], string]> = [];
-  if (!linhas(ips).length) avisos.push(['caution', 'Sem lista de IP: qualquer máquina com a chave consegue chamar.']);
+  if (!linhas(ips).length) avisos.push(['caution', f.resumo.avisos.semIp]);
   const alcancaCobrada = alcance.some((id) => dados.provedores.find((p) => p.id === contas.find((c) => c.id === id)?.provedorId)?.tipo === 'apikey');
-  if (alcancaCobrada && numero(tetoDia) == null && numero(tetoMes) == null) avisos.push(['caution', 'Alcança conta cobrada por uso e não tem teto de gasto.']);
-  if (validade === '0') avisos.push(['caution', 'Não expira. Prefira 90 dias e rotação.']);
-  if (clienteEscolhe) avisos.push(['info', 'O cliente pode restringir contas com @apelido ou X-MR-Accounts, sempre dentro deste alcance.']);
+  if (alcancaCobrada && numero(tetoDia) == null && numero(tetoMes) == null) avisos.push(['caution', f.resumo.avisos.semTeto]);
+  if (validade === '0') avisos.push(['caution', f.resumo.avisos.naoExpira]);
+  if (clienteEscolhe) avisos.push(['info', f.resumo.avisos.clienteEscolhe]);
 
   return (
     <form className="key-form" noValidate onSubmit={enviar}>
@@ -163,20 +167,20 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
         <section className="card">
           <header className="card__head">
             <div className="card__title">
-              <h2>Identificação</h2>
+              <h2>{f.identificacao.titulo}</h2>
             </div>
           </header>
           <div className="card__body">
             <div className="form-grid">
               <div className="field">
                 <label htmlFor="k-nome">
-                  Nome <span className="field__req">*</span>
+                  {comum.nome} <span className="field__req">*</span>
                 </label>
-                <input className="input" id="k-nome" name="nome" required maxLength={60} value={nome} onChange={(e) => setNome(e.currentTarget.value)} placeholder="Claude Code — notebook" />
-                <span className="field__hint">Diga onde ela vai morar; ajuda na hora de revogar.</span>
+                <input className="input" id="k-nome" name="nome" required maxLength={60} value={nome} onChange={(e) => setNome(e.currentTarget.value)} placeholder={f.identificacao.nomeExemplo} />
+                <span className="field__hint">{f.identificacao.nomeDica}</span>
               </div>
               <div className="field">
-                <label htmlFor="k-dono">Responsável</label>
+                <label htmlFor="k-dono">{f.identificacao.responsavel}</label>
                 <Seletor id="k-dono" valor={responsavel} aoMudar={setResponsavel} opcoes={opcoesSimples([...new Set([...dados.equipe, responsavel].filter(Boolean))])} />
               </div>
             </div>
@@ -187,23 +191,23 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
           <header className="card__head">
             <div className="card__title">
               <h2>
-                Contas que a chave alcança <span className="field__req">*</span>
+                {f.contas.titulo} <span className="field__req">*</span>
               </h2>
-              <p>Por provedor: nenhuma, todas, contas escolhidas ou por etiqueta. Some pools, se quiser.</p>
+              <p>{f.contas.texto}</p>
             </div>
           </header>
           <div className="card__body">
-            <input type="hidden" aria-required="true" data-label="Contas que a chave alcança" data-valid={alcance.length ? '1' : '0'} />
+            <input type="hidden" aria-required="true" data-label={f.contas.titulo} data-valid={alcance.length ? '1' : '0'} />
             {dados.provedores.length ? (
               <div className="scope-list">
                 {dados.provedores.map((p) => {
                   const e = porProvedor[p.id] ?? SEM_ACESSO;
                   const tags = [...new Set(p.contas.flatMap((c) => c.tags))];
                   const modos: Array<[ModoNoProvedor, string]> = [
-                    ['none', 'Sem acesso'],
-                    ['all', 'Todas'],
-                    ['selected', 'Escolher contas'],
-                    ...(tags.length ? ([['tag', 'Por etiqueta']] as Array<[ModoNoProvedor, string]>) : []),
+                    ['none', f.contas.modos.nenhum],
+                    ['all', f.contas.modos.todas],
+                    ['selected', f.contas.modos.escolher],
+                    ...(tags.length ? ([['tag', f.contas.modos.etiqueta]] as Array<[ModoNoProvedor, string]>) : []),
                   ];
                   return (
                     <div key={p.id} className={`scope-row${e.modo !== 'none' ? ' is-on' : ''}`}>
@@ -212,11 +216,11 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                         <div className="grow">
                           <strong>{p.nome}</strong>
                           <span className="t-xs t-faint">
-                            {plural(p.contas.length, 'conta', 'contas')} · <code>{p.id}/</code>
-                            {p.autoRoute ? '' : ' · fora do automático'}
+                            {plural(p.contas.length, ...comum.plural.conta)} · <code>{p.id}/</code>
+                            {p.autoRoute ? '' : ` · ${f.contas.foraDoAutomatico}`}
                           </span>
                         </div>
-                        <div className="seg" role="radiogroup" aria-label={`Acesso a ${p.nome}`}>
+                        <div className="seg" role="radiogroup" aria-label={f.contas.acessoA(p.nome)}>
                           {modos.map(([v, r]) => (
                             <label key={v}>
                               <input type="radio" name={`sc-${p.id}`} checked={e.modo === v} onChange={() => mudarProvedor(p.id, { modo: v, tag: e.tag || tags[0] || '' })} />
@@ -247,10 +251,10 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                         <div className="scope-row__body">
                           <div className="row-2 row-wrap">
                             <label className="t-sm" htmlFor={`tag-${p.id}`}>
-                              Contas com a etiqueta
+                              {f.contas.comAEtiqueta}
                             </label>
                             <Seletor tamanho="sm" id={`tag-${p.id}`} valor={e.tag} aoMudar={(tag) => mudarProvedor(p.id, { tag })} opcoes={opcoesSimples(tags)} />
-                            <span className="t-xs t-faint">Conta nova com a etiqueta entra sozinha.</span>
+                            <span className="t-xs t-faint">{f.contas.etiquetaNova}</span>
                           </div>
                         </div>
                       )}
@@ -259,8 +263,8 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                           <Interruptor
                             nome={`novas-${p.id}`}
                             ligado={e.incluirNovas}
-                            rotulo="Incluir contas conectadas no futuro"
-                            dica={`Desligado, a chave fica presa às ${plural(p.contas.length, 'conta', 'contas')} de hoje.`}
+                            rotulo={f.contas.incluirNovas}
+                            dica={f.contas.presaAsContas(plural(p.contas.length, ...comum.plural.conta))}
                             aoMudar={(v) => mudarProvedor(p.id, { incluirNovas: v })}
                           />
                         </div>
@@ -271,12 +275,12 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
               </div>
             ) : (
               <p className="t-sm t-muted">
-                Nenhum provedor conectado ainda. <Link className="link" href="/provedores">Conecte um provedor</Link> antes de criar a chave.
+                {f.contas.semProvedor.antes} <Link className="link" href="/provedores">{f.contas.semProvedor.link}</Link> {f.contas.semProvedor.depois}
               </p>
             )}
             {dados.pools.length > 0 && (
               <fieldset className="field">
-                <legend className="field__label">Pools de contas</legend>
+                <legend className="field__label">{f.contas.pools}</legend>
                 <div className="chip-list">
                   {dados.pools.map((pl) => (
                     <label key={pl.id} className="check check--chip">
@@ -285,17 +289,15 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                     </label>
                   ))}
                 </div>
-                <span className="field__hint">Quem entrar ou sair do pool muda o alcance desta chave junto.</span>
+                <span className="field__hint">{f.contas.poolsDica}</span>
               </fieldset>
             )}
             <div className="option-row">
               <div className="option-row__text">
-                <strong>Deixar o cliente escolher contas</strong>
-                <span>
-                  Permite <code>cc/claude-opus-5-5@principal</code>, <code>@{'{a,b}'}</code>, <code>@tag:time</code> e o cabeçalho <code>X-MR-Accounts</code>. O cliente nunca sai do alcance acima.
-                </span>
+                <strong>{f.contas.clienteEscolhe}</strong>
+                <span>{rico(f.contas.clienteEscolheTexto)}</span>
               </div>
-              <Interruptor nome="clientSelect" ligado={clienteEscolhe} rotuloAcessivel="Deixar o cliente escolher contas" aoMudar={setClienteEscolhe} />
+              <Interruptor nome="clientSelect" ligado={clienteEscolhe} rotuloAcessivel={f.contas.clienteEscolhe} aoMudar={setClienteEscolhe} />
             </div>
           </div>
         </section>
@@ -303,17 +305,17 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
         <section className="card">
           <header className="card__head">
             <div className="card__title">
-              <h2>Modelos e combos</h2>
-              <p>Dentro das contas alcançadas, o que pode ser pedido.</p>
+              <h2>{f.modelos.titulo}</h2>
+              <p>{f.modelos.texto}</p>
             </div>
           </header>
           <div className="card__body">
-            <div className="seg" role="radiogroup" aria-label="Modelos permitidos">
+            <div className="seg" role="radiogroup" aria-label={f.modelos.permitidos}>
               {(
                 [
-                  ['all', 'Todos do alcance'],
-                  ['list', 'Lista'],
-                  ['pattern', 'Padrão'],
+                  ['all', t.modelos.todosDoAlcance],
+                  ['list', f.modelos.modos.lista],
+                  ['pattern', f.modelos.modos.padrao],
                 ] as const
               ).map(([v, r]) => (
                 <label key={v}>
@@ -333,20 +335,18 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                   ))}
                 </div>
               ) : (
-                <p className="t-sm t-muted">O catálogo de modelos está vazio. Use “Padrão” com os nomes que o cliente vai pedir.</p>
+                <p className="t-sm t-muted">{f.modelos.catalogoVazio}</p>
               ))}
             {modoModelos === 'pattern' && (
               <div className="field">
-                <label htmlFor="k-padrao">Padrões, separados por vírgula</label>
-                <input className="input input--mono" id="k-padrao" required value={padrao} onChange={(e) => setPadrao(e.currentTarget.value)} placeholder="gpt-*, claude-sonnet-*" />
-                <span className="field__hint">
-                  <code>*</code> vale qualquer trecho. Com prefixo também casa: <code>cc/claude-*</code>.
-                </span>
+                <label htmlFor="k-padrao">{f.modelos.padroes}</label>
+                <input className="input input--mono" id="k-padrao" required value={padrao} onChange={(e) => setPadrao(e.currentTarget.value)} placeholder={f.modelos.padroesExemplo} />
+                <span className="field__hint">{rico(f.modelos.padroesDica)}</span>
               </div>
             )}
             {dados.combos.length > 0 && (
               <fieldset className="field">
-                <legend className="field__label">Combos liberados</legend>
+                <legend className="field__label">{f.modelos.combos}</legend>
                 <div className="chip-list">
                   {dados.combos.map((c) => (
                     <label key={c.id} className="check check--chip" title={c.descricao}>
@@ -355,22 +355,20 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                     </label>
                   ))}
                 </div>
-                <span className="field__hint">Em “Todos do alcance” todo combo passa; em Lista e Padrão, só os marcados.</span>
+                <span className="field__hint">{f.modelos.combosDica}</span>
               </fieldset>
             )}
             <div className="field">
-              <label htmlFor="k-fixo">Modelo fixo</label>
+              <label htmlFor="k-fixo">{f.modelos.fixo}</label>
               <SeletorDeModelo
                 id="k-fixo"
                 soDaLista
                 valor={forcado}
                 aoMudar={setForcado}
-                antes={[{ valor: '', rotulo: 'Nenhum: respeitar o que o cliente pedir' }]}
+                antes={[{ valor: '', rotulo: f.modelos.fixoNenhum }]}
                 fontes={{ combos: dados.combos.map((c) => c.id), virtuais: dados.virtuais, modelos: dados.modelos }}
               />
-              <span className="field__hint">
-                Ignora o campo <code>model</code> da requisição. Bom para CI e bots.
-              </span>
+              <span className="field__hint">{rico(f.modelos.fixoDica)}</span>
             </div>
           </div>
         </section>
@@ -378,40 +376,40 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
         <section className="card">
           <header className="card__head">
             <div className="card__title">
-              <h2>Limites</h2>
-              <p>Em branco, não limita.</p>
+              <h2>{f.limites.titulo}</h2>
+              <p>{f.limites.texto}</p>
             </div>
           </header>
           <div className="card__body">
             <div className="form-grid">
               <div className="field">
-                <label htmlFor="k-rpm">Requisições por minuto</label>
+                <label htmlFor="k-rpm">{f.limites.rpm}</label>
                 <input className="input" id="k-rpm" type="number" min={1} inputMode="numeric" value={rpm} onChange={(e) => setRpm(e.currentTarget.value)} />
               </div>
               <div className="field">
-                <label htmlFor="k-tpm">Tokens por minuto</label>
+                <label htmlFor="k-tpm">{f.limites.tpm}</label>
                 <input className="input" id="k-tpm" type="number" min={1000} step={1000} inputMode="numeric" value={tpm} onChange={(e) => setTpm(e.currentTarget.value)} />
               </div>
               <div className="field">
-                <label htmlFor="k-conc">Requisições simultâneas</label>
+                <label htmlFor="k-conc">{f.limites.simultaneas}</label>
                 <input className="input" id="k-conc" type="number" min={1} inputMode="numeric" value={conc} onChange={(e) => setConc(e.currentTarget.value)} />
               </div>
               <div className="field">
-                <label htmlFor="k-dia">Teto por dia (US$)</label>
+                <label htmlFor="k-dia">{f.limites.tetoDia}</label>
                 <input className="input" id="k-dia" type="number" min={0} step={0.5} inputMode="decimal" value={tetoDia} onChange={(e) => setTetoDia(e.currentTarget.value)} />
               </div>
               <div className="field">
-                <label htmlFor="k-mes">Teto por mês (US$)</label>
+                <label htmlFor="k-mes">{f.limites.tetoMes}</label>
                 <input className="input" id="k-mes" type="number" min={0} step={1} inputMode="decimal" value={tetoMes} onChange={(e) => setTetoMes(e.currentTarget.value)} />
-                <span className="field__hint">Zero = só rotas sem custo por uso (assinatura, grátis, local).</span>
+                <span className="field__hint">{f.limites.tetoMesDica}</span>
               </div>
               <fieldset className="field">
-                <legend className="field__label">Ao atingir o teto</legend>
+                <legend className="field__label">{f.limites.aoAtingir}</legend>
                 <div className="seg seg--stack" role="radiogroup">
                   {(
                     [
-                      ['downgrade', 'Rebaixar para rotas sem custo'],
-                      ['block', 'Bloquear (402)'],
+                      ['downgrade', f.limites.rebaixar],
+                      ['block', f.limites.bloquear],
                     ] as const
                   ).map(([v, r]) => (
                     <label key={v}>
@@ -428,57 +426,52 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
         <section className="card">
           <header className="card__head">
             <div className="card__title">
-              <h2>Segurança</h2>
+              <h2>{f.seguranca.titulo}</h2>
             </div>
           </header>
           <div className="card__body">
             <fieldset className="field">
-              <legend className="field__label">Expira em</legend>
+              <legend className="field__label">{f.seguranca.expiraEm}</legend>
               <div className="seg seg--stack" role="radiogroup">
                 {editando && (
                   <label>
                     <input type="radio" name="validade" checked={validade === '-1'} onChange={() => setValidade('-1')} />
-                    Manter {inicial?.expiraEm ? `(${inicial.expiraEm})` : '(nunca)'}
+                    {f.seguranca.manter(inicial?.expiraEm ?? null)}
                   </label>
                 )}
                 {VALIDADES.map(([v, r]) => (
                   <label key={v}>
                     <input type="radio" name="validade" checked={validade === v} onChange={() => setValidade(v)} />
-                    {r}
+                    {f.seguranca.validades[r]}
                   </label>
                 ))}
               </div>
-              {editando && validade !== '-1' && <span className="field__hint">O novo prazo conta a partir de agora.</span>}
+              {editando && validade !== '-1' && <span className="field__hint">{f.seguranca.novoPrazo}</span>}
             </fieldset>
             <div className="field">
-              <label htmlFor="k-ips">IPs e redes permitidos</label>
+              <label htmlFor="k-ips">{f.seguranca.ips}</label>
               <textarea className="textarea input--mono" id="k-ips" name="ips" rows={3} placeholder="127.0.0.1/32" value={ips} onChange={(e) => setIps(e.currentTarget.value)} />
-              <span className="field__hint">Um por linha, IPv4 ou IPv6, com ou sem CIDR. Vazio = qualquer origem.</span>
+              <span className="field__hint">{f.seguranca.ipsDica}</span>
             </div>
             <div className="option-row">
               <div className="option-row__text">
-                <strong>Diagnóstico pela API</strong>
-                <span>
-                  Libera <code>X-MR-Dry-Run</code> (o plano, sem chamar provedor) e <code>X-MR-Explain</code> (o rastro da decisão). O rastro mostra nome de conta e a mensagem do provedor: deixe desligado em chave de app de terceiro.
-                </span>
+                <strong>{f.seguranca.diagnostico}</strong>
+                <span>{rico(f.seguranca.diagnosticoTexto)}</span>
               </div>
-              <Interruptor nome="diagnostico" ligado={diagnostico} rotuloAcessivel="Diagnóstico pela API" aoMudar={setDiagnostico} />
+              <Interruptor nome="diagnostico" ligado={diagnostico} rotuloAcessivel={f.seguranca.diagnostico} aoMudar={setDiagnostico} />
             </div>
             {dados.elevenlabs || elevenlabs !== 'desligado' ? (
               <fieldset className="field">
-                <legend className="field__label">API nativa do ElevenLabs</legend>
+                <legend className="field__label">{f.seguranca.elevenlabs}</legend>
                 <div className="seg seg--stack" role="radiogroup">
-                  {NIVEIS_ELEVENLABS.map(([v, r]) => (
+                  {NIVEIS_ELEVENLABS.map((v) => (
                     <label key={v}>
                       <input type="radio" name="elevenlabs" checked={elevenlabs === v} onChange={() => setElevenlabs(v)} />
-                      {r}
+                      {f.seguranca.elevenlabsNiveis[v]}
                     </label>
                   ))}
                 </div>
-                <span className="field__hint">
-                  Em <code>/v1/elevenlabs/*</code>, com o SDK oficial apontado para o roteador. “Tudo” deixa a chave clonar e apagar vozes, criar dublagens e agentes na conta do
-                  ElevenLabs.
-                </span>
+                <span className="field__hint">{rico(f.seguranca.elevenlabsDica)}</span>
               </fieldset>
             ) : null}
           </div>
@@ -489,15 +482,15 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
         <section className="card">
           <header className="card__head">
             <div className="card__title">
-              <h2>Alcance desta chave</h2>
-              <p>Atualiza enquanto você marca.</p>
+              <h2>{f.resumo.titulo}</h2>
+              <p>{f.resumo.texto}</p>
             </div>
           </header>
           <div className="card__body">
             <div className="reach">
               <div className="reach__key">
                 <Icone nome="key" />
-                <strong>{nome || 'Chave sem nome'}</strong>
+                <strong>{nome || f.resumo.semNome}</strong>
               </div>
               {alcance.length ? (
                 <ul className="reach__list">
@@ -527,27 +520,27 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                     ))}
                 </ul>
               ) : (
-                <p className="t-sm t-stop">Nenhuma conta no alcance ainda.</p>
+                <p className="t-sm t-stop">{f.resumo.nenhuma}</p>
               )}
             </div>
             <dl className="kv kv--compact">
-              <dt>Contas</dt>
-              <dd>{plural(alcance.length, 'conta', 'contas')}</dd>
-              <dt>Modelos</dt>
-              <dd>{forcado ? `fixo: ${forcado}` : modoModelos === 'all' ? 'todos do alcance' : modoModelos === 'list' ? plural(lista.length, 'modelo', 'modelos') : padrao || 'padrão vazio'}</dd>
-              <dt>Limites</dt>
+              <dt>{f.resumo.contas}</dt>
+              <dd>{plural(alcance.length, ...comum.plural.conta)}</dd>
+              <dt>{f.resumo.modelos}</dt>
+              <dd>{forcado ? f.resumo.modeloFixo(forcado) : modoModelos === 'all' ? f.resumo.todosDoAlcance : modoModelos === 'list' ? plural(lista.length, ...comum.plural.modelo) : padrao || f.resumo.padraoVazio}</dd>
+              <dt>{f.resumo.limites}</dt>
               <dd>
-                {rpm || '∞'} req/min · {numero(tetoMes) != null ? `${dinheiro(numero(tetoMes))}/mês` : 'sem teto mensal'}
+                {f.resumo.reqPorMinuto(rpm || '∞')} · {numero(tetoMes) != null ? f.resumo.porMes(dinheiro(numero(tetoMes))) : f.resumo.semTetoMensal}
               </dd>
-              <dt>Expira</dt>
-              <dd>{validade === '-1' ? 'sem mudança' : validade === '0' ? 'nunca' : `em ${validade} dias`}</dd>
+              <dt>{f.resumo.expira}</dt>
+              <dd>{validade === '-1' ? f.resumo.semMudanca : validade === '0' ? comum.nunca : f.resumo.emDias(validade)}</dd>
             </dl>
             {avisos.length > 0 && (
               <ul className="reach__warn">
-                {avisos.map(([tipo, t]) => (
-                  <li key={t}>
+                {avisos.map(([tipo, aviso]) => (
+                  <li key={aviso}>
                     <Lampada tipo={tipo} />
-                    <span>{t}</span>
+                    <span>{aviso}</span>
                   </li>
                 ))}
               </ul>
@@ -555,11 +548,11 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
           </div>
           <div className="card__foot card__foot--actions">
             <Link className="btn" href={inicial ? `/chaves/${inicial.id}` : '/chaves'}>
-              Cancelar
+              {comum.cancelar}
             </Link>
             <button className="btn btn--primary" type="submit" disabled={enviando}>
               <Icone nome={inicial ? 'check' : 'key'} />
-              {enviando ? 'Salvando…' : inicial ? 'Salvar escopo' : 'Criar chave'}
+              {enviando ? comum.salvando : inicial ? f.salvarEscopo : f.criarChave}
             </button>
           </div>
         </section>
