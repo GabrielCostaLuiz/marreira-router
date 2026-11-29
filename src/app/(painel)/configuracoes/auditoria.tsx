@@ -7,14 +7,16 @@ import { Icone } from '@/components/icone';
 import { Cartao, Vazio } from '@/components/pecas';
 import { Seletor } from '@/components/seletor';
 import { opcoesDoMapa, opcoesSimples } from '@/components/seletor-lista';
+import { textosDaAuditoria } from '@/i18n/auditoria';
 import { textosDasConfiguracoes } from '@/i18n/configuracoes';
-import { formatoDoPedido, textosDe } from '@/i18n/servidor';
-import { ASSUNTOS_DA_AUDITORIA, diferencas } from '@/lib/auditoria-texto';
+import { formatoDoPedido, idiomaDoPedido, textosDe } from '@/i18n/servidor';
+import { diferencas } from '@/lib/auditoria-texto';
 import { urlDaAuditoria } from '@/lib/url';
 import { listarAuditoria, paraUrl, type FiltrosDaAuditoria } from '@/server/painel/auditoria';
 
 export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosDaAuditoria; fuso: string }) {
-  const [{ itens, proximo, pessoas }, t, formato] = await Promise.all([listarAuditoria(filtros), textosDe(textosDasConfiguracoes), formatoDoPedido()]);
+  const idioma = await idiomaDoPedido();
+  const [{ itens, proximo, pessoas }, t, formato, { assuntos }] = await Promise.all([listarAuditoria(filtros, idioma), textosDe(textosDasConfiguracoes), formatoDoPedido(), textosDe(textosDaAuditoria)]);
   const a = t.auditoria;
   const datas = formato.noFuso(fuso);
   const base = paraUrl(filtros);
@@ -34,7 +36,7 @@ export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosD
         <input type="hidden" name="aba" value="auditoria" />
         <div className="field">
           <label htmlFor="a-assunto">{a.assunto}</label>
-          <Seletor id="a-assunto" name="assunto" valorInicial={filtros.assunto ?? ''} opcoes={[{ valor: '', rotulo: a.todosOsAssuntos }, ...opcoesDoMapa(ASSUNTOS_DA_AUDITORIA)]} />
+          <Seletor id="a-assunto" name="assunto" valorInicial={filtros.assunto ?? ''} opcoes={[{ valor: '', rotulo: a.todosOsAssuntos }, ...opcoesDoMapa(assuntos)]} />
         </div>
         <div className="field">
           <label htmlFor="a-pessoa">{a.quem}</label>

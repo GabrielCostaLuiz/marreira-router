@@ -23,26 +23,26 @@ afterAll(async () => {
 
 describe('registro de auditoria', () => {
   it('página de 50, do mais novo ao mais antigo, com o cursor da seguinte', async () => {
-    const p1 = await listarAuditoria(filtrosDaAuditoria({}));
+    const p1 = await listarAuditoria(filtrosDaAuditoria({}), 'pt-BR');
     expect(p1.itens).toHaveLength(ITENS_POR_PAGINA);
     expect(p1.itens[0]).toMatchObject({ quem: 'Paulo', acao: 'conta.pausada', rotulo: 'Pausou uma conta', alvo: 'cc@c0' });
     expect(p1.pessoas).toEqual(['Ana', 'Paulo']);
-    const p2 = await listarAuditoria(filtrosDaAuditoria({ antes: p1.proximo! }));
+    const p2 = await listarAuditoria(filtrosDaAuditoria({ antes: p1.proximo! }), 'pt-BR');
     expect(p2.itens.map((i) => i.alvo)).toEqual(['cc@c50', 'cc@c51', 'cc@c52', 'cc@c53', 'cc@c54', 'notebook', 'ana@exemplo.com']);
     expect(p2.proximo).toBeNull();
   });
 
   it('filtra por assunto (prefixo da ação) e por pessoa; assunto desconhecido vira "tudo"', async () => {
-    expect((await listarAuditoria(filtrosDaAuditoria({ assunto: 'acesso' }))).itens.map((i) => i.acao)).toEqual(['login.ok']);
+    expect((await listarAuditoria(filtrosDaAuditoria({ assunto: 'acesso' }), 'pt-BR')).itens.map((i) => i.acao)).toEqual(['login.ok']);
     // Assunto que não existe (inclusive nome herdado de Object, que passava no `in` e dava 500) = sem filtro.
     expect(filtrosDaAuditoria({ assunto: 'constructor' }).assunto).toBeNull();
     expect(filtrosDaAuditoria({ assunto: 'inexistente' }).assunto).toBeNull();
-    expect((await listarAuditoria(filtrosDaAuditoria({ pessoa: 'Ana' }))).itens).toHaveLength(2);
+    expect((await listarAuditoria(filtrosDaAuditoria({ pessoa: 'Ana' }), 'pt-BR')).itens).toHaveLength(2);
     expect(filtrosDaAuditoria({ assunto: 'qualquer' }).assunto).toBeNull();
   });
 
   it('CSV com os filtros, rótulo em pt-BR e fórmula de planilha neutralizada', async () => {
-    const csv = await auditoriaEmCsv(filtrosDaAuditoria({ pessoa: 'Ana' }));
+    const csv = await auditoriaEmCsv(filtrosDaAuditoria({ pessoa: 'Ana' }), 'pt-BR');
     const linhas = csv.split('\n');
     expect(linhas[0]).toBe('quando,quem,acao,o_que,alvo,detalhe,ip,antes,depois');
     expect(linhas).toHaveLength(3);
