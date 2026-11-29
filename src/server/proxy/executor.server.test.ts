@@ -130,6 +130,21 @@ describe('chave', () => {
     expect(await r.json()).toMatchObject({ type: 'error', error: { type: 'authentication_error' } });
   });
 
+  it('corpo acima do teto → 413 antes de ler, no formato de cada cliente, e nada vai ao provedor', async () => {
+    const grande = { 'content-length': String(65 * 1024 * 1024) };
+    const openai = await chatCompletions(pedir('/v1/chat/completions', { model: 'modelo-a', messages: mensagens }, grande));
+    expect(openai.status).toBe(413);
+    expect(await openai.json()).toMatchObject({ error: { code: 'corpo_grande', message: expect.stringContaining('64 MB') } });
+    const anthropic = await messages(pedir('/v1/messages', { model: 'modelo-a', messages: mensagens, max_tokens: 10 }, grande));
+    expect(anthropic.status).toBe(413);
+    expect(await anthropic.json()).toMatchObject({ type: 'error', error: { type: 'request_too_large' } });
+    expect(provedor.pedidos).toHaveLength(0);
+    // Corpo que não é objeto JSON continua 400 (o teto não mudou a leitura normal).
+    const ruim = await chatCompletions(new Request('http://127.0.0.1:20140/v1/chat/completions', { method: 'POST', headers: { authorization: `Bearer ${chave}` }, body: '[1,2]' }));
+    expect(ruim.status).toBe(400);
+    expect(await ruim.json()).toMatchObject({ error: { code: 'corpo_invalido' } });
+  });
+
   it('chave inexistente → 401 no formato da OpenAI', async () => {
     const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'modelo-a', messages: mensagens }, { authorization: 'Bearer mr_live_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }));
     expect(r.status).toBe(401);

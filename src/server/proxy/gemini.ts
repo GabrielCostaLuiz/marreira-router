@@ -5,6 +5,7 @@
 import { estimateInputTokens } from '@/upstream';
 import { autenticar } from './chave';
 import { atender, ENDPOINT_GEMINI } from './executor';
+import { lerObjetoJson, MENSAGEM_DE_CORPO_GRANDE } from './pedido-http';
 import { respostaDeErro } from './respostas';
 
 const STREAM_DO_METODO: Record<string, boolean> = { generateContent: false, streamGenerateContent: true };
@@ -36,13 +37,9 @@ export async function atenderGemini(request: Request, caminho: string[]): Promis
 async function contarTokensGemini(request: Request): Promise<Response> {
   const auth = await autenticar(request.headers);
   if ('erro' in auth) return respostaDeErro(ENDPOINT_GEMINI, 401, 'Falta uma chave de API válida do Marreira Router (cabeçalho x-goog-api-key).');
-  let corpo: unknown;
-  try {
-    corpo = await request.json();
-  } catch {
-    corpo = null;
-  }
-  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return respostaDeErro(ENDPOINT_GEMINI, 400, 'O corpo do pedido precisa ser um objeto JSON.');
+  const corpo = await lerObjetoJson(request);
+  if (corpo === 'grande') return respostaDeErro(ENDPOINT_GEMINI, 413, MENSAGEM_DE_CORPO_GRANDE.json, { codigo: 'corpo_grande' });
+  if (!corpo) return respostaDeErro(ENDPOINT_GEMINI, 400, 'O corpo do pedido precisa ser um objeto JSON.');
   const pedido = (corpo as { generateContentRequest?: unknown }).generateContentRequest ?? corpo;
   return Response.json({ totalTokens: estimateInputTokens(pedido) }, { headers: { 'Cache-Control': 'no-store' } });
 }

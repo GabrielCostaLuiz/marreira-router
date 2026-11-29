@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
+import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, lerCorpoCru, lerObjetoJson, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
 
 describe('ipDoCliente', () => {
   const h = (xff: string) => new Headers({ 'x-forwarded-for': xff });
@@ -85,5 +85,40 @@ describe('custoDoUso', () => {
   it('sem uso relatado ou sem preço no catálogo: null (nunca zero no lugar de "não sei")', () => {
     expect(custoDoUso(null, opus)).toBeNull();
     expect(custoDoUso({ entrada: 10, saida: 10, cache: 0 }, undefined)).toBeNull();
+  });
+});
+
+describe('corpo do pedido com teto', () => {
+  const pedido = (corpo: BodyInit, cabecalhos: Record<string, string> = {}) => new Request('http://x/v1/chat/completions', { method: 'POST', headers: cabecalhos, body: corpo, duplex: 'half' } as RequestInit);
+  /** Corpo em pedaços, sem `Content-Length`: o teto só aparece lendo. */
+  const emPedacos = (pedacos: number, tamanho: number) => {
+    let enviados = 0;
+    return new ReadableStream<Uint8Array>({
+      pull(controle) {
+        if (enviados++ < pedacos) controle.enqueue(new Uint8Array(tamanho).fill(32));
+        else controle.close();
+      },
+    });
+  };
+
+  it('objeto JSON dentro do teto volta como objeto; o que não é objeto volta null', async () => {
+    expect(await lerObjetoJson(pedido('{"model":"a","n":1}'), 100)).toEqual({ model: 'a', n: 1 });
+    expect(await lerObjetoJson(pedido('\ufeff{"model":"a"}'), 100)).toEqual({ model: 'a' });
+    expect(await lerObjetoJson(pedido('[1,2]'), 100)).toBeNull();
+    expect(await lerObjetoJson(pedido('"texto"'), 100)).toBeNull();
+    expect(await lerObjetoJson(pedido('{quebrado'), 100)).toBeNull();
+    expect(await lerObjetoJson(new Request('http://x/', { method: 'POST' }), 100)).toBeNull();
+  });
+
+  it('tamanho declarado acima do teto: recusa sem ler', async () => {
+    const r = pedido('{}', { 'content-length': '101' });
+    expect(await lerObjetoJson(r, 100)).toBe('grande');
+    expect(r.bodyUsed).toBe(false);
+  });
+
+  it('sem tamanho declarado (ou declarado a menos): para de ler ao passar do teto', async () => {
+    expect(await lerCorpoCru(pedido(emPedacos(10, 50)), 100)).toBeNull();
+    expect(await lerCorpoCru(pedido(emPedacos(10, 50), { 'content-length': '5' }), 100)).toBeNull();
+    expect((await lerCorpoCru(pedido(emPedacos(2, 50)), 100))?.byteLength).toBe(100);
   });
 });

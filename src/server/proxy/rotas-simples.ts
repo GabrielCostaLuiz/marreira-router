@@ -4,7 +4,7 @@ import { obterFoto } from '@/server/foto';
 import { autenticar, gastoDaChave } from './chave';
 import { estimarTokensAnthropic } from './contar-tokens';
 import { modelosDaChave, respostaDeModelos } from './modelos';
-import { ipDoCliente, saltosDeProxy } from './pedido-http';
+import { ipDoCliente, lerObjetoJson, MENSAGEM_DE_CORPO_GRANDE, saltosDeProxy } from './pedido-http';
 import { respostaDeErro } from './respostas';
 
 const SEM_CACHE = { 'Cache-Control': 'no-store' };
@@ -27,12 +27,8 @@ export async function contarTokens(request: Request): Promise<Response> {
   const endpoint = '/v1/messages/count_tokens';
   const auth = await autenticar(request.headers);
   if ('erro' in auth) return respostaDeErro(endpoint, 401, MENSAGEM_SEM_CHAVE, { codigo: 'chave_invalida' });
-  let corpo: unknown;
-  try {
-    corpo = await request.json();
-  } catch {
-    corpo = null;
-  }
-  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return respostaDeErro(endpoint, 400, 'O corpo do pedido precisa ser um objeto JSON.');
-  return Response.json({ input_tokens: estimarTokensAnthropic(corpo as Record<string, unknown>) }, { headers: SEM_CACHE });
+  const corpo = await lerObjetoJson(request);
+  if (corpo === 'grande') return respostaDeErro(endpoint, 413, MENSAGEM_DE_CORPO_GRANDE.json, { codigo: 'corpo_grande' });
+  if (!corpo) return respostaDeErro(endpoint, 400, 'O corpo do pedido precisa ser um objeto JSON.');
+  return Response.json({ input_tokens: estimarTokensAnthropic(corpo) }, { headers: SEM_CACHE });
 }

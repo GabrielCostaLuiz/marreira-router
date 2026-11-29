@@ -71,6 +71,10 @@ lê, decifra só na tentativa e renova antes de expirar.
   (`renovarComTravaNoBanco`: `pg_advisory_xact_lock` pela conta, relendo a credencial dentro da trava), para o deploy
   sem queda, em que dois containers ficam de pé juntos. A renovação que o PRÓPRIO motor faz depois de um 401 fica fora
   dela (rara; só se dois processos levarem 401 na mesma conta no mesmo instante).
+- **Corpo com teto** (29/11/2026): 64 MB em JSON (`lerObjetoJson`), 100 MB no multipart da transcrição e na passagem
+  nativa, lidos por `lerCorpoCru` (`pedido-http.ts`), que recusa pelo tamanho declarado e para de ler ao passar do
+  limite. Acima disso, 413 `corpo_grande`. Antes o JSON e o `formData()` liam o que viesse: uma chave válida mandando
+  gigabytes ocupava a memória do processo que atende todo mundo. A chave é conferida ANTES de o corpo ser lido.
 - **Texto de fora passa por `aceitoPeloBanco` antes de gravar** (`src/server/db.ts`, 29/11/2026): o nome do modelo e o
   User-Agent vêm do cliente, a mensagem de erro vem do provedor. O Postgres recusa o byte nulo (NUL) em texto e em
   JSON, e meio par de emoji (mensagem cortada por `slice`) em JSON; como o lote do registro é UMA transação, um texto

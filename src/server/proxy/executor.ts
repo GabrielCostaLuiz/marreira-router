@@ -41,7 +41,21 @@ import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
 import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais } from './credenciais';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
-import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, listaDoCabecalho, nomeDoCliente, saltosDeProxy, sessaoDoPedido, temImagem } from './pedido-http';
+import {
+  cabecalhoLigado,
+  custoDoUso,
+  estrategiaDoCabecalho,
+  ipDoCliente,
+  lerCorpoCru,
+  lerObjetoJson,
+  LIMITE_DO_CORPO_DE_AUDIO,
+  listaDoCabecalho,
+  MENSAGEM_DE_CORPO_GRANDE,
+  nomeDoCliente,
+  saltosDeProxy,
+  sessaoDoPedido,
+  temImagem,
+} from './pedido-http';
 import { novoIdDeRequisicao, registrar, type Registro, type Tentativa } from './registro';
 import { respostaDeErro } from './respostas';
 
@@ -125,31 +139,6 @@ export type PedidoNativo = {
   recusaDaChave: (chave: Chave) => { codigo: string; mensagem: string } | null;
 };
 
-/** Lê o corpo cru até o limite, sem guardar mais que isso na memória. `null` = passou do limite. */
-async function lerCorpoCru(request: Request, limite: number): Promise<ArrayBuffer | null> {
-  if (!request.body) return new ArrayBuffer(0);
-  const leitor = request.body.getReader();
-  const partes: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await leitor.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limite) {
-      void leitor.cancel().catch(() => undefined);
-      return null;
-    }
-    partes.push(value);
-  }
-  const junto = new Uint8Array(total);
-  let pos = 0;
-  for (const parte of partes) {
-    junto.set(parte, pos);
-    pos += parte.byteLength;
-  }
-  return junto.buffer;
-}
-
 export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno, gemini?: PedidoGemini, nativo?: PedidoNativo): Promise<Response> {
   const inicio = Date.now();
   const id = novoIdDeRequisicao();
@@ -179,20 +168,20 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     if (!lido) return erro(413, nativo.limiteDoCorpo.mensagem, {}, 'corpo_grande');
     corpoNativo = lido.byteLength ? lido : null;
   } else if (servico === 'transcricao') {
+    // O áudio vai no corpo: lido com teto, e só então montado como formulário (o `formData()` direto lê o que vier).
+    const bytes = await lerCorpoCru(request, LIMITE_DO_CORPO_DE_AUDIO);
+    if (!bytes) return erro(413, MENSAGEM_DE_CORPO_GRANDE.audio, {}, 'corpo_grande');
     try {
-      formulario = await request.formData();
+      formulario = await new Response(bytes, { headers: { 'content-type': request.headers.get('content-type') ?? '' } }).formData();
     } catch {
       return erro(400, 'A transcrição vem em multipart/form-data: o áudio no campo "file" e o modelo em "model".', {}, 'corpo_invalido');
     }
     corpo = Object.fromEntries([...formulario.entries()].filter((e): e is [string, string] => typeof e[1] === 'string'));
   } else {
-    try {
-      const lido: unknown = await request.json();
-      if (!lido || typeof lido !== 'object' || Array.isArray(lido)) throw new Error('não é objeto');
-      corpo = lido as Record<string, unknown>;
-    } catch {
-      return erro(400, 'O corpo do pedido precisa ser um objeto JSON.', {}, 'corpo_invalido');
-    }
+    const lido = await lerObjetoJson(request);
+    if (lido === 'grande') return erro(413, MENSAGEM_DE_CORPO_GRANDE.json, {}, 'corpo_grande');
+    if (!lido) return erro(400, 'O corpo do pedido precisa ser um objeto JSON.', {}, 'corpo_invalido');
+    corpo = lido;
   }
 
   // A especificação (OpenAI e Anthropic) diz: sem `stream`, a resposta é JSON. O motor do 9router trata ausente como
