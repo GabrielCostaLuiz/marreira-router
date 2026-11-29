@@ -3,8 +3,6 @@ import { notFound } from 'next/navigation';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Cartao, Estado, Lampada, Leitura, Leituras, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
-import { daqui, dinheiro, ha, noFuso, num, plural, tokens } from '@/lib/formato';
-import { ESTADO_DA_CONTA, motivoLegivel } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
 import { linkPublico, urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
@@ -13,7 +11,9 @@ import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { obterFoto } from '@/server/foto';
 import { detalheDaChave } from '@/server/painel/chaves';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
-import { textosDe } from '@/i18n/servidor';
+import { textosDasChaves } from '@/i18n/chaves';
+import { textosComuns } from '@/i18n/comum';
+import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
 import { BotoesDaChave } from '../../acoes-da-chave';
 import { rotuloDosModelos } from '../../rotulos';
 import { tituloDoCabecalho } from '../../../titulo';
@@ -21,7 +21,8 @@ import { tituloDoCabecalho } from '../../../titulo';
 export const generateMetadata = tituloDoCabecalho('chave');
 
 export default async function DetalheDaChave({ params }: { params: Promise<{ id: string }> }) {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t, c, formato, { ESTADO_DA_CONTA, motivoLegivel }] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasChaves), textosDe(textosComuns), formatoDoPedido(), rotulosDoPedido()]);
+  const { daqui, dinheiro, duracao, ha, noFuso, num, plural, tokens } = formato;
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const detalhe = await detalheDaChave((await params).id, agora, { comRequisicoes: pode(usuario.papel, 'requisicoes.ver') });
@@ -32,6 +33,12 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
   const ativa = k.status === 'active';
   const teto = k.limites.budgetMonthUsd;
   const endereco = linkPublico('/v1');
+  /** O tempo desde o último uso, sem o "há"/"ago": "5 min", ou a própria palavra de "agora" quando é recente. */
+  const desde = (quando: Date) => {
+    const tempo = duracao(agora - quando.getTime());
+    const texto = ha(quando, agora);
+    return texto.includes(tempo) ? tempo : texto;
+  };
 
   return (
     <div className="stack-6">
@@ -40,8 +47,8 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
         titulo={k.nome}
         descricao={
           <>
-            {ativa ? <Estado lamp="go">Ativa</Estado> : <Estado lamp="stop">Revogada</Estado>} · <code>{k.prefixo}…{k.ultimos4}</code> · criada {ha(k.criadaEm, agora)}
-            {k.responsavel ? ` · responsável: ${k.responsavel}` : ''}
+            {ativa ? <Estado lamp="go">{t.estado.ativa}</Estado> : <Estado lamp="stop">{t.estado.revogada}</Estado>} · <code>{k.prefixo}…{k.ultimos4}</code> · {t.detalhe.criada(ha(k.criadaEm, agora))}
+            {k.responsavel ? ` · ${t.detalhe.responsavel(k.responsavel)}` : ''}
           </>
         }
         acoes={ativa && pode(usuario.papel, 'chaves.gerenciar') && <BotoesDaChave chave={{ id: k.id, nome: k.nome, ultimos4: k.ultimos4, status: k.status }} enderecoDaApi={endereco} />}
@@ -50,21 +57,19 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
         <div className="callout">
           <Icone nome="refresh" />
           <div className="callout__body">
-            <span>
-              Rotacionada: o valor anterior ainda autentica como esta chave até {datas.diaHora(k.anteriorValeAte)} ({daqui(k.anteriorValeAte, agora)}).
-            </span>
+            <span>{t.detalhe.rotacionada(datas.diaHora(k.anteriorValeAte), daqui(k.anteriorValeAte, agora))}</span>
           </div>
         </div>
       )}
       <Leituras>
-        <Leitura rotulo="Requisições · 24 h" valor={num(detalhe.requisicoes24h)} />
-        <Leitura rotulo="Tokens · 24 h" valor={tokens(detalhe.tokens24h)} meta={k.limites.tpm ? `limite ${tokens(k.limites.tpm)}/min` : 'sem limite por minuto'} />
-        <Leitura rotulo="Gasto no mês" valor={dinheiro(k.gastoNoMesUsd)} meta={teto != null ? `teto ${dinheiro(teto)} · ${k.limites.onBudget === 'block' ? 'bloqueia' : 'rebaixa'}` : 'sem teto'} />
-        <Leitura rotulo="Último uso" valor={k.usadaEm ? ha(k.usadaEm, agora).replace('há ', '') : '—'} meta={<span className="t-mono">{k.ultimoIp ?? '—'}</span>} />
+        <Leitura rotulo={t.detalhe.leituras.requisicoes} valor={num(detalhe.requisicoes24h)} />
+        <Leitura rotulo={t.detalhe.leituras.tokens} valor={tokens(detalhe.tokens24h)} meta={k.limites.tpm ? t.detalhe.leituras.limitePorMinuto(tokens(k.limites.tpm)) : t.detalhe.leituras.semLimitePorMinuto} />
+        <Leitura rotulo={t.detalhe.leituras.gasto} valor={dinheiro(k.gastoNoMesUsd)} meta={teto != null ? `${t.detalhe.leituras.teto(dinheiro(teto))} · ${k.limites.onBudget === 'block' ? t.detalhe.leituras.bloqueia : t.detalhe.leituras.rebaixa}` : t.detalhe.leituras.semTeto} />
+        <Leitura rotulo={t.detalhe.leituras.ultimoUso} valor={k.usadaEm ? desde(k.usadaEm) : '—'} meta={<span className="t-mono">{k.ultimoIp ?? '—'}</span>} />
       </Leituras>
       <div className="grid-main-side">
         <div className="stack-6">
-          <Cartao titulo="Alcance" descricao={`${plural(k.contasNoAlcance, 'conta', 'contas')}${k.escopo.clientSelect ? ' · o cliente pode escolher entre elas' : ' · o cliente não escolhe conta'}`}>
+          <Cartao titulo={t.detalhe.alcance.titulo} descricao={`${plural(k.contasNoAlcance, ...c.plural.conta)} · ${k.escopo.clientSelect ? t.detalhe.alcance.clienteEscolhe : t.detalhe.alcance.clienteNaoEscolhe}`}>
             <div className="reach">
               <div className="reach__key">
                 <Icone nome="key" />
@@ -82,11 +87,11 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                         </span>
                       </div>
                       <div className="chip-list">
-                        {p.contas.map((c) => (
-                          <span key={c.id} className="chip" title={`${p.nome} · ${c.rotulo}`}>
-                            <Lampada tipo={ESTADO_DA_CONTA[c.status]?.lamp ?? 'go'} />
+                        {p.contas.map((conta) => (
+                          <span key={conta.id} className="chip" title={`${p.nome} · ${conta.rotulo}`}>
+                            <Lampada tipo={ESTADO_DA_CONTA[conta.status]?.lamp ?? 'go'} />
                             <span className="t-mono">
-                              {p.id}@{c.alias}
+                              {p.id}@{conta.alias}
                             </span>
                           </span>
                         ))}
@@ -95,21 +100,21 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                   ))}
                 </ul>
               ) : (
-                <p className="t-sm t-stop">Nenhuma conta no alcance: toda requisição com esta chave é recusada.</p>
+                <p className="t-sm t-stop">{t.detalhe.alcance.nenhuma}</p>
               )}
             </div>
             <dl className="kv kv--compact">
-              <dt>Modelos</dt>
-              <dd>{rotuloDosModelos(k.modelos)}</dd>
+              <dt>{t.detalhe.alcance.modelos}</dt>
+              <dd>{rotuloDosModelos(k.modelos, t, c, plural)}</dd>
             </dl>
           </Cartao>
           {recentes && (
             <Cartao
-              titulo="Últimas requisições desta chave"
+              titulo={t.detalhe.recentes.titulo}
               corpo="colado"
               acoes={
                 <Link className="btn btn--ghost btn--sm" href={urlDasRequisicoes({ chave: k.id })}>
-                  Abrir registro
+                  {t.detalhe.recentes.abrir}
                   <Icone nome="arrow-right" />
                 </Link>
               }
@@ -119,10 +124,10 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>Hora</th>
-                        <th>Pedido</th>
-                        <th>Rota</th>
-                        <th>Status</th>
+                        <th>{t.detalhe.recentes.hora}</th>
+                        <th>{t.detalhe.recentes.pedido}</th>
+                        <th>{t.detalhe.recentes.rota}</th>
+                        <th>{t.detalhe.recentes.status}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -142,30 +147,28 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                   </table>
                 </div>
               ) : (
-                <Vazio icone="list" titulo="Sem requisições ainda" texto="Assim que a chave for usada, as chamadas aparecem aqui." />
+                <Vazio icone="list" titulo={t.detalhe.recentes.vazioTitulo} texto={t.detalhe.recentes.vazioTexto} />
               )}
             </Cartao>
           )}
         </div>
         <aside className="stack-6">
-          <Cartao titulo="Limites">
+          <Cartao titulo={t.detalhe.limites.titulo}>
             <dl className="kv kv--compact">
-              <dt>Por minuto</dt>
-              <dd>
-                {k.limites.rpm || '∞'} req · {k.limites.tpm ? tokens(k.limites.tpm) : '∞'} tokens
-              </dd>
-              <dt>Simultâneas</dt>
+              <dt>{t.detalhe.limites.porMinuto}</dt>
+              <dd>{t.detalhe.limites.reqETokens(String(k.limites.rpm || '∞'), k.limites.tpm ? tokens(k.limites.tpm) : '∞')}</dd>
+              <dt>{t.detalhe.limites.simultaneas}</dt>
               <dd>{k.limites.conc || '∞'}</dd>
-              <dt>Teto diário</dt>
+              <dt>{t.detalhe.limites.tetoDiario}</dt>
               <dd>{k.limites.budgetDayUsd != null ? dinheiro(k.limites.budgetDayUsd) : '—'}</dd>
             </dl>
-            {teto == null ? <span className="t-faint t-sm">Sem teto mensal</span> : teto === 0 ? <span className="t-sm">Só rotas sem custo</span> : <Medidor rotulo={`${dinheiro(k.gastoNoMesUsd)} de ${dinheiro(teto)}`} usado={(k.gastoNoMesUsd / teto) * 100} />}
+            {teto == null ? <span className="t-faint t-sm">{t.orcamento.semTeto}</span> : teto === 0 ? <span className="t-sm">{t.orcamento.soSemCusto}</span> : <Medidor rotulo={t.orcamento.gastoDeTeto(dinheiro(k.gastoNoMesUsd), dinheiro(teto))} usado={(k.gastoNoMesUsd / teto) * 100} />}
           </Cartao>
-          <Cartao titulo="Segurança">
+          <Cartao titulo={t.detalhe.seguranca.titulo}>
             <dl className="kv kv--compact">
-              <dt>Expira</dt>
-              <dd>{k.expiraEm ? `${datas.dataLonga(k.expiraEm)} (${daqui(k.expiraEm, agora)})` : <span className="t-caution">nunca</span>}</dd>
-              <dt>IPs</dt>
+              <dt>{t.detalhe.seguranca.expira}</dt>
+              <dd>{k.expiraEm ? `${datas.dataLonga(k.expiraEm)} (${daqui(k.expiraEm, agora)})` : <span className="t-caution">{c.nunca}</span>}</dd>
+              <dt>{t.detalhe.seguranca.ips}</dt>
               <dd>
                 {k.seguranca.ips.length ? (
                   k.seguranca.ips.map((ip) => (
@@ -174,31 +177,28 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
                     </code>
                   ))
                 ) : (
-                  <span className="t-caution">qualquer origem</span>
+                  <span className="t-caution">{t.detalhe.seguranca.qualquerOrigem}</span>
                 )}
               </dd>
-              <dt>Diagnóstico</dt>
-              <dd>{k.seguranca.diagnostico ? <span className="t-caution">X-MR-Dry-Run e X-MR-Explain liberados</span> : 'desligado'}</dd>
-              <dt>ElevenLabs nativo</dt>
+              <dt>{t.detalhe.seguranca.diagnostico}</dt>
+              <dd>{k.seguranca.diagnostico ? <span className="t-caution">{t.detalhe.seguranca.diagnosticoLiberado}</span> : t.detalhe.seguranca.desligado}</dd>
+              <dt>{t.detalhe.seguranca.elevenlabs}</dt>
               <dd>
                 {k.seguranca.elevenlabs === 'tudo' ? (
-                  <span className="t-caution">tudo, inclusive clonar e apagar vozes</span>
+                  <span className="t-caution">{t.detalhe.seguranca.elevenlabsTudo}</span>
                 ) : k.seguranca.elevenlabs === 'gerar' ? (
-                  'só gerar e ler'
+                  t.detalhe.seguranca.elevenlabsGerar
                 ) : (
-                  'desligado'
+                  t.detalhe.seguranca.desligado
                 )}
               </dd>
-              <dt>Conteúdo</dt>
-              <dd>não guardado (só metadados)</dd>
+              <dt>{t.detalhe.seguranca.conteudo}</dt>
+              <dd>{t.detalhe.seguranca.conteudoNaoGuardado}</dd>
             </dl>
           </Cartao>
-          <Cartao titulo="Como usar">
-            <BlocoDeCodigo titulo="Base URL" codigo={endereco} />
-            <BlocoDeCodigo
-              titulo="Fixando contas"
-              codigo={k.escopo.clientSelect ? '"model": "cc/claude-opus-5-5@{principal,time-b}"\n# ou\nX-MR-Accounts: principal,time-b' : '# Esta chave não aceita seletor de conta.\n# Pedidos com @conta recebem 403.'}
-            />
+          <Cartao titulo={t.detalhe.comoUsar.titulo}>
+            <BlocoDeCodigo titulo={t.detalhe.comoUsar.baseUrl} codigo={endereco} />
+            <BlocoDeCodigo titulo={t.detalhe.comoUsar.fixando} codigo={k.escopo.clientSelect ? t.detalhe.comoUsar.comSeletor : t.detalhe.comoUsar.semSeletor} />
           </Cartao>
         </aside>
       </div>

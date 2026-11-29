@@ -10,39 +10,46 @@ import { Icone } from '@/components/icone';
 import { MenuDeAcoes } from '@/components/menu-de-acoes';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { useTextos } from '@/i18n/cliente';
+import { textosDasChaves } from '@/i18n/chaves';
+import { textosComuns } from '@/i18n/comum';
 import { acaoRevogarChave, acaoRotacionarChave } from './acoes';
 
 export type ChaveParaAcoes = { id: string; nome: string; ultimos4: string; status: string };
 
+/** Por quanto tempo o valor atual continua valendo depois da rotação (o texto de cada janela mora no dicionário). */
 const JANELAS = [
-  { horas: 0, rotulo: 'Encerrar já' },
-  { horas: 1, rotulo: '1 hora' },
-  { horas: 24, rotulo: '24 horas' },
-  { horas: 168, rotulo: '7 dias' },
-];
+  { horas: 0, id: 'encerrarJa' },
+  { horas: 1, id: 'umaHora' },
+  { horas: 24, id: 'umDia' },
+  { horas: 168, id: 'umaSemana' },
+] as const;
 
 /** Mostra o valor da chave uma única vez, com o jeito de usar, e só fecha depois de "Guardei". */
 export function useRevelarSegredo(enderecoDaApi: string) {
+  const t = useTextos(textosDasChaves).chave.revelar;
   const { mostrar } = useResultado();
   return (valor: string, titulo: string, antes = '') =>
     mostrar({
       ok: true,
       titulo,
-      mensagem: `${antes}Copie agora. Depois de fechar, só os últimos 4 caracteres ficam visíveis.`,
+      mensagem: t.mensagem(antes),
       conteudo: (
         <>
           <div className="secret-box">
-            <CopiaEmLinha texto={valor} rotulo="Copiar chave" />
+            <CopiaEmLinha texto={valor} rotulo={t.copiarChave} />
           </div>
-          <BlocoDeCodigo titulo="Variáveis de ambiente (clientes compatíveis com OpenAI)" terminal codigo={`export OPENAI_BASE_URL="${enderecoDaApi}"\nexport OPENAI_API_KEY="${valor}"`} />
+          <BlocoDeCodigo titulo={t.variaveis} terminal codigo={`export OPENAI_BASE_URL="${enderecoDaApi}"\nexport OPENAI_API_KEY="${valor}"`} />
         </>
       ),
-      exigirMarcacao: 'Guardei a chave num lugar seguro',
-      botao: 'Concluir',
+      exigirMarcacao: t.guardei,
+      botao: t.concluir,
     });
 }
 
 function DialogoDeRotacao({ chave, aberto, aoFechar, enderecoDaApi }: { chave: ChaveParaAcoes; aberto: boolean; aoFechar: () => void; enderecoDaApi: string }) {
+  const t = useTextos(textosDasChaves).chave.rotacao;
+  const c = useTextos(textosComuns);
   const roteador = useRouter();
   const { mostrar } = useResultado();
   const revelar = useRevelarSegredo(enderecoDaApi);
@@ -51,10 +58,10 @@ function DialogoDeRotacao({ chave, aberto, aoFechar, enderecoDaApi }: { chave: C
 
   async function gerar() {
     const r = await chamar(async () => await acaoRotacionarChave(chave.id, horas));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível rotacionar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.naoFoiPossivel, mensagem: r.mensagem });
     aoFechar();
     const quando = r.dados.anteriorAte;
-    revelar(r.dados.valor, 'Chave rotacionada', quando ? `O valor anterior para de funcionar em ${quando}. ` : 'O valor anterior já parou de funcionar. ');
+    revelar(r.dados.valor, t.rotacionada, quando ? t.anteriorParaEm(quando) : t.anteriorJaParou);
     roteador.refresh();
   }
 
@@ -62,22 +69,22 @@ function DialogoDeRotacao({ chave, aberto, aoFechar, enderecoDaApi }: { chave: C
     <Dialogo aberto={aberto} aoFechar={aoFechar} rotuloId="dlg-rotacao">
       <header className="dlg__head">
         <div className="grow">
-          <h2 id="dlg-rotacao">Rotacionar “{chave.nome}”</h2>
-          <p>Gera um valor novo com o mesmo escopo, limites e histórico. O valor atual pode continuar valendo por um tempo, para você trocar sem derrubar ninguém.</p>
+          <h2 id="dlg-rotacao">{t.titulo(chave.nome)}</h2>
+          <p>{t.texto}</p>
         </div>
-        <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={aoFechar}>
+        <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={aoFechar}>
           <Icone nome="x" />
         </button>
       </header>
       <div className="dlg__body">
         <div className="stack-4">
           <fieldset className="field">
-            <legend className="field__label">O valor atual continua valendo por</legend>
+            <legend className="field__label">{t.janela}</legend>
             <div className="seg" role="radiogroup">
               {JANELAS.map((j) => (
                 <label key={j.horas}>
                   <input type="radio" name="janela" value={j.horas} checked={horas === j.horas} onChange={() => setHoras(j.horas)} />
-                  {j.rotulo}
+                  {t.janelas[j.id]}
                 </label>
               ))}
             </div>
@@ -85,18 +92,18 @@ function DialogoDeRotacao({ chave, aberto, aoFechar, enderecoDaApi }: { chave: C
           <div className="callout">
             <Icone nome="info" />
             <div className="callout__body">
-              <span>Durante a janela, o valor antigo autentica como esta mesma chave: escopo, limites e orçamento continuam um só.</span>
+              <span>{t.aviso}</span>
             </div>
           </div>
         </div>
       </div>
       <footer className="dlg__foot">
         <button type="button" className="btn" onClick={aoFechar}>
-          Cancelar
+          {c.cancelar}
         </button>
         <button type="button" className="btn btn--primary" onClick={gerar} disabled={enviando}>
           <Icone nome="refresh" />
-          {enviando ? 'Gerando…' : 'Gerar valor novo'}
+          {enviando ? t.gerando : t.gerar}
         </button>
       </footer>
     </Dialogo>
@@ -104,41 +111,43 @@ function DialogoDeRotacao({ chave, aberto, aoFechar, enderecoDaApi }: { chave: C
 }
 
 function useRevogar(chave: ChaveParaAcoes, depois?: () => void) {
+  const t = useTextos(textosDasChaves).chave.revogacao;
   const roteador = useRouter();
   const { mostrar, confirmar } = useResultado();
   return async () => {
     const sim = await confirmar({
-      titulo: `Revogar “${chave.nome}”?`,
-      mensagem: 'Toda requisição com esta chave passa a receber 401 na hora, inclusive com o valor anterior de uma rotação. Não dá para desfazer: para voltar, crie uma chave nova.',
-      rotulo: 'Revogar chave',
+      titulo: t.pergunta(chave.nome),
+      mensagem: t.consequencia,
+      rotulo: t.botao,
       perigo: true,
       digitar: chave.ultimos4,
     });
     if (!sim) return;
     const r = await tentar(() => acaoRevogarChave(chave.id));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível revogar', mensagem: r.mensagem });
-    mostrar({ ok: true, titulo: 'Chave revogada', mensagem: `“${chave.nome}” não autentica mais. Ela continua no histórico para auditoria.` });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.naoFoiPossivel, mensagem: r.mensagem });
+    mostrar({ ok: true, titulo: t.revogada, mensagem: t.resumo(chave.nome) });
     depois?.();
     roteador.refresh();
   };
 }
 
 export function MenuDaChave({ chave, enderecoDaApi, podeGerenciar }: { chave: ChaveParaAcoes; enderecoDaApi: string; podeGerenciar: boolean }) {
+  const t = useTextos(textosDasChaves).chave;
   const [rotacao, setRotacao] = useState(false);
   const revogar = useRevogar(chave);
   const ativa = chave.status === 'active';
   return (
     <>
       <MenuDeAcoes
-        rotulo={`Ações da chave ${chave.nome}`}
+        rotulo={t.acoes(chave.nome)}
         itens={[
-          { rotulo: 'Ver detalhes', icone: 'eye', href: `/chaves/${chave.id}` },
+          { rotulo: t.verDetalhes, icone: 'eye', href: `/chaves/${chave.id}` },
           ...(ativa && podeGerenciar
             ? ([
-                { rotulo: 'Editar escopo', icone: 'pencil', href: `/chaves/${chave.id}/editar` },
-                { rotulo: 'Rotacionar', icone: 'refresh', aoEscolher: () => setRotacao(true) },
+                { rotulo: t.editarEscopo, icone: 'pencil', href: `/chaves/${chave.id}/editar` },
+                { rotulo: t.rotacionar, icone: 'refresh', aoEscolher: () => setRotacao(true) },
                 '-',
-                { rotulo: 'Revogar', icone: 'ban', perigo: true, aoEscolher: revogar },
+                { rotulo: t.revogar, icone: 'ban', perigo: true, aoEscolher: revogar },
               ] as const)
             : []),
         ]}
@@ -149,21 +158,22 @@ export function MenuDaChave({ chave, enderecoDaApi, podeGerenciar }: { chave: Ch
 }
 
 export function BotoesDaChave({ chave, enderecoDaApi }: { chave: ChaveParaAcoes; enderecoDaApi: string }) {
+  const t = useTextos(textosDasChaves).chave;
   const [rotacao, setRotacao] = useState(false);
   const revogar = useRevogar(chave);
   return (
     <>
       <Link className="btn" href={`/chaves/${chave.id}/editar`}>
         <Icone nome="pencil" />
-        Editar escopo
+        {t.editarEscopo}
       </Link>
       <button type="button" className="btn" onClick={() => setRotacao(true)}>
         <Icone nome="refresh" />
-        Rotacionar
+        {t.rotacionar}
       </button>
       <button type="button" className="btn btn--danger" onClick={revogar}>
         <Icone nome="ban" />
-        Revogar
+        {t.revogar}
       </button>
       <DialogoDeRotacao chave={chave} aberto={rotacao} aoFechar={() => setRotacao(false)} enderecoDaApi={enderecoDaApi} />
     </>

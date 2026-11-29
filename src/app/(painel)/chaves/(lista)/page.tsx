@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Estado, Leitura, Leituras, Medidor, Selo, Vazio } from '@/components/pecas';
-import { daqui, dinheiro, ha } from '@/lib/formato';
 import { seloDoProvedor } from '@/lib/selos';
 import { linkPublico } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
@@ -9,7 +8,11 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { listarChaves, type ChaveNaLista } from '@/server/painel/chaves';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
-import { textosDe } from '@/i18n/servidor';
+import { textosDasChaves } from '@/i18n/chaves';
+import { textosComuns } from '@/i18n/comum';
+import { formatoDoPedido, textosDe } from '@/i18n/servidor';
+import type { TextosDasChaves } from '@/i18n/pt/chaves';
+import type { Formato } from '@/lib/formato';
 import { MenuDaChave } from '../acoes-da-chave';
 import { rotuloDosModelos } from '../rotulos';
 import { tituloDaTela } from '../../titulo';
@@ -18,15 +21,15 @@ export const generateMetadata = tituloDaTela('keys');
 
 const DIA = 86_400_000;
 
-function Orcamento({ k }: { k: ChaveNaLista }) {
+function Orcamento({ k, t, dinheiro }: { k: ChaveNaLista; t: TextosDasChaves; dinheiro: Formato['dinheiro'] }) {
   const teto = k.limites.budgetMonthUsd;
-  if (teto == null) return <span className="t-faint t-sm">Sem teto mensal</span>;
-  if (teto === 0) return <span className="t-sm">Só rotas sem custo</span>;
-  return <Medidor rotulo={`${dinheiro(k.gastoNoMesUsd)} de ${dinheiro(teto)}`} usado={(k.gastoNoMesUsd / teto) * 100} />;
+  if (teto == null) return <span className="t-faint t-sm">{t.orcamento.semTeto}</span>;
+  if (teto === 0) return <span className="t-sm">{t.orcamento.soSemCusto}</span>;
+  return <Medidor rotulo={t.orcamento.gastoDeTeto(dinheiro(k.gastoNoMesUsd), dinheiro(teto))} usado={(k.gastoNoMesUsd / teto) * 100} />;
 }
 
 export default async function Chaves() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t, c, { daqui, dinheiro, duracao, ha, plural }] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasChaves), textosDe(textosComuns), formatoDoPedido()]);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const chaves = await listarChaves(agora);
@@ -42,16 +45,16 @@ export default async function Chaves() {
           podeGerenciar && (
             <Link className="btn btn--primary" href="/chaves/nova">
               <Icone nome="plus" />
-              Nova chave
+              {t.lista.nova}
             </Link>
           )
         }
       />
       <Leituras>
-        <Leitura rotulo="Chaves ativas" valor={ativas.length} meta={`${chaves.length - ativas.length} revogada(s) no histórico`} />
-        <Leitura rotulo="Com escopo por conta" valor={ativas.filter((k) => Object.values(k.escopo.providers).some((x) => x.mode !== 'all')).length} meta="escolhem contas específicas" />
-        <Leitura rotulo="Com lista de IP" valor={`${ativas.filter((k) => k.seguranca.ips.length).length}/${ativas.length}`} meta="as demais aceitam qualquer origem" />
-        <Leitura rotulo="Expiram em 30 dias" valor={ativas.filter((k) => k.expiraEm && k.expiraEm.getTime() - agora < 30 * DIA).length} meta="rotação sugerida antes" />
+        <Leitura rotulo={t.lista.leituras.ativas} valor={ativas.length} meta={t.lista.leituras.revogadas(chaves.length - ativas.length)} />
+        <Leitura rotulo={t.lista.leituras.comEscopo} valor={ativas.filter((k) => Object.values(k.escopo.providers).some((x) => x.mode !== 'all')).length} meta={t.lista.leituras.comEscopoMeta} />
+        <Leitura rotulo={t.lista.leituras.comIp} valor={`${ativas.filter((k) => k.seguranca.ips.length).length}/${ativas.length}`} meta={t.lista.leituras.comIpMeta} />
+        <Leitura rotulo={t.lista.leituras.expiram} valor={ativas.filter((k) => k.expiraEm && k.expiraEm.getTime() - agora < 30 * DIA).length} meta={t.lista.leituras.expiramMeta} />
       </Leituras>
       <section className="card">
         {chaves.length ? (
@@ -59,15 +62,15 @@ export default async function Chaves() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Chave</th>
-                  <th>Alcance</th>
-                  <th>Modelos</th>
-                  <th>Orçamento do mês</th>
-                  <th>Último uso</th>
-                  <th>Expira</th>
-                  <th>Estado</th>
+                  <th>{t.lista.colunas.chave}</th>
+                  <th>{t.lista.colunas.alcance}</th>
+                  <th>{t.lista.colunas.modelos}</th>
+                  <th>{t.lista.colunas.orcamento}</th>
+                  <th>{t.lista.colunas.ultimoUso}</th>
+                  <th>{t.lista.colunas.expira}</th>
+                  <th>{t.lista.colunas.estado}</th>
                   <th>
-                    <span className="sr-only">Ações</span>
+                    <span className="sr-only">{c.acoes}</span>
                   </th>
                 </tr>
               </thead>
@@ -88,18 +91,18 @@ export default async function Chaves() {
                     <td>
                       <div className="chip-list">
                         {k.porProvedor.map((p) => (
-                          <span key={p.id} className="chip reach-chip" title={`${p.nome}: ${p.todas ? 'todas as contas' : `${p.alcancadas} de ${p.total} contas`}`}>
+                          <span key={p.id} className="chip reach-chip" title={p.todas ? t.lista.alcance.todasAsContas(p.nome) : t.lista.alcance.contasAlcancadas(p.nome, p.alcancadas, p.total)}>
                             <Selo selo={seloDoProvedor(p)} tamanho="sm" />
-                            {p.todas ? 'todas' : `${p.alcancadas}/${p.total}`}
+                            {p.todas ? t.lista.alcance.todas : `${p.alcancadas}/${p.total}`}
                           </span>
                         ))}
-                        {!k.porProvedor.length && <span className="t-sm t-stop">nenhuma conta</span>}
+                        {!k.porProvedor.length && <span className="t-sm t-stop">{t.lista.alcance.nenhuma}</span>}
                       </div>
-                      {k.escopo.clientSelect && <span className="t-xs t-faint">seletor do cliente liberado</span>}
+                      {k.escopo.clientSelect && <span className="t-xs t-faint">{t.lista.alcance.seletorLiberado}</span>}
                     </td>
-                    <td className="t-sm">{rotuloDosModelos(k.modelos)}</td>
+                    <td className="t-sm">{rotuloDosModelos(k.modelos, t, c, plural)}</td>
                     <td className="td-quota">
-                      <Orcamento k={k} />
+                      <Orcamento k={k} t={t} dinheiro={dinheiro} />
                     </td>
                     <td className="t-sm t-nowrap">
                       <span className="cell-main">
@@ -108,14 +111,14 @@ export default async function Chaves() {
                       </span>
                     </td>
                     <td className="t-sm t-nowrap">
-                      {k.status === 'revoked' ? <span className="t-faint">—</span> : k.expiraEm ? k.expiraEm.getTime() < agora ? <span className="t-stop">expirou</span> : daqui(k.expiraEm, agora) : <span className="t-caution">nunca</span>}
-                      {k.anteriorValeAte && <span className="t-xs t-faint"> · valor anterior até {daqui(k.anteriorValeAte, agora).replace('em ', '')}</span>}
+                      {k.status === 'revoked' ? <span className="t-faint">—</span> : k.expiraEm ? k.expiraEm.getTime() < agora ? <span className="t-stop">{t.lista.expirou}</span> : daqui(k.expiraEm, agora) : <span className="t-caution">{c.nunca}</span>}
+                      {k.anteriorValeAte && <span className="t-xs t-faint"> · {t.lista.valorAnterior(duracao(k.anteriorValeAte.getTime() - agora))}</span>}
                     </td>
                     <td>
                       {k.status === 'active' ? (
-                        <Estado lamp="go">Ativa</Estado>
+                        <Estado lamp="go">{t.estado.ativa}</Estado>
                       ) : (
-                        <Estado lamp="stop">Revogada</Estado>
+                        <Estado lamp="stop">{t.estado.revogada}</Estado>
                       )}
                     </td>
                     <td className="min">
@@ -128,11 +131,11 @@ export default async function Chaves() {
           </div>
         ) : (
           <div className="card__body">
-            <Vazio icone="key" titulo="Nenhuma chave ainda" texto="Crie a primeira chave e aponte seus clientes (Claude Code, Codex, Cursor) para o roteador.">
+            <Vazio icone="key" titulo={t.lista.vazio.titulo} texto={t.lista.vazio.texto}>
               {podeGerenciar && (
                 <Link className="btn btn--primary" href="/chaves/nova">
                   <Icone nome="plus" />
-                  Nova chave
+                  {t.lista.nova}
                 </Link>
               )}
             </Vazio>
@@ -140,7 +143,7 @@ export default async function Chaves() {
         )}
         <div className="card__foot">
           <Icone nome="lock" />
-          <span>O roteador guarda só o hash de cada chave (HMAC-SHA-256 com segredo do cofre). O valor completo aparece uma única vez, na criação ou na rotação.</span>
+          <span>{t.lista.rodape}</span>
         </div>
       </section>
     </div>

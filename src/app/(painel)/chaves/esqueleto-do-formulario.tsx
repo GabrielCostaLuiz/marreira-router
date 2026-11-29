@@ -2,6 +2,9 @@
 // verdade e o resumo "Alcance desta chave" ao lado. A lista de provedores vem do banco: linhas em osso.
 import type { ReactNode } from 'react';
 import { EsqueletoDeBotao, EsqueletoDeCampos, Osso } from '@/components/esqueleto';
+import { textosDasChaves } from '@/i18n/chaves';
+import { textosComuns } from '@/i18n/comum';
+import { textosDe } from '@/i18n/servidor';
 
 function Cartao({ titulo, descricao, children }: { titulo: string; descricao?: string; children: ReactNode }) {
   return (
@@ -17,16 +20,17 @@ function Cartao({ titulo, descricao, children }: { titulo: string; descricao?: s
   );
 }
 
-export function EsqueletoDoFormularioDaChave() {
+export async function EsqueletoDoFormularioDaChave() {
+  const [{ formulario: f }, c] = await Promise.all([textosDe(textosDasChaves), textosDe(textosComuns)]);
   return (
     <div className="key-form">
       <div className="stack-6">
-        <Cartao titulo="Identificação">
+        <Cartao titulo={f.identificacao.titulo}>
           <div className="form-grid">
-            <EsqueletoDeCampos campos={[{ rotulo: 'Nome', dica: 1 }, 'Responsável']} />
+            <EsqueletoDeCampos campos={[{ rotulo: c.nome, dica: 1 }, f.identificacao.responsavel]} />
           </div>
         </Cartao>
-        <Cartao titulo="Contas que a chave alcança" descricao="Por provedor: nenhuma, todas, contas escolhidas ou por etiqueta. Some pools, se quiser.">
+        <Cartao titulo={f.contas.titulo} descricao={f.contas.texto}>
           <div className="scope-list">
             {[0, 1, 2, 3].map((i) => (
               <Osso key={i} bloco altura={66} />
@@ -34,25 +38,25 @@ export function EsqueletoDoFormularioDaChave() {
           </div>
           <Osso bloco altura={79} />
         </Cartao>
-        <Cartao titulo="Modelos e combos" descricao="Dentro das contas alcançadas, o que pode ser pedido.">
+        <Cartao titulo={f.modelos.titulo} descricao={f.modelos.texto}>
           <Osso largura={360} altura={40} redondo />
-          <EsqueletoDeCampos campos={[{ rotulo: 'Modelo fixo', dica: 1 }]} />
+          <EsqueletoDeCampos campos={[{ rotulo: f.modelos.fixo, dica: 1 }]} />
         </Cartao>
-        <Cartao titulo="Limites" descricao="Em branco, não limita.">
+        <Cartao titulo={f.limites.titulo} descricao={f.limites.texto}>
           <div className="form-grid">
-            <EsqueletoDeCampos campos={['Requisições por minuto', 'Tokens por minuto', 'Requisições simultâneas', 'Teto por dia (US$)', { rotulo: 'Teto por mês (US$)', dica: 1 }, 'Ao atingir o teto']} />
+            <EsqueletoDeCampos campos={[f.limites.rpm, f.limites.tpm, f.limites.simultaneas, f.limites.tetoDia, { rotulo: f.limites.tetoMes, dica: 1 }, f.limites.aoAtingir]} />
           </div>
         </Cartao>
-        <Cartao titulo="Segurança">
-          <EsqueletoDeCampos campos={['Expira em', { rotulo: 'IPs e redes permitidos', area: true, dica: 1 }]} />
+        <Cartao titulo={f.seguranca.titulo}>
+          <EsqueletoDeCampos campos={[f.seguranca.expiraEm, { rotulo: f.seguranca.ips, area: true, dica: 1 }]} />
         </Cartao>
       </div>
       <aside className="key-aside">
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Alcance desta chave</h2>
-              <p>Atualiza enquanto você marca.</p>
+              <h2>{f.resumo.titulo}</h2>
+              <p>{f.resumo.texto}</p>
             </div>
           </div>
           <div className="card__body">
