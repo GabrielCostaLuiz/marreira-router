@@ -3,9 +3,11 @@
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import { Casca } from '@/components/casca/casca';
+import { textosDosPapeis } from '@/i18n/papeis';
+import { textosDe } from '@/i18n/servidor';
 import { COOKIE_DO_MENU_RECOLHIDO, COOKIE_DO_TEMA, temaValido } from '@/lib/tema';
 import { urlPublica } from '@/lib/url';
-import { PAPEIS, pode } from '@/server/auth/papeis';
+import { pode } from '@/server/auth/papeis';
 import { exigirSessao } from '@/server/auth/sessao';
 import pacote from '../../../package.json';
 import { TELAS } from './navegacao';
@@ -16,9 +18,10 @@ export const dynamic = 'force-dynamic';
 export default async function LayoutDoPainel({ children }: { children: ReactNode }) {
   const usuario = await exigirSessao();
   const biscoitos = await cookies();
+  const papeis = await textosDe(textosDosPapeis);
   return (
     <Casca
-      usuario={{ nome: usuario.nome, email: usuario.email, papelRotulo: PAPEIS[usuario.papel].rotulo, doisFatores: usuario.doisFatores }}
+      usuario={{ nome: usuario.nome, email: usuario.email, papelRotulo: papeis[usuario.papel].rotulo, doisFatores: usuario.doisFatores }}
       telasVisiveis={TELAS.filter((t) => pode(usuario.papel, t.permissao)).map((t) => t.id)}
       enderecoDaApi={new URL(urlPublica()).host}
       versao={pacote.version}

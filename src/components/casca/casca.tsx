@@ -1,15 +1,20 @@
 'use client';
 // Casca do painel (o `shell.js` do protótipo): trilho de áreas, menu da área, topo com migalhas, busca (Ctrl+K),
-// endereço da API e menu da conta, mais tema claro/escuro. Caminhos e rótulos vêm de `navegacao.ts`.
+// endereço da API e menu da conta (com a troca de idioma), mais tema claro/escuro. Os caminhos vêm de `navegacao.ts`
+// e os textos, do dicionário (`src/i18n/pt/casca.ts`).
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AREAS, areaDa, telaDoCaminho, type Tela } from '@/app/(painel)/navegacao';
+import { AREAS, areaDa, caminhoDa, telaDoCaminho, type Tela } from '@/app/(painel)/navegacao';
 import { Dialogo } from '@/components/dialogo';
 import { semResposta, tentar } from '@/components/envio';
 import { Icone, Marca, type NomeDoIcone } from '@/components/icone';
 import { useResultado } from '@/components/resultado';
 import { aplicarTema, temaAtual } from '@/components/tema-cliente';
+import { textosDaCasca } from '@/i18n/casca';
+import { useIdioma, useTextos, useTrocarIdioma } from '@/i18n/cliente';
+import { IDIOMAS, NOME_DO_IDIOMA } from '@/i18n/idioma';
+import type { TextosDaCasca } from '@/i18n/pt/casca';
 import { authCliente } from '@/lib/auth-cliente';
 import { COOKIE_DO_MENU_RECOLHIDO, type Tema } from '@/lib/tema';
 
@@ -26,7 +31,7 @@ const iniciais = (nome: string) =>
 
 type Comando = { grupo: string; rotulo: string; icone: NomeDoIcone; dica?: string; caminho?: string; executar?: () => void };
 
-function Paleta({ aberta, aoFechar, comandos, navegar }: { aberta: boolean; aoFechar: () => void; comandos: Comando[]; navegar: (caminho: string) => void }) {
+function Paleta({ aberta, aoFechar, comandos, navegar, t }: { aberta: boolean; aoFechar: () => void; comandos: Comando[]; navegar: (caminho: string) => void; t: TextosDaCasca['paleta'] }) {
   const [busca, setBusca] = useState('');
   const [sel, setSel] = useState(0);
   const campo = useRef<HTMLInputElement>(null);
@@ -54,11 +59,11 @@ function Paleta({ aberta, aoFechar, comandos, navegar }: { aberta: boolean; aoFe
         <label className="cmdk__input">
           <Icone nome="search" />
           <span className="sr-only" id="cmdk-rotulo">
-            Buscar
+            {t.buscar}
           </span>
           <input
             ref={campo}
-            placeholder="Buscar tela ou ação…"
+            placeholder={t.campo}
             autoComplete="off"
             spellCheck={false}
             value={busca}
@@ -100,8 +105,8 @@ function Paleta({ aberta, aoFechar, comandos, navegar }: { aberta: boolean; aoFe
           ) : (
             <div className="empty">
               <Icone nome="search" />
-              <strong>Nada encontrado</strong>
-              <p>Tente o nome de uma tela, como “combos” ou “chaves”.</p>
+              <strong>{t.nadaEncontrado}</strong>
+              <p>{t.dica}</p>
             </div>
           )}
         </div>
@@ -110,7 +115,9 @@ function Paleta({ aberta, aoFechar, comandos, navegar }: { aberta: boolean; aoFe
   );
 }
 
-function MenuDaConta({ usuario, aoSair }: { usuario: UsuarioDaCasca; aoSair: () => void }) {
+function MenuDaConta({ usuario, aoSair, t }: { usuario: UsuarioDaCasca; aoSair: () => void; t: TextosDaCasca['conta'] }) {
+  const idioma = useIdioma();
+  const trocarIdioma = useTrocarIdioma();
   const [aberto, setAberto] = useState(false);
   const ancora = useRef<HTMLDivElement>(null);
 
@@ -131,20 +138,44 @@ function MenuDaConta({ usuario, aoSair }: { usuario: UsuarioDaCasca; aoSair: () 
 
   return (
     <div className="menu-anchor" ref={ancora}>
-      <button type="button" className="user-btn" aria-haspopup="menu" aria-expanded={aberto} aria-controls="menu-da-conta" aria-label={`Conta: ${usuario.nome}`} onClick={() => setAberto((a) => !a)}>
+      <button type="button" className="user-btn" aria-haspopup="menu" aria-expanded={aberto} aria-controls="menu-da-conta" aria-label={t.rotulo(usuario.nome)} onClick={() => setAberto((a) => !a)}>
         <span className="avatar">{iniciais(usuario.nome)}</span>
       </button>
       <div className="menu" id="menu-da-conta" role="menu" hidden={!aberto}>
         <div className="menu__label">
           <strong className="user-name">{usuario.nome}</strong>
           <span className="t-xs t-faint">
-            {usuario.papelRotulo} · {usuario.doisFatores ? '2FA ativo' : '2FA desligado'}
+            {usuario.papelRotulo} · {usuario.doisFatores ? t.doisFatoresAtivo : t.doisFatoresDesligado}
           </span>
         </div>
         <div className="menu__sep" />
-        <Link className="menu__item" role="menuitem" href="/seguranca" onClick={() => setAberto(false)}>
-          Segurança da conta
+        <Link className="menu__item" role="menuitem" href={caminhoDa('security')} onClick={() => setAberto(false)}>
+          {t.seguranca}
         </Link>
+        <div className="menu__sep" />
+        {/* Cada nome no próprio idioma, com o `lang` dele: o leitor de tela pronuncia certo. */}
+        <div role="group" aria-labelledby="menu-da-conta-idioma">
+          <div className="menu__label t-xs t-faint" id="menu-da-conta-idioma">
+            {t.idioma}
+          </div>
+          {IDIOMAS.map((i) => (
+            <button
+              key={i}
+              type="button"
+              className="menu__item"
+              role="menuitemradio"
+              aria-checked={i === idioma}
+              lang={i}
+              onClick={() => {
+                setAberto(false);
+                if (i !== idioma) trocarIdioma(i);
+              }}
+            >
+              <span className="grow">{NOME_DO_IDIOMA[i]}</span>
+              {i === idioma ? <Icone nome="check" /> : null}
+            </button>
+          ))}
+        </div>
         <div className="menu__sep" />
         <button
           type="button"
@@ -155,7 +186,7 @@ function MenuDaConta({ usuario, aoSair }: { usuario: UsuarioDaCasca; aoSair: () 
             aoSair();
           }}
         >
-          Sair
+          {t.sair}
         </button>
       </div>
     </div>
@@ -182,6 +213,9 @@ export function Casca({
   const caminho = usePathname();
   const roteador = useRouter();
   const { avisar } = useResultado();
+  const t = useTextos(textosDaCasca);
+  const idioma = useIdioma();
+  const trocarIdioma = useTrocarIdioma();
   // O menu do celular fica aberto só no caminho em que foi aberto: navegar fecha sem efeito nenhum.
   const [menuAbertoEm, setMenuAbertoEm] = useState<string | null>(null);
   const menuAberto = menuAbertoEm === caminho;
@@ -194,7 +228,8 @@ export function Casca({
   const visivel = useCallback((t: Tela) => telasVisiveis.includes(t.id), [telasVisiveis]);
   const areas = useMemo(() => AREAS.map((a) => ({ ...a, telas: a.telas.filter(visivel) })).filter((a) => a.telas.length), [visivel]);
   const tela = telaDoCaminho(caminho);
-  const area = areas.find((a) => a.grupo === areaDa(tela).grupo) ?? areas[0];
+  const area = areas.find((a) => a.id === areaDa(tela).id) ?? areas[0];
+  const daArea = area ? t.areas[area.id] : null;
 
   useEffect(() => {
     document.body.classList.toggle('is-side-collapsed', recolhido);
@@ -227,16 +262,17 @@ export function Casca({
 
   const comandos = useMemo<Comando[]>(
     () => [
-      ...areas.flatMap((a) => a.telas.map((t) => ({ grupo: 'Ir para', rotulo: t.rotulo, icone: t.icone, caminho: t.caminho, dica: a.grupo }))),
-      { grupo: 'Ações', rotulo: 'Alternar tema claro/escuro', icone: 'sun', executar: alternarTema },
+      ...areas.flatMap((a) => a.telas.map((x) => ({ grupo: t.paleta.irPara, rotulo: t.telas[x.id], icone: x.icone, caminho: x.caminho, dica: t.areas[a.id].grupo }))),
+      { grupo: t.paleta.acoes, rotulo: t.paleta.alternarTema, icone: 'sun', executar: alternarTema },
+      ...IDIOMAS.filter((i) => i !== idioma).map((i): Comando => ({ grupo: t.paleta.acoes, rotulo: t.paleta.usarIdioma(NOME_DO_IDIOMA[i]), icone: 'globe', executar: () => trocarIdioma(i) })),
     ],
-    [areas, alternarTema],
+    [areas, alternarTema, t, idioma, trocarIdioma],
   );
 
   async function sair() {
     // Sem resposta, a sessão continua aberta no servidor: avisa, em vez de ir para a entrada como se tivesse saído.
     const r = await tentar(() => authCliente.signOut());
-    if (semResposta(r)) return avisar('Não foi possível sair: o servidor não respondeu. Tente de novo.', 'stop');
+    if (semResposta(r)) return avisar(t.saida.semResposta, 'stop');
     roteador.replace('/entrar');
     roteador.refresh();
   }
@@ -244,53 +280,53 @@ export function Casca({
   return (
     <>
       <div className="app">
-        <nav className="rail" aria-label="Áreas do painel">
-          <Link className="rail__brand" href="/" aria-label="Marreira Router, visão geral">
+        <nav className="rail" aria-label={t.trilho.rotulo}>
+          <Link className="rail__brand" href="/" aria-label={t.trilho.marca}>
             <Marca />
           </Link>
           <div className="rail__areas">
             {areas.map((a) => (
-              <Link key={a.grupo} className="rail__item" href={a.telas[0]?.caminho ?? '/'} aria-current={a === area ? 'true' : undefined} title={`${a.grupo}: ${a.descricao}`}>
+              <Link key={a.id} className="rail__item" href={a.telas[0]?.caminho ?? '/'} aria-current={a === area ? 'true' : undefined} title={t.trilho.dicaDaArea(t.areas[a.id].grupo, t.areas[a.id].descricao)}>
                 <span className="rail__icon">
                   <Icone nome={a.icone} />
                 </span>
-                <span>{a.curto}</span>
+                <span>{t.areas[a.id].curto}</span>
               </Link>
             ))}
           </div>
           <div className="rail__foot">
-            <button type="button" className="rail__btn" onClick={alternarTema} aria-label={tema === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}>
+            <button type="button" className="rail__btn" onClick={alternarTema} aria-label={tema === 'dark' ? t.trilho.usarTemaClaro : t.trilho.usarTemaEscuro}>
               <span className="rail__icon">
                 <Icone nome={tema === 'dark' ? 'sun' : 'moon'} />
               </span>
-              <span>{tema === 'dark' ? 'Claro' : 'Escuro'}</span>
+              <span>{tema === 'dark' ? t.trilho.claro : t.trilho.escuro}</span>
             </button>
           </div>
         </nav>
 
         <div className="frame">
-          <aside className="sidebar" aria-label="Menu da área">
+          <aside className="sidebar" aria-label={t.menu.rotulo}>
             <div className="sidebar__head">
               <div className="sidebar__title">
-                <strong>{area?.grupo}</strong>
-                <span>{area?.descricao}</span>
+                <strong>{daArea?.grupo}</strong>
+                <span>{daArea?.descricao}</span>
               </div>
               <button
                 type="button"
                 className="btn btn--ghost btn--icon btn--sm"
-                aria-label="Recolher o menu"
-                title="Recolher o menu"
+                aria-label={t.menu.recolher}
+                title={t.menu.recolher}
                 onClick={() => (estreito() ? setMenuAberto(false) : recolher(true))}
               >
                 <Icone nome="sidebar" />
               </button>
             </div>
-            <nav className="sidebar__nav" aria-label="Telas da área">
+            <nav className="sidebar__nav" aria-label={t.menu.telasDaArea}>
               <div className="nav-group">
-                {area?.telas.map((t) => (
-                  <Link key={t.id} className="nav-item" href={t.caminho} aria-current={t.id === tela?.id ? 'page' : undefined}>
-                    <Icone nome={t.icone} />
-                    <span>{t.rotulo}</span>
+                {area?.telas.map((x) => (
+                  <Link key={x.id} className="nav-item" href={x.caminho} aria-current={x.id === tela?.id ? 'page' : undefined}>
+                    <Icone nome={x.icone} />
+                    <span>{t.telas[x.id]}</span>
                   </Link>
                 ))}
               </div>
@@ -298,7 +334,7 @@ export function Casca({
             <div className="sidebar__foot">
               <div className="row">
                 <span className="lamp lamp--go lamp--pulse" aria-hidden="true" />
-                <span>Roteando</span>
+                <span>{t.menu.roteando}</span>
                 <span>v{versao}</span>
               </div>
             </div>
@@ -306,38 +342,38 @@ export function Casca({
 
           <div className="main">
             <header className="topbar">
-              <button type="button" className="btn btn--ghost btn--icon topbar__menu" aria-label="Mostrar o menu" onClick={() => (estreito() ? setMenuAberto((m) => !m) : recolher(false))}>
+              <button type="button" className="btn btn--ghost btn--icon topbar__menu" aria-label={t.menu.mostrar} onClick={() => (estreito() ? setMenuAberto((m) => !m) : recolher(false))}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
               </button>
-              <nav className="crumbs" aria-label="Você está em">
-                <span>{area?.grupo}</span>
+              <nav className="crumbs" aria-label={t.topo.voceEstaEm}>
+                <span>{daArea?.grupo}</span>
                 <Icone nome="chevron-right" />
-                <strong>{tela?.rotulo ?? 'Página'}</strong>
+                <strong>{tela ? t.telas[tela.id] : t.topo.pagina}</strong>
               </nav>
               <div className="topbar__spacer" />
-              <button type="button" className="search-trigger" aria-label="Buscar ou ir para (Ctrl+K)" onClick={() => setPaleta(true)}>
+              <button type="button" className="search-trigger" aria-label={t.topo.buscarComAtalho} onClick={() => setPaleta(true)}>
                 <Icone nome="search" />
-                <span className="search-trigger__text">Buscar ou ir para…</span>
+                <span className="search-trigger__text">{t.topo.buscar}</span>
                 <kbd>Ctrl K</kbd>
               </button>
               <button
                 type="button"
                 className="endpoint-pill"
-                title="Copiar o endereço da API"
+                title={t.topo.copiarOEndereco}
                 onClick={() =>
                   navigator.clipboard?.writeText(`${window.location.origin}/v1`).then(
-                    () => avisar('Endereço da API copiado.'),
-                    () => avisar('Não consegui copiar o endereço.', 'stop'),
+                    () => avisar(t.topo.enderecoCopiado),
+                    () => avisar(t.topo.naoCopiou, 'stop'),
                   )
                 }
               >
                 <span className="lamp lamp--go lamp--pulse" aria-hidden="true" />
                 <span className="endpoint-pill__addr">{enderecoDaApi}</span>
-                <span className="sr-only">Copiar endereço da API</span>
+                <span className="sr-only">{t.topo.copiarEndereco}</span>
               </button>
-              <MenuDaConta usuario={usuario} aoSair={() => setConfirmarSaida(true)} />
+              <MenuDaConta usuario={usuario} aoSair={() => setConfirmarSaida(true)} t={t.conta} />
             </header>
             <main className="view" id="view" tabIndex={-1}>
               {children}
@@ -347,21 +383,21 @@ export function Casca({
       </div>
       <div className="scrim" onClick={() => setMenuAberto(false)} />
 
-      <Paleta aberta={paleta} aoFechar={() => setPaleta(false)} comandos={comandos} navegar={(c) => roteador.push(c)} />
+      <Paleta aberta={paleta} aoFechar={() => setPaleta(false)} comandos={comandos} navegar={(c) => roteador.push(c)} t={t.paleta} />
 
       <Dialogo aberto={confirmarSaida} aoFechar={() => setConfirmarSaida(false)} rotuloId="dlg-sair">
         <header className="dlg__head">
           <div className="grow">
-            <h2 id="dlg-sair">Sair do painel?</h2>
-            <p>Sua sessão neste navegador termina agora. O roteador continua atendendo as requisições normalmente.</p>
+            <h2 id="dlg-sair">{t.saida.titulo}</h2>
+            <p>{t.saida.texto}</p>
           </div>
         </header>
         <footer className="dlg__foot">
           <button type="button" className="btn" onClick={() => setConfirmarSaida(false)} autoFocus>
-            Cancelar
+            {t.saida.cancelar}
           </button>
           <button type="button" className="btn btn--primary" onClick={sair}>
-            Sair
+            {t.saida.sair}
           </button>
         </footer>
       </Dialogo>
