@@ -3,6 +3,7 @@
 // invalida a foto do proxy (o executor lê os padrões dela). Só aparece aqui o que tem efeito de verdade.
 import { z } from 'zod';
 import { esquemaConfiguracao, esquemaEstrategia, esquemaTempoLimiteS, type Configuracao } from '@/engine/esquemas';
+import { IDIOMAS, type Idioma } from '@/i18n/idioma';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 import { invalidarFoto } from '@/server/foto';
@@ -18,6 +19,7 @@ export function fusoValido(fuso: string): boolean {
 }
 
 export const esquemaGeral = z.object({
+  idioma: z.enum(IDIOMAS, 'idioma desconhecido'),
   fuso: z.string().trim().min(1).refine(fusoValido, 'fuso horário desconhecido'),
   // Mínimo de 7: a Visão geral mostra 7 dias e leria um buraco com menos.
   retencaoDias: z.number().int('retenção em dias inteiros').min(7, 'retenção entre 7 e 365 dias').max(365, 'retenção entre 7 e 365 dias'),
@@ -48,14 +50,20 @@ async function gravar(config: Configuracao): Promise<void> {
   invalidarFoto();
 }
 
-const geralDe = (c: Configuracao): Geral => ({ fuso: c.prefs.tz, retencaoDias: c.security.retentionDays, travaApos: c.security.lockoutAfter });
+const geralDe = (c: Configuracao): Geral => ({ idioma: c.prefs.idioma, fuso: c.prefs.tz, retencaoDias: c.security.retentionDays, travaApos: c.security.lockoutAfter });
 const padroesDe = (c: Configuracao): Padroes => ({ estrategia: c.defaults.strategy, timeoutS: c.defaults.timeoutS, esperaMaximaMin: c.defaults.cooldownMaxMin, keepAliveS: c.defaults.keepAliveS });
 
 export async function salvarGeral(d: Geral, ator: Ator): Promise<void> {
   const { config } = await ler();
   const antes = geralDe(config);
-  await gravar({ ...config, prefs: { ...config.prefs, tz: d.fuso }, security: { ...config.security, retentionDays: d.retencaoDias, lockoutAfter: d.travaApos } });
+  await gravar({ ...config, prefs: { ...config.prefs, tz: d.fuso, idioma: d.idioma }, security: { ...config.security, retentionDays: d.retencaoDias, lockoutAfter: d.travaApos } });
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'configuracoes.gerais', alvo: 'instancia', ip: ator.ip, antes, depois: d });
+}
+
+/** O idioma da instância, fora do formulário: gravado no primeiro acesso com o de quem a criou. */
+export async function definirIdiomaDaInstancia(idioma: Idioma): Promise<void> {
+  const { config } = await ler();
+  await gravar({ ...config, prefs: { ...config.prefs, idioma } });
 }
 
 export async function salvarPadroes(d: Padroes, ator: Ator): Promise<void> {
