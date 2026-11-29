@@ -108,6 +108,8 @@ classes do protótipo.
   e `global-error.tsx` da raiz cobrem o resto. No Next 16.3+ a prop é `retry` (o `reset` só limpa, sem buscar de novo).
 - **`.card` não tem respiro próprio**: o conteúdo vai em `card__head` + `card__body`. Linha com botões leva
   `row-wrap` (sem ele, "Desligar" estourou 70 px a 360 px de largura).
+- **`<legend>` não é item flex**: o `gap` do fieldset não chega a ele e o rótulo do grupo saía colado (0 px) no que vem
+  embaixo. A distância é `margin-bottom` no `marreira.css`, por classe de fieldset (guard `legenda.test.ts`).
 - **`views.css` carrega DEPOIS do `marreira.css`** (o layout do painel o importa): regra nossa que corrige uma classe do
   protótipo precisa de especificidade maior (`.dlg .cond-row`), senão perde o empate em silêncio.
 - **Navegação instantânea (27/11/2026).** Sem `loading.tsx`, o Next não pré-carrega página dinâmica e o clique ficava parado

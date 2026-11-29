@@ -480,3 +480,10 @@ a.tab { text-decoration: none; }
   .stages .stage .field .seg { align-self: stretch; border-radius: var(--radius); overflow-x: visible; }
   .stages .stage .field .seg label { flex: 1 1 0; min-width: 0; height: auto; min-height: 44px; padding: 4px; border-radius: 10px; font-size: var(--fs-xs); white-space: normal; text-align: center; line-height: 1.2; }
 }
+
+/* ---------- Rótulo de grupo (<legend>) ----------
+   <legend> não é item flex: o gap do fieldset não chega a ele, e o padding de cima entra DEPOIS dele. Sem isto o rótulo
+   sai colado no que vem embaixo. Fieldset novo com legend ganha a linha dele aqui (guard: legenda.test.ts). */
+fieldset.field > legend { margin-bottom: 7px; }
+.stages .stage__gate { margin-top: var(--sp-4); padding-top: 0; }
+.stages .stage__gate > legend { margin-bottom: var(--sp-2); }
