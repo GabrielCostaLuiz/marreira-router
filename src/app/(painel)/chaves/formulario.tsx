@@ -31,6 +31,11 @@ export type ChaveInicial = {
 
 type ModoNoProvedor = 'none' | 'all' | 'selected' | 'tag';
 type NoProvedor = { modo: ModoNoProvedor; contas: string[]; tag: string; incluirNovas: boolean };
+/**
+ * O estado nasce da lista de provedores de quando a tela abriu. Um provedor conectado depois (por outra pessoa) chega
+ * no próximo `refresh` da página sem entrada aqui: vale "sem acesso", em vez de a tela quebrar lendo `undefined`.
+ */
+const SEM_ACESSO: NoProvedor = { modo: 'none', contas: [], tag: '', incluirNovas: true };
 
 const VALIDADES = [
   ['7', '7 dias'],
@@ -110,7 +115,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
   const numero = (s: string) => (s.trim() === '' ? null : Number(s));
 
   function mudarProvedor(id: string, parte: Partial<NoProvedor>) {
-    setPorProvedor((atual) => ({ ...atual, [id]: { ...(atual[id] as NoProvedor), ...parte } }));
+    setPorProvedor((atual) => ({ ...atual, [id]: { ...(atual[id] ?? SEM_ACESSO), ...parte } }));
   }
   const alternar = (lista: string[], item: string) => (lista.includes(item) ? lista.filter((x) => x !== item) : [...lista, item]);
 
@@ -192,7 +197,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
             {dados.provedores.length ? (
               <div className="scope-list">
                 {dados.provedores.map((p) => {
-                  const e = porProvedor[p.id] as NoProvedor;
+                  const e = porProvedor[p.id] ?? SEM_ACESSO;
                   const tags = [...new Set(p.contas.flatMap((c) => c.tags))];
                   const modos: Array<[ModoNoProvedor, string]> = [
                     ['none', 'Sem acesso'],
