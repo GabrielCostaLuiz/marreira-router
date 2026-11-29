@@ -407,6 +407,22 @@ describe('messages (Claude Code)', () => {
     expect(texto).not.toContain('fora do escopo');
   });
 
+  it('o arquivo que a primeira conta não lê chega inteiro à segunda', async () => {
+    // O motor tira do corpo a mídia que o modelo não lê, e muda as mensagens no lugar: se as tentativas dividissem o
+    // mesmo corpo, a segunda conta receberia o pedido já sem a imagem e sem o PDF.
+    await db().provider.update({ where: { id: 'fb' }, data: { models: ['modelo-a', 'claude-opus-5-5'] } });
+    await db().comboStage.updateMany({ where: { comboId: 'combo-x', position: 1 }, data: { model: 'claude-opus-5-5' } });
+    invalidarFoto();
+    const imagem = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } };
+    const pdf = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } };
+    const r = await messages(pedir('/v1/messages', { model: 'combo-x', max_tokens: 10, messages: [{ role: 'user', content: [imagem, pdf, { type: 'text', text: 'o que é isto?' }] }] }));
+    expect(r.status, await r.text()).toBe(200);
+    expect([provedor.pedidos[0]!.corpo.model, provedor.pedidos.at(-1)!.corpo.model]).toEqual(['erro-500', 'claude-opus-5-5']);
+    const chegou = JSON.stringify(provedor.pedidos.at(-1)!.corpo.messages);
+    expect(chegou).toContain(imagem.source.data);
+    expect(chegou).toContain(pdf.source.data);
+  });
+
   it('erro e rastro saem no idioma da instância; o código é o mesmo', async () => {
     await db().settings.update({ where: { id: 1 }, data: { data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 }, prefs: { idioma: 'en' } } } });
     invalidarFoto();

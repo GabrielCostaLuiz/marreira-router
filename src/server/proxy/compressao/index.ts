@@ -13,7 +13,7 @@ import { copiasDe, podeApontar, ponteiro } from './dedupe';
 import { BLOCO_MAXIMO_SEM_PERDA, ETAPAS, VERSAO, type Etapa } from './etapas';
 import { chaveDoBloco, guardarNoCache, lerDoCache, type BlocoComprimido } from './lru';
 
-export { aplicarEdicoes, copiaParaInjetar, type Edicao } from './blocos';
+export { aplicarEdicoes, copiaDasMensagens, type Edicao } from './blocos';
 
 const log = logDaArea('compressao');
 

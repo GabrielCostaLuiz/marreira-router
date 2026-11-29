@@ -46,7 +46,7 @@ import {
   type UsoDeTokens,
 } from '@/upstream';
 import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
-import { aplicarEdicoes, comprimirCorpo, type ResultadoDaCompressao } from './compressao';
+import { aplicarEdicoes, comprimirCorpo, copiaDasMensagens, type ResultadoDaCompressao } from './compressao';
 import { compressaoParaORegistro, type CompressaoDaTentativa } from './compressao/economia';
 import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais, motivoDaCredencial } from './credenciais';
 import { comKeepAlive } from './keepalive';
@@ -497,8 +497,11 @@ function passoDaCompressao(c: CompressaoDaTentativa | null, idioma: Idioma): Pas
   return { tipo: 'compressao', estado: 'info', titulo: t.rastro.titulo[modo], detalhe: modo === 'observar' && tirados ? `${detalhe}. ${t.rastro.soObservou}` : detalhe };
 }
 
-/** O corpo que vai à conta. Cópia de caminho: o motor muda mensagens por dentro, e a próxima conta parte do original. */
-const corpoDaTentativa = (ctx: Contexto, c: CompressaoDaTentativa | null) => (c?.resultado && c.politica.modo === 'aplicar' ? aplicarEdicoes(ctx.corpo, c.resultado.edicoes) : ctx.corpo);
+/** O corpo que vai à conta: sempre uma cópia das mensagens (o motor as muda por dentro, e a próxima conta parte do original). */
+function corpoDaTentativa(ctx: Contexto, c: CompressaoDaTentativa | null): Record<string, unknown> {
+  const copia = copiaDasMensagens(ctx.corpo);
+  return c?.resultado && c.politica.modo === 'aplicar' ? aplicarEdicoes(copia, c.resultado.edicoes) : copia;
+}
 
 async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlanejado, compressao: CompressaoDaTentativa | null, n: number): Promise<Resultado> {
   return chamarConta({
