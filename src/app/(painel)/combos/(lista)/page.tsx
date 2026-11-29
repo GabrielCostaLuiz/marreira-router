@@ -1,30 +1,29 @@
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Vazio } from '@/components/pecas';
-import { num, pct } from '@/lib/formato';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { listarCombos, type ComboNaLista } from '@/server/painel/combos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
-import { textosDe } from '@/i18n/servidor';
+import { textosDosCombos } from '@/i18n/combos';
+import { textosComuns } from '@/i18n/comum';
+import type { TextosDosCombos } from '@/i18n/pt/combos';
+import { formatoDoPedido, textosDe } from '@/i18n/servidor';
 import { AtivoDoCombo, MenuDoCombo } from '../linha';
-import { TIPOS_DE_COMBO } from '../rotulos';
 import { TiposDeCombo } from '../tipos';
 import { tituloDaTela } from '../../titulo';
 
 export const generateMetadata = tituloDaTela('combos');
 
-function Trilho({ c }: { c: ComboNaLista }) {
+function Trilho({ c, t }: { c: ComboNaLista; t: TextosDosCombos['lista'] }) {
   return (
-    <ol className="mini-track" aria-label="Estágios">
+    <ol className="mini-track" aria-label={t.trilho}>
       {c.estagios.map((e, i) => (
         <li key={i}>
           <span className={`mini-track__dot${e.atendendo ? '' : ' is-dead'}`} aria-hidden="true" />
           <span className="t-mono">{e.modelo}</span>
-          <span className="t-xs t-faint">
-            {e.atendendo}/{e.contas} contas
-          </span>
+          <span className="t-xs t-faint">{t.atendendo(e.atendendo, e.contas)}</span>
         </li>
       ))}
     </ol>
@@ -32,7 +31,7 @@ function Trilho({ c }: { c: ComboNaLista }) {
 }
 
 export default async function Combos() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t, comum, { num, pct }] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosCombos), textosDe(textosComuns), formatoDoPedido()]);
   const usuario = await exigirPermissao('painel.ver');
   const combos = await listarCombos(agoraDaRequisicao());
   const podeEditar = pode(usuario.papel, 'roteamento.editar');
@@ -45,7 +44,7 @@ export default async function Combos() {
           podeEditar ? (
             <Link className="btn btn--primary" href="/combos/novo">
               <Icone nome="plus" />
-              Novo combo
+              {t.novo}
             </Link>
           ) : undefined
         }
@@ -57,13 +56,13 @@ export default async function Combos() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Combo</th>
-                  <th>Estágios</th>
-                  <th className="num">Req. 24 h</th>
-                  <th className="num">Desvios</th>
-                  <th>Ativo</th>
+                  <th>{t.lista.colunas.combo}</th>
+                  <th>{t.lista.colunas.estagios}</th>
+                  <th className="num">{t.lista.colunas.requisicoes}</th>
+                  <th className="num">{t.lista.colunas.desvios}</th>
+                  <th>{t.lista.colunas.ativo}</th>
                   <th>
-                    <span className="sr-only">Ações</span>
+                    <span className="sr-only">{comum.acoes}</span>
                   </th>
                 </tr>
               </thead>
@@ -73,14 +72,14 @@ export default async function Combos() {
                     <td>
                       <Link className="cell-main" href={`/combos/${encodeURIComponent(c.id)}`}>
                         <strong className="t-mono">{c.id}</strong>
-                        <span>{[TIPOS_DE_COMBO[c.tipo].rotulo, c.descricao].filter(Boolean).join(' · ')}</span>
+                        <span>{[t.tipos[c.tipo].rotulo, c.descricao].filter(Boolean).join(' · ')}</span>
                       </Link>
                     </td>
                     <td>
-                      <Trilho c={c} />
+                      <Trilho c={c} t={t.lista} />
                     </td>
                     <td className="num">{num(c.requisicoes24h)}</td>
-                    <td className="num" title="Requisições servidas por um estágio depois do primeiro">
+                    <td className="num" title={t.lista.desviosDica}>
                       {c.requisicoes24h ? pct((c.desvios24h / c.requisicoes24h) * 100) : '—'}
                     </td>
                     <td>
@@ -96,11 +95,11 @@ export default async function Combos() {
           </div>
         </section>
       ) : (
-        <Vazio icone="workflow" titulo="Nenhum combo" texto="Monte uma linha de estágios para o cliente chamar por um nome só, com troca automática quando um estágio esgota.">
+        <Vazio icone="workflow" titulo={t.lista.vazio.titulo} texto={t.lista.vazio.texto}>
           {podeEditar ? (
             <Link className="btn btn--primary" href="/combos/novo">
               <Icone nome="plus" />
-              Novo combo
+              {t.novo}
             </Link>
           ) : null}
         </Vazio>

@@ -4,13 +4,15 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { comboParaEditar, dadosDoConstrutor } from '@/server/painel/combos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
+import { textosDosCombos } from '@/i18n/combos';
+import { textosDe } from '@/i18n/servidor';
 import { ConstrutorDeCombo } from '../construtor';
 
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  return { title: `Combo ${decodeURIComponent(id)}` };
+  const [{ id }, t] = await Promise.all([params, textosDe(textosDosCombos)]);
+  return { title: t.titulo(decodeURIComponent(id)) };
 }
 
 export default async function EditarCombo({ params }: Props) {
