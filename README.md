@@ -61,6 +61,21 @@ pnpm dev              # http://localhost:20140
 e o endereço `/primeiro-acesso`; é lá que nasce a conta de proprietário, já com os códigos de recuperação e o app
 autenticador. Sem servidor de e-mail, "esqueci a senha" é o `pnpm senha:redefinir` (ou a chave de acesso).
 
+## Idiomas
+
+O painel sai em **português (Brasil)** e em **inglês**. Quem decide, em ordem:
+
+| Ordem | De onde vem | Onde muda |
+|---|---|---|
+| 1 | a escolha da pessoa neste navegador (cookie `mr-idioma`) | menu da conta, paleta (Ctrl+K) ou o rodapé das telas de entrada |
+| 2 | o idioma do navegador (`Accept-Language`) | nas preferências do navegador |
+| 3 | o idioma da instância | Configurações → Geral (nasce com o de quem fez o primeiro acesso) |
+
+Os textos moram em [`src/i18n/`](src/i18n/): um arquivo por área em `pt/` (a fonte) e o mesmo em `en/`, conferido pelo
+compilador (chave faltando no inglês não compila). Já estão nos dois idiomas a casca do painel, as telas de entrada, o
+cabeçalho de cada tela e os modais; o miolo das telas ainda aparece em português nos dois, e a lista do que falta está
+em [`src/i18n/texto-solto.test.ts`](src/i18n/texto-solto.test.ts) (alvo futuro: zerar essa lista).
+
 ## Variáveis de ambiente
 
 | Variável | Para quê |
