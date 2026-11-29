@@ -23,7 +23,8 @@ export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
               <span className="t-label">Pedido chega</span>
               <Osso largura="16ch" />
             </div>
-            <Osso bloco altura={490} />
+            {/* A altura do estágio recém-criado (modelo, contas e os ajustes recolhidos), medida na tela. */}
+            <Osso bloco altura={420} />
             <EsqueletoDeBotao largura={170} />
             <div className="line-end">
               <Osso largura={22} altura={22} redondo />

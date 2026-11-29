@@ -457,3 +457,14 @@ a.tab { text-decoration: none; }
 }
 /* Barra de filtros: no celular o seletor ocupa a linha, como o .select já ocupava. */
 @media (max-width: 720px) { .filters .seletor { width: 100%; } }
+
+/* ---------- Construtor de combo: "Ajustes do estágio" recolhido ----------
+   O essencial do estágio é o modelo e as contas; estratégia, tempo limite, tentativas e afinidade ficam aqui, com os
+   valores atuais no resumo. Reaproveita o .stage-detail do protótipo (o detalhe por estágio do Simulador). */
+.stage-ajustes { background: var(--surface); }
+.stage-ajustes summary { flex-wrap: nowrap; }
+/* Título em cima e valores embaixo: lado a lado, no celular os valores ficavam numa coluna estreita, uma palavra por
+   linha. */
+.stage-ajustes__titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stage-ajustes summary > svg { flex: none; }
+.stage-ajustes__corpo { padding: var(--sp-4); border-top: 1px solid var(--line); }
