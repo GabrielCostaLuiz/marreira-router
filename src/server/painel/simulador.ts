@@ -90,7 +90,7 @@ export async function simularRota(s: Simulacao, agora = Date.now()) {
     const [conta, provedor] = [foto.contas.find((c) => c.id === candidata.contaId), foto.provedores.find((p) => p.id === candidata.provedorId)];
     const detalhe = await db().account.findUnique({ where: { id: candidata.contaId }, select: { label: true, plan: true } });
     // Só a entrada tem preço conhecido antes da resposta; a saída depende do que o modelo escrever.
-    const entrada = custoDoUso({ entrada: s.tokens, saida: 0, cache: 0 }, foto.modelos.find((m) => m.id === estagio.modelo));
+    const entrada = custoDoUso({ entrada: s.tokens, saida: 0, cache: 0, escritaDeCache: 0 }, foto.modelos.find((m) => m.id === estagio.modelo));
     escolhida = {
       estagio: indice,
       ref: candidata.ref,

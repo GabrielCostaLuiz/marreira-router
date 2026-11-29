@@ -629,7 +629,8 @@ function entregar(
 
   const modelo = foto.modelos.find((m) => m.id === estagio.modelo);
   const fechar = (status: number, primeiroTokenMs: number | null) => {
-    const uso = resultado.uso();
+    const lido = resultado.uso();
+    const uso = lido && { entrada: lido.entrada, saida: lido.saida, cache: lido.cache, escritaDeCache: lido.criacaoDeCache, estimado: lido.estimado };
     const equivalente = custoDoUso(uso, modelo);
     // Assinatura, grátis e local não cobram por uso: custo 0, e o equivalente mostra quanto sairia pela API.
     const custo = candidata.custoZero ? (equivalente === null ? null : 0) : equivalente;
@@ -642,7 +643,7 @@ function entregar(
       modeloServido: estagio.modelo,
       latenciaMs: Date.now() - ctx.inicio,
       primeiroTokenMs,
-      uso: uso ? { entrada: uso.entrada, saida: uso.saida, cache: uso.cache, estimado: uso.estimado } : null,
+      uso,
       custoUsd: custo,
       equivalenteUsd: equivalente,
       motivoDoBloqueio: null,
