@@ -62,7 +62,7 @@ COPY --from=build --chown=node:node /app/vendor/9router/LICENSE ./licenses/MIT-9
 # O motor do 9router abre o worker do DeepSeek pelo caminho no disco (src/upstream/shims/dataDir.ts), fora do bundle.
 COPY --from=build --chown=node:node /app/vendor/9router/open-sse/lib/deepseek-pow-worker.mjs /app/vendor/9router/open-sse/lib/deepseek-pow-hash.js ./vendor/9router/open-sse/lib/
 # "type": "module" SÓ nesta pasta da imagem (só tem o worker e o hash): sem ele o Node avisa no log a cada worker. O
-# package.json do vendor fica sem, de propósito (ver .claude/rules/upstream.md).
+# package.json do vendor fica sem, de propósito: parte do motor é CommonJS.
 RUN mkdir -p /app/data && chown node:node /app/data \
  && printf '{ "type": "module" }\n' > /app/vendor/9router/open-sse/lib/package.json
 USER node
