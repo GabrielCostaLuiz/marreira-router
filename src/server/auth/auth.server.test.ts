@@ -236,5 +236,9 @@ describe('papéis', () => {
     expect(pode('finance', 'roteamento.editar')).toBe(false);
     expect(pode('qualquer', 'painel.ver')).toBe(false);
     expect(pode(null, 'painel.ver')).toBe(false);
+    // Nome que todo objeto herda não é papel: com `in`, isto lançava em vez de negar.
+    expect(pode('constructor', 'painel.ver')).toBe(false);
+    expect(pode('toString', 'painel.ver')).toBe(false);
+    expect(pode('__proto__', 'painel.ver')).toBe(false);
   });
 });
