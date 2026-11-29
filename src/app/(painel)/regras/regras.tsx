@@ -12,11 +12,11 @@ import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
 import { opcoesDoMapa, opcoesSimples } from '@/components/seletor-lista';
 import type { Acao, Condicao } from '@/engine/regras';
-import { useFormato, useTextos } from '@/i18n/cliente';
+import { useFormato, useIdioma, useTextos } from '@/i18n/cliente';
 import { textosComuns } from '@/i18n/comum';
 import { textosDasRegras } from '@/i18n/regras';
 import { ENDPOINTS_ROTEADOS as ENDPOINTS } from '@/lib/api-publica';
-import { ACOES, CAMPOS, CAPACIDADES_DA_REGRA, DIAS, OPERADORES, OPERADORES_DO_CAMPO, valorDaAcao, valorDaCondicao, type Campo } from '@/lib/regras-texto';
+import { OPERADORES_DO_CAMPO, textoDeRegraDe, type Campo } from '@/lib/regras-texto';
 import type { OpcoesDasRegras, RegraDaLista } from '@/server/painel/regras';
 import { acaoAlternarRegra, acaoCriarRegra, acaoEditarRegra, acaoExcluirRegra, acaoMoverRegra } from './acoes';
 
@@ -71,6 +71,7 @@ function paraAcao(a: RascunhoDaAcao): unknown {
 
 function ValorDaCondicao({ r, opcoes, mudar, id }: { r: Rascunho; opcoes: OpcoesDasRegras; mudar: (m: Partial<Rascunho>) => void; id: string }) {
   const v = useTextos(textosDasRegras).valor;
+  const { DIAS } = textoDeRegraDe(useIdioma());
   if (r.campo === 'client' || r.campo === 'model') {
     return <input className="input input--mono" id={id} aria-label={v.rotulo} required maxLength={200} value={r.texto} onChange={(e) => mudar({ texto: e.currentTarget.value })} placeholder={r.campo === 'client' ? v.clienteExemplo : v.modeloExemplo} autoComplete="off" spellCheck={false} />;
   }
@@ -133,6 +134,7 @@ function ValorDaCondicao({ r, opcoes, mudar, id }: { r: Rascunho; opcoes: Opcoes
 
 function EditorDaRegra({ regra, opcoes, aberto, aoFechar }: { regra: RegraDaLista | null; opcoes: OpcoesDasRegras; aberto: boolean; aoFechar: () => void }) {
   const t = useTextos(textosDasRegras);
+  const { ACOES, CAMPOS, CAPACIDADES_DA_REGRA, OPERADORES } = textoDeRegraDe(useIdioma());
   const comum = useTextos(textosComuns);
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
@@ -297,6 +299,7 @@ export function BotaoNovaRegra({ opcoes }: { opcoes: OpcoesDasRegras }) {
 
 function CartaoDaRegra({ regra, ordem, total, opcoes, podeEditar }: { regra: RegraDaLista; ordem: number; total: number; opcoes: OpcoesDasRegras; podeEditar: boolean }) {
   const t = useTextos(textosDasRegras);
+  const { ACOES, CAMPOS, OPERADORES, valorDaAcao, valorDaCondicao } = textoDeRegraDe(useIdioma());
   const comum = useTextos(textosComuns);
   const { plural } = useFormato();
   const roteador = useRouter();
