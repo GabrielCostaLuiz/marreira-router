@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { PAPEIS } from '@/server/auth/papeis';
+import { textosDoLogin } from '@/i18n/login';
+import { textosDosPapeis } from '@/i18n/papeis';
+import { textosDe } from '@/i18n/servidor';
 import { conviteDoToken } from '@/server/painel/equipe';
 import { FormularioDoConvite } from '../formulario';
 
-export const metadata: Metadata = { title: 'Convite para a equipe', robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await textosDe(textosDoLogin)).convite.aba, robots: { index: false } };
+}
 
 /** Links gerados antes de 27/11/2026, com o token no caminho. Os novos usam `/convite#token=…` (`../page.tsx`). */
 type Props = { params: Promise<{ token: string }> };
@@ -13,18 +17,20 @@ export default async function PaginaDoConvite({ params }: Props) {
   const { token } = await params;
   const convite = await conviteDoToken(token);
   if (!convite) {
+    const t = (await textosDe(textosDoLogin)).convite;
     return (
       <>
         <header className="auth__head">
-          <span className="t-label">Convite</span>
-          <h2>Este convite não vale mais</h2>
-          <p>Ele venceu, foi revogado ou já foi usado. Peça um link novo a quem convidou você.</p>
+          <span className="t-label">{t.rotulo}</span>
+          <h2>{t.naoVale}</h2>
+          <p>{t.venceu}</p>
         </header>
         <Link className="btn btn--block btn--lg" href="/entrar">
-          Ir para a entrada
+          {t.irParaAEntrada}
         </Link>
       </>
     );
   }
-  return <FormularioDoConvite token={token} nome={convite.nome} email={convite.email} papel={PAPEIS[convite.papel].rotulo} descricaoDoPapel={PAPEIS[convite.papel].descricao} />;
+  const papel = (await textosDe(textosDosPapeis))[convite.papel];
+  return <FormularioDoConvite token={token} nome={convite.nome} email={convite.email} papel={papel.rotulo} descricaoDoPapel={papel.descricao} />;
 }

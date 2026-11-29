@@ -193,6 +193,8 @@ a.tab { text-decoration: none; }
    Prefixo .auth: o login.css carrega depois e venceria o empate. */
 .auth .setup-token { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--fs-sm); color: var(--ink-2); }
 .auth .setup-token .link { margin-left: auto; white-space: nowrap; }
+/* Troca de idioma, embaixo do formulário e no meio. O respiro vem do `gap` da folha (.auth__main). */
+.auth .auth__idioma { display: flex; justify-content: center; }
 @media (min-width: 961px) and (max-height: 880px) {
   .auth .auth__main { padding-block: var(--sp-6); gap: var(--sp-4); }
   .auth .auth__panel { gap: var(--sp-5); }

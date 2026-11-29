@@ -1,14 +1,18 @@
 // Área de entrada (entrar, verificação em duas etapas, primeiro acesso): a arte de trilhos do protótipo à esquerda e
-// o formulário numa folha à direita. Nunca indexada.
+// o formulário numa folha à direita, com a troca de idioma embaixo. Nunca indexada.
 import type { ReactNode } from 'react';
 import { Marca } from '@/components/icone';
+import { TrocaDeIdioma } from '@/components/troca-de-idioma';
+import { textosDoLogin } from '@/i18n/login';
+import { textosDe } from '@/i18n/servidor';
 import { urlPublica } from '@/lib/url';
 import '../estilos/login.css';
 
 export const dynamic = 'force-dynamic';
 
-export default function LayoutDeEntrada({ children }: { children: ReactNode }) {
+export default async function LayoutDeEntrada({ children }: { children: ReactNode }) {
   const endereco = new URL(urlPublica()).host;
+  const t = (await textosDe(textosDoLogin)).arte;
   return (
     <div className="auth">
       <aside className="auth__art" aria-hidden="true">
@@ -16,7 +20,7 @@ export default function LayoutDeEntrada({ children }: { children: ReactNode }) {
           <Marca />
           <span className="brand-name">
             <strong>Marreira Router</strong>
-            <span>roteador de IA</span>
+            <span>{t.lema}</span>
           </span>
         </div>
         <svg className="auth__tracks" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid slice">
@@ -51,18 +55,19 @@ export default function LayoutDeEntrada({ children }: { children: ReactNode }) {
           </g>
         </svg>
         <div className="auth__copy">
-          <h1>Cada requisição, pela conta certa.</h1>
+          <h1>{t.titulo}</h1>
           <ul>
             <li>
               <span className="lamp lamp--go" />
-              Várias contas por provedor, com troca automática quando uma esgota.
+              {t.contas}
             </li>
             <li>
               <span className="lamp lamp--lamp" />
-              Chaves que alcançam só as contas que você escolher.
+              {t.chaves}
             </li>
             <li>
-              <span className="lamp lamp--hold" />O rastro de cada decisão, do pedido à conta que respondeu.
+              <span className="lamp lamp--hold" />
+              {t.rastro}
             </li>
           </ul>
         </div>
@@ -70,8 +75,11 @@ export default function LayoutDeEntrada({ children }: { children: ReactNode }) {
 
       <main className="auth__main">
         <div className="auth__panel">{children}</div>
+        <div className="auth__idioma">
+          <TrocaDeIdioma />
+        </div>
         <p className="auth__foot">
-          Instância em <code>{endereco}</code>
+          {t.instanciaEm} <code>{endereco}</code>
         </p>
       </main>
     </div>

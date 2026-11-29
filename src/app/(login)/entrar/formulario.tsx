@@ -3,23 +3,29 @@
 // pula as duas etapas. Termina em redirecionamento: só a RECUSA abre modal; o sucesso é a tela seguinte.
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
-import { Icone } from '@/components/icone';
 import { semResposta, tentar, useEnvio } from '@/components/envio';
+import { Icone } from '@/components/icone';
 import { useResultado } from '@/components/resultado';
+import { useTextos } from '@/i18n/cliente';
+import { textosDoLogin } from '@/i18n/login';
+import type { TextosDoLogin } from '@/i18n/pt/login';
+import { rico } from '@/i18n/rico';
 import { authCliente } from '@/lib/auth-cliente';
 
 type Erro = { status?: number; code?: string; message?: string } | null | undefined;
 
-function motivo(erro: Erro): { titulo: string; mensagem: string } {
-  if (erro?.code === 'CONTA_TRAVADA' || erro?.status === 403) return { titulo: 'Conta travada', mensagem: erro?.message ?? 'Muitas senhas erradas seguidas.' };
-  if (erro?.status === 429) return { titulo: 'Muitas tentativas', mensagem: 'Espere alguns minutos antes de tentar de novo.' };
-  if (erro?.status === 401 || erro?.code === 'INVALID_EMAIL_OR_PASSWORD')
-    return { titulo: 'E-mail ou senha incorretos', mensagem: 'Confira e tente de novo. Depois de 5 erros seguidos, a conta trava por 15 minutos (a chave de acesso continua entrando).' };
-  return { titulo: 'Não foi possível entrar', mensagem: erro?.message ?? 'O servidor não respondeu. Tente de novo em instantes.' };
+function motivo(erro: Erro, t: TextosDoLogin['entrar']): { titulo: string; mensagem: string } {
+  // A mensagem da trava vem pronta do servidor (com a hora em que a conta destrava), já no idioma do pedido.
+  if (erro?.code === 'CONTA_TRAVADA' || erro?.status === 403) return { titulo: t.contaTravada, mensagem: erro?.message ?? t.contaTravadaTexto };
+  if (erro?.status === 429) return { titulo: t.muitasTentativas, mensagem: t.muitasTentativasTexto };
+  if (erro?.status === 401 || erro?.code === 'INVALID_EMAIL_OR_PASSWORD') return { titulo: t.incorretos, mensagem: t.incorretosTexto };
+  return { titulo: t.naoEntrou, mensagem: erro?.message ?? t.naoEntrouTexto };
 }
 
 export function FormularioDeEntrada({ volta }: { volta: string }) {
   const { mostrar, conferir, avisar } = useResultado();
+  const textos = useTextos(textosDoLogin);
+  const t = textos.entrar;
   const roteador = useRouter();
   // O servidor monta o painel com o cookie novo: navegar + refresh, sem recarregar a página.
   const irPara = (destino: string) => {
@@ -46,7 +52,7 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
     );
     if (semResposta(r)) return mostrar(r);
     const { data, error } = r;
-    if (error) return mostrar({ ok: false, ...motivo(error) });
+    if (error) return mostrar({ ok: false, ...motivo(error, t) });
     if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
       setEtapa('codigo');
       setTimeout(() => codigo.current?.focus(), 30);
@@ -66,11 +72,8 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
     if (semResposta(r)) return mostrar(r);
     const { error } = r;
     if (error) {
-      return mostrar({
-        ok: false,
-        titulo: recuperacao ? 'Código de recuperação recusado' : 'Código incorreto',
-        mensagem: recuperacao ? 'Cada código de recuperação entra uma vez só. Confira se não usou este antes.' : 'Confira o relógio do celular: o código muda a cada 30 segundos.',
-      });
+      const c = textos.codigo;
+      return mostrar({ ok: false, titulo: recuperacao ? c.recuperacaoRecusada : c.incorreto, mensagem: recuperacao ? c.recuperacaoRecusadaTexto : c.incorretoTexto });
     }
     irPara(volta);
   }
@@ -82,21 +85,22 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
     if (!error) return irPara(volta);
     // Fechar a janela do navegador não é erro: é a pessoa desistindo.
     const codigoDoErro = 'code' in error ? error.code : '';
-    if (/cancel|abort|not ?allowed/i.test(`${codigoDoErro} ${error.message ?? ''}`)) return avisar('Entrada com chave de acesso cancelada.', 'info');
-    mostrar({ ok: false, titulo: 'Chave de acesso recusada', mensagem: 'Esta chave não está cadastrada nesta conta, ou o navegador não conseguiu usá-la. Entre com a senha.' });
+    if (/cancel|abort|not ?allowed/i.test(`${codigoDoErro} ${error.message ?? ''}`)) return avisar(t.chaveCancelada, 'info');
+    mostrar({ ok: false, titulo: t.chaveRecusada, mensagem: t.chaveRecusadaTexto });
   }
 
   if (etapa === 'codigo') {
+    const c = textos.codigo;
     return (
       <>
         <header className="auth__head">
-          <span className="t-label">Passo 2 de 2</span>
-          <h2>Verificação em duas etapas</h2>
-          <p>{recuperacao ? 'Digite um dos códigos de recuperação que você guardou.' : 'Digite o código de 6 dígitos do seu app autenticador.'}</p>
+          <span className="t-label">{c.sobretitulo}</span>
+          <h2>{c.titulo}</h2>
+          <p>{recuperacao ? c.deRecuperacao : c.doAutenticador}</p>
         </header>
         <form className="form" noValidate onSubmit={conferirCodigo}>
           <div className="field">
-            <label htmlFor="c-code">{recuperacao ? 'Código de recuperação' : 'Código'}</label>
+            <label htmlFor="c-code">{recuperacao ? c.rotuloDeRecuperacao : c.rotulo}</label>
             {recuperacao ? (
               <input ref={codigo} key="rec" className="input" id="c-code" name="code" required autoComplete="off" placeholder="xxxxx-xxxxx" />
             ) : (
@@ -112,33 +116,33 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
                 pattern="[0-9]{6}"
                 maxLength={6}
                 placeholder="000000"
-                title="6 dígitos"
+                title={c.seisDigitos}
                 onChange={(e) => {
                   e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '').slice(0, 6);
                   if (e.currentTarget.value.length === 6) e.currentTarget.form?.requestSubmit();
                 }}
               />
             )}
-            {!recuperacao && <span className="field__hint">O código muda a cada 30 segundos.</span>}
+            {!recuperacao && <span className="field__hint">{c.muda}</span>}
           </div>
           <label className="check">
             <input type="checkbox" name="trust" />
-            Não pedir de novo neste navegador por 30 dias
+            {c.confiar}
           </label>
           <button className="btn btn--primary btn--block btn--lg" type="submit" disabled={enviando}>
             {enviando ? (
               <>
                 <span className="spinner" aria-hidden="true" />
-                Verificando…
+                {t.verificando}
               </>
             ) : (
-              'Entrar no painel'
+              c.entrar
             )}
           </button>
         </form>
         <div className="row row-between row-wrap auth__links">
           <button type="button" className="link t-sm" onClick={() => setEtapa('senha')}>
-            Voltar
+            {c.voltar}
           </button>
           <button
             type="button"
@@ -148,7 +152,7 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
               setTimeout(() => codigo.current?.focus(), 30);
             }}
           >
-            {recuperacao ? 'Usar o código do autenticador' : 'Usar código de recuperação'}
+            {recuperacao ? c.usarAutenticador : c.usarRecuperacao}
           </button>
         </div>
       </>
@@ -158,65 +162,51 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
   return (
     <>
       <header className="auth__head">
-        <span className="t-label">Painel de controle</span>
-        <h2>Entrar</h2>
-        <p>Use a conta de proprietário ou a que recebeu por convite.</p>
+        <span className="t-label">{t.sobretitulo}</span>
+        <h2>{t.titulo}</h2>
+        <p>{t.texto}</p>
       </header>
       <form className="form" noValidate onSubmit={entrarComSenha}>
         <div className="field">
-          <label htmlFor="l-email">E-mail</label>
+          <label htmlFor="l-email">{t.email}</label>
           <input className="input" id="l-email" name="email" type="email" required autoComplete="username webauthn" />
-          <span className="field__error">Informe um e-mail válido.</span>
+          <span className="field__error">{t.emailInvalido}</span>
         </div>
         <div className="field">
           <div className="row row-between">
-            <label htmlFor="l-pass">Senha</label>
-            <button
-              type="button"
-              className="link t-xs"
-              onClick={() =>
-                mostrar({
-                  ok: true,
-                  titulo: 'Recuperação de acesso',
-                  mensagem: (
-                    <>
-                      Sem servidor de e-mail, a recuperação é local: no servidor, rode <code>pnpm senha:redefinir</code>. Se você tem uma chave de acesso cadastrada, entre por ela.
-                    </>
-                  ),
-                })
-              }
-            >
-              Esqueci a senha
+            <label htmlFor="l-pass">{t.senha}</label>
+            <button type="button" className="link t-xs" onClick={() => mostrar({ ok: true, titulo: t.recuperacao, mensagem: rico(t.recuperacaoTexto) })}>
+              {t.esqueci}
             </button>
           </div>
           <div className="input-group">
             <input className="input" id="l-pass" name="password" type={verSenha ? 'text' : 'password'} required autoComplete="current-password" />
-            <button type="button" className="btn btn--icon" aria-label={verSenha ? 'Esconder senha' : 'Mostrar senha'} onClick={() => setVerSenha((v) => !v)}>
+            <button type="button" className="btn btn--icon" aria-label={verSenha ? t.esconderSenha : t.mostrarSenha} onClick={() => setVerSenha((v) => !v)}>
               <Icone nome={verSenha ? 'eye-off' : 'eye'} />
             </button>
           </div>
         </div>
         <label className="check">
           <input type="checkbox" name="keep" defaultChecked />
-          Manter conectado por 12 horas neste navegador
+          {t.manter}
         </label>
         <button className="btn btn--primary btn--block btn--lg" type="submit" disabled={enviando}>
           {enviando ? (
             <>
               <span className="spinner" aria-hidden="true" />
-              Verificando…
+              {t.verificando}
             </>
           ) : (
-            'Continuar'
+            t.continuar
           )}
         </button>
       </form>
       <div className="auth__alt">
-        <span>ou</span>
+        <span>{t.ou}</span>
       </div>
       <button type="button" className="btn btn--block" onClick={entrarComChave}>
         <Icone nome="key" />
-        Entrar com chave de acesso
+        {t.comChave}
       </button>
     </>
   );

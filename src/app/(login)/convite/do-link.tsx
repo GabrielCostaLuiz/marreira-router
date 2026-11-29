@@ -3,6 +3,8 @@
 // (não cai em log do proxy). Esta parte lê o fragmento, pergunta ao servidor se o convite vale e mostra o formulário.
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useIdioma, useTextos } from '@/i18n/cliente';
+import { textosDoLogin } from '@/i18n/login';
 import { tokenDoFragmento } from '@/lib/url';
 import { acaoLerConvite, type ConviteLido } from './acoes';
 import { FormularioDoConvite } from './formulario';
@@ -13,10 +15,13 @@ const assinarFragmento = (aviso: () => void) => {
 };
 
 export function ConviteDoLink() {
+  const t = useTextos(textosDoLogin).convite;
+  const idioma = useIdioma();
   const token = tokenDoFragmento(useSyncExternalStore(assinarFragmento, () => window.location.hash, () => ''));
   const [lido, setLido] = useState<{ token: string; convite: ConviteLido | null; semResposta?: boolean } | null>(null);
   const [vez, setVez] = useState(0);
 
+  // `idioma` entra nas dependências: o nome do papel vem do servidor já traduzido, e trocar o idioma pede de novo.
   useEffect(() => {
     if (!token) return;
     let vivo = true;
@@ -33,13 +38,13 @@ export function ConviteDoLink() {
     return () => {
       vivo = false;
     };
-  }, [token, vez]);
+  }, [token, vez, idioma]);
 
   if (token && lido?.token !== token) {
     return (
       <header className="auth__head">
-        <span className="t-label">Convite</span>
-        <h2>Conferindo o convite…</h2>
+        <span className="t-label">{t.rotulo}</span>
+        <h2>{t.conferindo}</h2>
       </header>
     );
   }
@@ -47,9 +52,9 @@ export function ConviteDoLink() {
     return (
       <>
         <header className="auth__head">
-          <span className="t-label">Convite</span>
-          <h2>Não foi possível conferir o convite</h2>
-          <p>O servidor não respondeu. Confira a conexão e tente de novo.</p>
+          <span className="t-label">{t.rotulo}</span>
+          <h2>{t.naoConferiu}</h2>
+          <p>{t.naoConferiuTexto}</p>
         </header>
         <button
           type="button"
@@ -59,7 +64,7 @@ export function ConviteDoLink() {
             setVez((v) => v + 1);
           }}
         >
-          Tentar de novo
+          {t.tentarDeNovo}
         </button>
       </>
     );
@@ -68,12 +73,12 @@ export function ConviteDoLink() {
     return (
       <>
         <header className="auth__head">
-          <span className="t-label">Convite</span>
-          <h2>Este convite não vale mais</h2>
-          <p>{token ? 'Ele venceu, foi revogado ou já foi usado.' : 'O link chegou incompleto.'} Peça um link novo a quem convidou você.</p>
+          <span className="t-label">{t.rotulo}</span>
+          <h2>{t.naoVale}</h2>
+          <p>{token ? t.venceu : t.incompleto}</p>
         </header>
         <Link className="btn btn--block btn--lg" href="/entrar">
-          Ir para a entrada
+          {t.irParaAEntrada}
         </Link>
       </>
     );

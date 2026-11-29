@@ -2,13 +2,8 @@
 // caracteres e nível 2 ("Razoável"); senha óbvia (123456, senha, admin, o próprio e-mail) zera.
 export const TAMANHO_MINIMO = 12;
 
-export const NIVEIS = [
-  { rotulo: 'Fraca demais', lampada: 'stop' },
-  { rotulo: 'Fraca', lampada: 'stop' },
-  { rotulo: 'Razoável', lampada: 'caution' },
-  { rotulo: 'Boa', lampada: 'go' },
-  { rotulo: 'Forte', lampada: 'go' },
-] as const;
+/** A cor de cada nível (0 a 4). O nome de cada um mora no dicionário (`senha.niveis`, em `src/i18n/pt/login.ts`). */
+export const LAMPADA_DO_NIVEL = ['stop', 'stop', 'caution', 'go', 'go'] as const;
 
 const OBVIAS = /^(123456|12345678|senha|password|admin|qwerty|marreira|router)/i;
 
@@ -26,10 +21,12 @@ export function nivelDaSenha(senha: string, email = ''): number {
   return Math.min(4, nivel);
 }
 
-/** null = aceita; texto = o motivo da recusa, pronto para a tela. */
-export function problemaDaSenha(senha: string, email = ''): string | null {
-  if (senha.length < TAMANHO_MINIMO) return `Use pelo menos ${TAMANHO_MINIMO} caracteres.`;
-  if (senha.length > 256) return 'Use no máximo 256 caracteres.';
-  if (nivelDaSenha(senha, email) < 2) return 'Senha fraca demais: misture letras maiúsculas e minúsculas, números e símbolos, e evite o óbvio.';
+export type ProblemaDaSenha = 'senhaCurta' | 'senhaLonga' | 'senhaFraca';
+
+/** null = aceita; senão, o código do motivo (o texto é `recusas[código]`, em `src/i18n/pt/login.ts`). */
+export function problemaDaSenha(senha: string, email = ''): ProblemaDaSenha | null {
+  if (senha.length < TAMANHO_MINIMO) return 'senhaCurta';
+  if (senha.length > 256) return 'senhaLonga';
+  if (nivelDaSenha(senha, email) < 2) return 'senhaFraca';
   return null;
 }

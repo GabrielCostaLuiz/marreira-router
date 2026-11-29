@@ -18,9 +18,9 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
 | `trava.ts` | `security.lockoutAfter` senhas erradas (padrão 5) travam a CONTA por 15 min; auditoria de cada tentativa |
 | `auditoria-do-login.ts` | plugin que audita entrada, saída, 2FA e chaves de acesso (ver "Decidido") |
 | `sessao.ts` | `sessaoAtual()` (uma leitura por requisição), `exigirSessao()` e `exigirPermissao()` para as telas || `primeiro-acesso.ts` | token de uso único no log enquanto não há usuário; cria o proprietário com trava de transação |
-| `usuarios.ts` | cria usuário + credencial (cadastro público está desligado) |
+| `usuarios.ts` | cria usuário + credencial (cadastro público está desligado). `DadoRecusado` leva o CÓDIGO do motivo: a ação escreve a mensagem no idioma de quem pediu (`recusas`, em `src/i18n/pt/login.ts`) |
 | `papeis.ts` | os 5 papéis e `pode(papel, permissao)`: fonte única, ninguém compara `role` solto |
-| `src/lib/senha.ts` | régua de força (mínimo 12, nível "Razoável"), a mesma no medidor da tela e no servidor |
+| `src/lib/senha.ts` | régua de força (mínimo 12, nível "Razoável"), a mesma no medidor da tela e no servidor; `problemaDaSenha` devolve o código da recusa, não o texto |
 
 ## Decidido
 

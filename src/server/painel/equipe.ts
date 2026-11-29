@@ -76,12 +76,12 @@ export async function conviteDoToken(token: string, agora = Date.now()) {
 
 export async function aceitarConvite(dados: { token: string; senha: string; ip?: string | null }, agora = Date.now()): Promise<{ email: string }> {
   const convite = await conviteDoToken(dados.token, agora);
-  if (!convite) throw new DadoRecusado('Este convite não vale mais (vencido, revogado ou já usado). Peça um novo a quem convidou.');
+  if (!convite) throw new DadoRecusado('conviteInvalido');
   const tokenHash = hashDoToken(dados.token);
   const criado = await criarUsuarioComSenha({ nome: convite.nome, email: convite.email, senha: dados.senha, papel: convite.papel }, async (tx) => {
     // Uso único mesmo com dois envios ao mesmo tempo: só um apaga o convite; o outro cai aqui.
     const { count } = await tx.invite.deleteMany({ where: { tokenHash, expiresAt: { gt: new Date(agora) } } });
-    if (count !== 1) throw new DadoRecusado('Este convite acabou de ser usado. Entre com o e-mail e a senha.');
+    if (count !== 1) throw new DadoRecusado('conviteUsado');
   });
   await auditar({ atorId: criado.id, atorNome: convite.nome, acao: 'equipe.entrou', alvo: convite.email, detalhe: `aceitou o convite como ${convite.papel}`, ip: dados.ip ?? null });
   return { email: convite.email };
