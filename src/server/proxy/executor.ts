@@ -125,6 +125,8 @@ type Contexto = {
   semCompressao: boolean;
   /** As trocas de cada perfil, calculadas uma vez por pedido (as contas tentadas podem ter políticas diferentes). */
   compressoes: Map<PerfilDeCompressao, ResultadoDaCompressao>;
+  /** Caracteres de texto do pedido inteiro (sem mídia). */
+  caracteres: number;
   fases: Cronometro;
   registroBase: Omit<Registro, 'status' | 'contaServidaId' | 'modeloServido' | 'latenciaMs' | 'primeiroTokenMs' | 'uso' | 'custoUsd' | 'equivalenteUsd' | 'motivoDoBloqueio' | 'compressao' | 'rastro' | 'tentativas'>;
 };
@@ -334,6 +336,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     comprimivel: !servico && !gemini && !nativo && endpoint !== '/v1/responses/compact',
     semCompressao: cabecalhoDesligado(request.headers.get('x-mr-compress')),
     compressoes: new Map(),
+    caracteres: tamanho.caracteres,
     fases,
     registroBase,
   };
@@ -492,7 +495,7 @@ function compressaoDaTentativa(ctx: Contexto, chave: Chave, candidata: Candidata
     instancia: servidor.configuracao.compressao,
   });
   if (politica.modo === 'desligado') return { politica, resultado: null };
-  const resultado = ctx.compressoes.get(politica.perfil) ?? comprimirCorpo(ctx.corpo, ctx.formato, politica.perfil);
+  const resultado = ctx.compressoes.get(politica.perfil) ?? comprimirCorpo(ctx.corpo, ctx.formato, politica.perfil, ctx.caracteres);
   ctx.compressoes.set(politica.perfil, resultado);
   return { politica, resultado };
 }

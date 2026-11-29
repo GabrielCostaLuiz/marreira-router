@@ -38,6 +38,11 @@ describe('mídia em base64 não é texto', () => {
 });
 
 describe('texto conta', () => {
+  it('um caractere a mais é um caractere a mais', () => {
+    const n = (content: string) => medirCorpo({ messages: [{ role: 'user', content }] }).caracteres;
+    expect(n('abcdef')).toBe(n('abc') + 3);
+  });
+
   it('~4 caracteres por token, com os nomes dos campos', () => {
     expect(tokens({ a: 'x'.repeat(400) })).toBe(101);
     expect(tokens({ messages: [{ role: 'user', content: 'x'.repeat(40_000) }] })).toBeGreaterThanOrEqual(10_000);

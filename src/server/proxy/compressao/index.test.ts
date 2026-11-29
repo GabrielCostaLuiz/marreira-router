@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PERFIS_DE_COMPRESSAO, type PerfilDeCompressao } from '@/engine/esquemas';
 import { sessaoDoCliente } from '@/upstream';
-import { caracteresDoCorpo } from './blocos';
+import { medirCorpo } from '../tamanho';
 import { ETAPAS } from './etapas';
 import { aplicarEdicoes, BLOCO_MINIMO, comprimirCorpo, ETAPAS_DO_PERFIL } from './index';
 import { esvaziarCache } from './lru';
@@ -83,8 +83,8 @@ describe.each(PERFIS_DE_COMPRESSAO)('perfil %s', (perfil) => {
       expect(corpo).toEqual(antes);
       expect(esqueleto(novo)).toEqual(esqueleto(corpo));
       for (const e of r.edicoes) expect(e.para.length).toBeLessThan(e.de.length);
-      expect(r.antes).toBe(caracteresDoCorpo(corpo));
-      expect(r.depois).toBe(caracteresDoCorpo(novo));
+      expect(r.antes).toBe(medirCorpo(corpo).caracteres);
+      expect(r.depois).toBe(medirCorpo(novo).caracteres);
       expect(Object.values(r.etapas).reduce((s, e) => s + e.caracteres, 0)).toBe(r.antes - r.depois);
     }
   });
@@ -125,7 +125,7 @@ describe('perfis', () => {
       expect(agressivo).toBeLessThanOrEqual(equilibrado!);
     }
     const soma = (p: PerfilDeCompressao) => conversas.reduce((s, c) => s + comprimirCorpo(c, 'claude', p).depois, 0);
-    expect(soma('seguro')).toBeLessThan(conversas.reduce((s, c) => s + caracteresDoCorpo(c), 0));
+    expect(soma('seguro')).toBeLessThan(conversas.reduce((s, c) => s + medirCorpo(c).caracteres, 0));
     expect(soma('equilibrado')).toBeLessThan(soma('seguro'));
     expect(soma('agressivo')).toBeLessThan(soma('equilibrado'));
   });

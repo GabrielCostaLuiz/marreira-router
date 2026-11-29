@@ -60,8 +60,8 @@ lê, decifra só na tentativa e renova antes de expirar.
   no planejador, no limitador, no `count_tokens` da Anthropic e no `countTokens` do Gemini.
 - **Desempenho se mede antes de mexer** (`pnpm carga`, 29/11/2026): as fases saem de `fases.ts` e voltam no `Server-Timing`
   de quem manda `X-MR-Explain`. Autenticar, foto, orçamento e credencial custam ~0,1 ms cada (já têm cache): não são
-  gargalo. O que cresce com o corpo é interpretar o JSON (~3,5 ms/MB), o motor até o provedor (~20 ms/MB) e o
-  compressor.
+  gargalo. O que cresce com o corpo é interpretar o JSON (~3,5 ms/MB), o motor até o provedor (~20 ms/MB) e o compressor (~7 ms/MB
+  com os blocos já vistos, 15 a 35 na primeira vez).
 - **Cada tentativa recebe a própria cópia das mensagens** (`copiaDasMensagens`, 29/11/2026): o motor muda o corpo no
   lugar. Com o corpo dividido, a segunda conta recebia o pedido já sem a imagem ou o PDF que a primeira não lia.
 - **Cabeçalhos que nunca seguem ao provedor:** `authorization`, `x-api-key`, `x-goog-api-key`, `xi-api-key`, `cookie`,

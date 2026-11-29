@@ -17,13 +17,14 @@ desligado. `observar` calcula e grava o que economizaria, sem mexer no pedido: �
 | Arquivo | O que é |
 |---|---|
 | `@/engine/compressao` | `politicaEfetiva`: cabeçalho (só desliga) > chave > combo > provedor > instância, cada campo herdando sozinho, com a origem. Pura |
-| `blocos.ts` | acha o texto em cada formato (Anthropic, OpenAI chat, Responses); `aplicarEdicoes` (cópia de caminho), `copiaDasMensagens`, `caracteresDoCorpo` |
+| `blocos.ts` | acha o texto em cada formato (Anthropic, OpenAI chat, Responses); `aplicarEdicoes` (cópia de caminho), `copiaDasMensagens` |
 | `leitura.ts` | "isto é leitura de arquivo?" (nome da ferramenta, comando, numeração de linha) |
 | `etapas.ts` | as etapas e a `VERSAO` (subir ao mudar o resultado de qualquer uma) |
 | `dedupe.ts` | saída idêntica a uma anterior vira ponteiro |
 | `lru.ts` | resultado por bloco, limitado a 24 MB |
 | `index.ts` | `comprimirCorpo` e `ETAPAS_DO_PERFIL` |
 | `economia.ts` | tokens e US$ economizados, para o registro |
+| `../tamanho` | caracteres de texto e mídias do corpo, contados uma vez no executor (a estimativa de tokens usa a mesma conta) |
 | `@/upstream/rtk` | filtros de saída de comando do RTK, com reconhecimento próprio |
 
 Quem chama: `executor.ts` (`compressaoDaTentativa` resolve a política de CADA conta; `corpoDaTentativa` monta o corpo).
