@@ -5,11 +5,12 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { dadosDosModelosVirtuais, listarCatalogo } from '@/server/painel/modelos';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDosModelos } from '@/i18n/modelos';
 import { textosDe } from '@/i18n/servidor';
 import { BuscadorDeModelos } from '../provedores/buscador-de-modelos';
 import { TabelaDoCatalogo } from './catalogo';
 import { BotaoNovoVirtual, ListaDeVirtuais } from './virtuais';
-import { ESQUELETOS_DE_MODELOS } from './esqueletos';
+import { esqueletosDeModelos } from './esqueletos';
 import { tituloDaTela } from '../titulo';
 
 export const generateMetadata = tituloDaTela('models');
@@ -17,7 +18,7 @@ export const generateMetadata = tituloDaTela('models');
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Modelos({ searchParams }: Props) {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosModelos)]);
   const usuario = await exigirPermissao('painel.ver');
   const aba = (await searchParams).aba === 'virtuais' ? 'virtuais' : 'catalogo';
   const [catalogo, virtuais] = await Promise.all([listarCatalogo(agoraDaRequisicao()), dadosDosModelosVirtuais()]);
@@ -31,22 +32,22 @@ export default async function Modelos({ searchParams }: Props) {
         acoes={
           podeBuscar || (podeEditar && aba === 'virtuais') ? (
             <>
-              {podeBuscar ? <BuscadorDeModelos escopo={{ tipo: 'todos' }} podeAcrescentar={podeEditar} rotulo="Buscar nos provedores" /> : null}
+              {podeBuscar ? <BuscadorDeModelos escopo={{ tipo: 'todos' }} podeAcrescentar={podeEditar} rotulo={t.buscar} /> : null}
               {podeEditar && aba === 'virtuais' ? <BotaoNovoVirtual opcoes={virtuais.opcoes} /> : null}
             </>
           ) : null
         }
       />
       <TrocaNaUrl ativo={aba}>
-        <nav className="tabs" aria-label="Seções de modelos">
+        <nav className="tabs" aria-label={t.abas.rotulo}>
           <LinkDaTroca alvo="catalogo" className="tab" href="/modelos">
-            Catálogo <span className="badge">{catalogo.modelos.length}</span>
+            {t.abas.catalogo} <span className="badge">{catalogo.modelos.length}</span>
           </LinkDaTroca>
           <LinkDaTroca alvo="virtuais" className="tab" href="/modelos?aba=virtuais">
-            Modelos virtuais <span className="badge">{virtuais.virtuais.length}</span>
+            {t.abas.virtuais} <span className="badge">{virtuais.virtuais.length}</span>
           </LinkDaTroca>
         </nav>
-        <CorpoDaTroca esqueletos={ESQUELETOS_DE_MODELOS}>
+        <CorpoDaTroca esqueletos={esqueletosDeModelos(t)}>
           {aba === 'catalogo' ? <TabelaDoCatalogo modelos={catalogo.modelos} semPreco={catalogo.semPreco} podeEditar={podeEditar} /> : <ListaDeVirtuais virtuais={virtuais.virtuais} opcoes={virtuais.opcoes} podeEditar={podeEditar} />}
         </CorpoDaTroca>
       </TrocaNaUrl>
