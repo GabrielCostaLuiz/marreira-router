@@ -27,7 +27,6 @@ export const esquemaFormularioDaChave = z.object({
   limites: esquemaLimitesDaChave,
   seguranca: esquemaSegurancaDaChave.extend({
     ips: listaDeTexto.refine((ips) => ips.every(cidrValido), { message: 'há IP ou rede inválida (use 10.0.0.0/8, 127.0.0.1 ou IPv6)' }),
-    origins: listaDeTexto.refine((o) => o.every((x) => /^https?:\/\/[^/\s]+$/.test(x)), { message: 'origem é esquema + host, sem caminho (https://app.exemplo.com)' }),
   }),
   /** 0 = nunca expira; -1 = manter a validade atual (só na edição). */
   expiraEmDias: z.number().int().min(-1).max(3650),

@@ -11,7 +11,7 @@ const ator: Ator = { id: 'u1', nome: 'Paulo', email: 'p@x', papel: 'owner', ip: 
 beforeAll(async () => {
   await db().$executeRawUnsafe('TRUNCATE "AuditLog", "Settings" RESTART IDENTITY CASCADE');
   // Uma chave que a tela não edita precisa sobreviver às gravações.
-  await db().settings.create({ data: { id: 1, data: { security: { cors: ['https://app.exemplo'] } } } });
+  await db().settings.create({ data: { id: 1, data: { defaults: { backoffBaseS: 7 } } } });
 });
 
 afterAll(async () => {
@@ -31,7 +31,7 @@ describe('configurações', () => {
     await salvarGeral(esquemaGeral.parse({ fuso: 'America/Sao_Paulo', retencaoDias: 30, travaApos: 8 }), ator);
     await salvarPadroes(esquemaPadroes.parse({ estrategia: 'round-robin', timeoutS: 120, esperaMaximaMin: 60, keepAliveS: 10 }), ator);
     const linha = await db().settings.findUnique({ where: { id: 1 } });
-    expect(linha?.data).toMatchObject({ security: { cors: ['https://app.exemplo'], retentionDays: 30, lockoutAfter: 8 }, prefs: { tz: 'America/Sao_Paulo' }, defaults: { strategy: 'round-robin', timeoutS: 120, cooldownMaxMin: 60, keepAliveS: 10 } });
+    expect(linha?.data).toMatchObject({ security: { retentionDays: 30, lockoutAfter: 8 }, prefs: { tz: 'America/Sao_Paulo' }, defaults: { backoffBaseS: 7, strategy: 'round-robin', timeoutS: 120, cooldownMaxMin: 60, keepAliveS: 10 } });
     const { foto } = await obterFoto();
     expect(foto.padroes).toMatchObject({ estrategia: 'round-robin', timeoutS: 120, fuso: 'America/Sao_Paulo' });
     const audit = await db().auditLog.findFirst({ where: { action: 'configuracoes.padroes' } });

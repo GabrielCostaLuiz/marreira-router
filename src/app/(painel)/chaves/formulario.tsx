@@ -131,7 +131,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
       escopo,
       modelos: { mode: modoModelos, list: modoModelos === 'list' ? lista : modoModelos === 'pattern' ? linhas(padrao) : [], combos, forced: forcado || null },
       limites: { rpm: numero(rpm) ?? 0, tpm: numero(tpm) ?? 0, conc: numero(conc) ?? 0, budgetDayUsd: numero(tetoDia), budgetMonthUsd: numero(tetoMes), onBudget: noTeto },
-      seguranca: { ...(inicial?.seguranca ?? { pii: false, guard: true, logBodies: false }), ips: linhas(ips), origins: inicial?.seguranca.origins ?? [], diagnostico, elevenlabs },
+      seguranca: { ips: linhas(ips), diagnostico, elevenlabs },
       expiraEmDias: Number(validade),
     };
     if (inicial) {
