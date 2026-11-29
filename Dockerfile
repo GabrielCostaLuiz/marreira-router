@@ -3,7 +3,8 @@
 #
 #   deps      → pnpm install (lockfile congelado)
 #   build     → prisma generate + next build (webpack)
-#   migrador  → `prisma migrate deploy`: aplica só as migrações pendentes; com drift ou erro, FALHA (nunca reseta)
+#   migrador  → `prisma migrate deploy`: aplica só as migrações pendentes; com drift ou erro, FALHA (nunca reseta). Também
+#               redefine senha (scripts/redefinir-senha.sh)
 #   app       → só o servidor standalone, os estáticos (.next/static e public/) e o worker do DeepSeek (o motor o carrega do disco em runtime)
 #
 # Uso: docker-compose.prod.yml + scripts/deploy.sh (ver README, "Produção").
@@ -33,9 +34,13 @@ RUN pnpm exec prisma generate && pnpm build
 
 FROM base AS migrador
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
-COPY --chown=node:node package.json prisma.config.ts ./
+COPY --chown=node:node package.json prisma.config.ts tsconfig.json ./
 COPY --chown=node:node tools/arquivos-de-env.ts ./tools/
 COPY --chown=node:node prisma ./prisma
+# A redefinição de senha (scripts/redefinir-senha.sh) roda daqui: a imagem da app não tem o código nem o tsx.
+COPY --chown=node:node src ./src
+COPY --chown=node:node scripts/redefinir-senha.ts ./scripts/
+RUN ./node_modules/.bin/prisma generate
 USER node
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 

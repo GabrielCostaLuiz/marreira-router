@@ -23,7 +23,7 @@ export const login = {
     senha: 'Senha',
     esqueci: 'Esqueci a senha',
     recuperacao: 'Recuperação de acesso',
-    recuperacaoTexto: 'Sem servidor de e-mail, a recuperação é local: no servidor, rode `pnpm senha:redefinir`. Se você tem uma chave de acesso cadastrada, entre por ela.',
+    recuperacaoTexto: 'Sem servidor de e-mail, a recuperação é local: no servidor, rode `bash scripts/redefinir-senha.sh` com o seu e-mail. Se você tem uma chave de acesso cadastrada, entre por ela.',
     mostrarSenha: 'Mostrar senha',
     esconderSenha: 'Esconder senha',
     manter: 'Manter conectado por 12 horas neste navegador',

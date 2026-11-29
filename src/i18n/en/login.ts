@@ -21,7 +21,7 @@ export const login = {
     senha: 'Password',
     esqueci: 'Forgot password',
     recuperacao: 'Access recovery',
-    recuperacaoTexto: 'There is no mail server, so recovery is local: on the server, run `pnpm senha:redefinir`. If you have a passkey registered, sign in with it.',
+    recuperacaoTexto: 'There is no mail server, so recovery is local: on the server, run `bash scripts/redefinir-senha.sh` with your email. If you have a passkey registered, sign in with it.',
     mostrarSenha: 'Show password',
     esconderSenha: 'Hide password',
     manter: 'Keep me signed in for 12 hours on this browser',

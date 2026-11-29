@@ -17,7 +17,8 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
 | `index.ts` | configuração; hooks da trava em `/sign-in/email` |
 | `trava.ts` | `security.lockoutAfter` senhas erradas (padrão 5) travam a CONTA por 15 min; auditoria de cada tentativa |
 | `auditoria-do-login.ts` | plugin que audita entrada, saída, 2FA e chaves de acesso (ver "Decidido") |
-| `sessao.ts` | `sessaoAtual()` (uma leitura por requisição), `exigirSessao()` e `exigirPermissao()` para as telas || `primeiro-acesso.ts` | token de uso único no log enquanto não há usuário; cria o proprietário com trava de transação |
+| `sessao.ts` | `sessaoAtual()` (uma leitura por requisição), `exigirSessao()` e `exigirPermissao()` para as telas |
+| `primeiro-acesso.ts` | token de uso único no log enquanto não há usuário; cria o proprietário com trava de transação |
 | `usuarios.ts` | cria usuário + credencial (cadastro público está desligado). `DadoRecusado` leva o CÓDIGO do motivo: a ação escreve a mensagem no idioma de quem pediu (`recusas`, em `src/i18n/pt/login.ts`) |
 | `papeis.ts` | os 5 papéis e `pode(papel, permissao)`: fonte única, ninguém compara `role` solto |
 | `src/lib/senha.ts` | régua de força (mínimo 12, nível "Razoável"), a mesma no medidor da tela e no servidor; `problemaDaSenha` devolve o código da recusa, não o texto |
@@ -40,8 +41,11 @@ better-auth 1.7 com e-mail e senha, 2FA (TOTP + 10 códigos de recuperação) e 
 - **A conta de login é `AuthAccount`** (o `Account` do schema é a conta num provedor de IA): `account.modelName`.
 - **Testar pelo handler HTTP** (`auth().handler(new Request(...))`): chamando `auth.api.*` direto, o erro lançado num
   hook sobe como exceção em vez de virar resposta.
-- **Seed de dev** (`SEED_PASSWORD="$(cat ~/.secrets/seed-password.txt)" pnpm db:seed`): a senha do cofre é anterior
-  à régua de 12, então o seed pula a régua de força (mínimo 8) e SE RECUSA a rodar contra banco que não seja local.
+- **Seed de dev** (`SEED_PASSWORD="$(cat ~/.secrets/seed-password.txt)" pnpm db:seed`, com `SEED_EMAIL` e `SEED_NOME` no
+  `.env`): nada literal no repositório. A senha do cofre é anterior à régua de 12, então o seed pula a régua de força (mínimo 8) e SE RECUSA a rodar contra banco que não seja local.
+- **Senha esquecida em produção: `scripts/redefinir-senha.sh <e-mail>`** (serviço `senha` do compose, na imagem do
+  migrador, que tem o código e o `tsx`). O `pnpm senha:redefinir` só roda onde há o repositório instalado: na produção
+  Docker não havia caminho nenhum até 29/11/2026.
 - O login do better-auth não confere tamanho de senha (só o cadastro): a conta de seed entra.
 - **Auditoria do login é um PLUGIN posto depois do `twoFactor` e do `passkey`**, nunca o `hooks.after` da
   configuração: os hooks da configuração rodam ANTES dos hooks dos plugins e não veem o `twoFactorRedirect` (a senha
