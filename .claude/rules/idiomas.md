@@ -26,7 +26,8 @@ texto e é puro, uma biblioteca de i18n do Next não entra lá.
 
 Áreas que já existem: `casca` (trilho, menu, topo, paleta, menu da conta, nome de cada área e tela), `cabecalhos`
 (texto fixo do cabeçalho de cada tela), `login`, `modais`, `geral` (erro, 404, descrição do site), `papeis`, `rotulos`,
-`formato`, `seletor` (o dropdown: busca, "Usar …", nada encontrado, grupos do campo de modelo), `comum` (o que se repete em
+`formato`, `seletor` (o dropdown: busca, "Usar …", nada encontrado, grupos do campo de modelo), `recusas` (o que o servidor
+responde quando recusa uma ação do painel, por código), `comum` (o que se repete em
 toda tela: Fechar, Cancelar, Salvando…, Nome, Descrição, e os pares singular/plural) e uma por tela já traduzida
 (`pools`).
 
@@ -69,6 +70,11 @@ const t = useTextos(textosDaCasca);
   no payload do pré-carregamento).
 - **Recusa do servidor leva código, não texto** (`DadoRecusado`, no login): a ação monta a mensagem com
   `textosDe(...)`; o `message` do erro fica em pt-BR, para o log e para script.
+- **No painel é a `Recusa`** (`src/server/painel/acao.ts`): `new Recusa('<código>', { …dados })`, com o título e a
+  mensagem em `src/i18n/pt/recusas.ts` (mensagem com dado é função dos parâmetros; o tipo cobra o parâmetro certo). O
+  `executar` monta o texto no idioma do pedido e devolve o `codigo` no `Desfecho`. O servidor entrega DADO (nomes,
+  números); a palavra que o acompanha ("combo", "chave") é escrita no dicionário. A forma antiga,
+  `new Recusa('texto', 'título')`, ainda compila e sai só em pt-BR: some quando a última migrar.
 - **`global-error.tsx` fica fora do provedor** (substitui o layout da raiz): lê o idioma direto do navegador
   (`useIdiomaDoNavegador`).
 - **O idioma da instância é lido da foto** (`src/server/foto.ts`): gravar em Configurações invalida a foto e vale na
@@ -91,6 +97,6 @@ const t = useTextos(textosDaCasca);
 
 ## O que falta (Fase 6 do plano)
 
-As telas da lista `AINDA_EM_PT_BR`, as recusas de `src/server/painel/*` (`Recusa` → código + parâmetros), as mensagens
-do Zod, e o texto que o motor e o proxy escrevem (rastro, auditoria, erros de `/v1`, `/skill.md`), que sai no idioma da
+As telas da lista `AINDA_EM_PT_BR`, as recusas de `src/server/painel/*` que ainda levam texto (`Recusa` → código +
+parâmetros; Pools e o próprio `executar` já migraram), as mensagens do Zod, e o texto que o motor e o proxy escrevem (rastro, auditoria, erros de `/v1`, `/skill.md`), que sai no idioma da
 instância.

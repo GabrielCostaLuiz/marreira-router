@@ -50,7 +50,9 @@ classes do protótipo.
 
 - **Ação do painel = server action que chama `executar(permissao, fn)`** (`src/server/painel/acao.ts`): confere sessão
   e permissão no servidor, valida com o mesmo Zod da operação e devolve um `Desfecho` para o modal. `Recusa` volta
-  com o motivo; erro inesperado vai ao log e volta genérico. A operação de verdade mora em `src/server/painel/<área>.ts`
+  com o motivo, no idioma de quem pediu: `throw new Recusa('poolEmUso', { combos, virtuais, chaves })`, com o código e
+  o texto em `src/i18n/pt/recusas.ts` (o `Desfecho` leva o `codigo`; a tela decide por ele, nunca pelo título). Erro
+  inesperado vai ao log e volta genérico. A operação de verdade mora em `src/server/painel/<área>.ts`
   (testável sem HTTP), audita com antes/depois e invalida o cache do proxy (`invalidarFoto`, `esquecerChaves`).
   Escolhido no lugar do tRPC do plano: sem dependência nova, e as telas leem direto no servidor.
 - **Permissão por ação, não por tela:** em Provedores, conectar/editar/trocar credencial/remover/ajustar é

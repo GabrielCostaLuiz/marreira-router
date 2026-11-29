@@ -28,7 +28,7 @@ function mudou(): void {
 async function conferirMembros(membros: string[]): Promise<string[]> {
   const unicos = [...new Set(membros)];
   const existem = await db().account.count({ where: { id: { in: unicos } } });
-  if (existem !== unicos.length) throw new Recusa('Uma das contas escolhidas não existe mais. Recarregue a página e escolha de novo.', 'Conta não encontrada');
+  if (existem !== unicos.length) throw new Recusa('poolContaSumiu');
   return unicos;
 }
 
@@ -54,7 +54,7 @@ export async function criarPool(dados: FormularioDoPool, ator: Ator): Promise<{ 
 
 export async function editarPool(id: string, dados: FormularioDoPool, ator: Ator): Promise<{ id: string }> {
   const antes = await db().pool.findUnique({ where: { id }, include: { members: { orderBy: { position: 'asc' } } } });
-  if (!antes) throw new Recusa('Este pool não existe mais.', 'Pool não encontrado');
+  if (!antes) throw new Recusa('poolNaoExiste');
   const membros = await conferirMembros(dados.membros);
   await db().$transaction([
     db().poolMember.deleteMany({ where: { poolId: id } }),
@@ -108,10 +108,9 @@ async function referencias(id: string) {
 
 export async function excluirPool(id: string, ator: Ator): Promise<void> {
   const pool = await db().pool.findUnique({ where: { id }, include: { members: true } });
-  if (!pool) throw new Recusa('Este pool não existe mais.', 'Pool não encontrado');
+  if (!pool) throw new Recusa('poolNaoExiste');
   const r = await referencias(id);
-  const usos = [...r.combos.map((c) => `combo ${c}`), ...r.virtuais.map((v) => `modelo virtual ${v}`), ...r.chaves.map((k) => `chave "${k}"`)];
-  if (usos.length) throw new Recusa(`O pool é usado por: ${usos.join('; ')}. Tire o pool de lá antes de excluir.`, 'Este pool está em uso');
+  if (r.combos.length + r.virtuais.length + r.chaves.length) throw new Recusa('poolEmUso', { combos: r.combos, virtuais: r.virtuais, chaves: r.chaves });
   await db().pool.delete({ where: { id } });
   mudou();
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'pool.excluido', alvo: id, detalhe: pool.name, ip: ator.ip, antes: { nome: pool.name, membros: pool.members.map((m) => m.accountId) } });
