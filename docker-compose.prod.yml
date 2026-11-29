@@ -77,6 +77,18 @@ services:
     environment:
       <<: *banco
 
+  # Ferramenta: redefine a senha de uma conta do painel (scripts/redefinir-senha.sh). Só roda quando chamada (perfil).
+  senha:
+    image: ${COMPOSE_PROJECT_NAME:-mrouter}-migrador:latest
+    profiles: ['ferramentas']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ${ENV_FILE:-.env.prod}
+    environment:
+      <<: *banco
+    entrypoint: ['node', '--import', 'tsx', 'scripts/redefinir-senha.ts']
+
 volumes:
   postgres-dados:
   dados-do-motor:
