@@ -1,13 +1,16 @@
 // "Pool × combo": o aviso fixo do topo de Pools (a página e o esqueleto dela mostram o mesmo).
 import { Icone } from '@/components/icone';
+import { textosDosPools } from '@/i18n/pools';
+import { textosDe } from '@/i18n/servidor';
 
-export function ExplicacaoDoPool() {
+export async function ExplicacaoDoPool() {
+  const t = await textosDe(textosDosPools);
   return (
     <div className="callout callout--lamp">
       <Icone nome="layers" />
       <div className="callout__body">
-        <strong>Pool × combo</strong>
-        <span>O pool responde “quais contas”. O combo responde “qual modelo, em que ordem, e quando desistir”. Um estágio de combo pode mirar um pool inteiro, contas escolhidas ou um provedor.</span>
+        <strong>{t.explicacao.titulo}</strong>
+        <span>{t.explicacao.texto}</span>
       </div>
     </div>
   );

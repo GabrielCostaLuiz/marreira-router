@@ -4,6 +4,7 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { listarPools } from '@/server/painel/pools';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDosPools } from '@/i18n/pools';
 import { textosDe } from '@/i18n/servidor';
 import { BotaoNovoPool, CartaoDoPool } from './pools';
 import { ExplicacaoDoPool } from './explicacao';
@@ -12,7 +13,7 @@ import { tituloDaTela } from '../titulo';
 export const generateMetadata = tituloDaTela('pools');
 
 export default async function Pools() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosPools)]);
   const usuario = await exigirPermissao('painel.ver');
   const { pools, contas } = await listarPools(agoraDaRequisicao());
   const podeEditar = pode(usuario.papel, 'roteamento.editar');
@@ -35,8 +36,8 @@ export default async function Pools() {
           <div className="card__body">
             <Vazio
               icone="layers"
-              titulo="Nenhum pool ainda"
-              texto={contas.length ? 'Junte contas que dividem o trabalho (por exemplo, as assinaturas do time) e use o pool como alvo de um combo.' : 'Conecte um provedor primeiro: um pool é feito de contas.'}
+              titulo={t.vazio.titulo}
+              texto={contas.length ? t.vazio.comContas : t.vazio.semContas}
             />
           </div>
         </section>
