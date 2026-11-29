@@ -17,9 +17,9 @@ classes do protótipo.
 
 | Arquivo | O que é |
 |---|---|
-| `src/app/(painel)/navegacao.ts` | **fonte única** de áreas e telas (rótulo, ícone, caminho, permissão). Menu, migalhas e Ctrl+K leem daqui |
+| `src/app/(painel)/navegacao.ts` | **fonte única** de áreas e telas (id, ícone, caminho, permissão). Menu, migalhas e Ctrl+K leem daqui; o NOME de cada uma mora no dicionário (`src/i18n/pt/casca.ts`, tipado pelos ids: tela nova sem nome não compila) |
 | `src/app/(painel)/layout.tsx` | confere a sessão no servidor e monta a casca com as telas que o papel alcança |
-| `src/components/casca/casca.tsx` | trilho, menu da área, topo, menu da conta, paleta Ctrl+K, tema, sair |
+| `src/components/casca/casca.tsx` | trilho, menu da área, topo, menu da conta (com a troca de idioma), paleta Ctrl+K, tema, sair |
 | `src/app/(painel)/[...tela]/page.tsx` | endereço do painel que não é de nenhuma página: responde 404 dentro da casca (já foi a tela provisória da E6; sem `loading.tsx` de propósito) |
 | `src/app/(painel)/seguranca/` | 2FA (ligar com QR, desligar, códigos novos) e chaves de acesso |
 | `src/components/dialogo.tsx`, `resultado.tsx`, `formulario.ts` | modal nativo, contrato único de resultado (`mostrar`, `avisar`, `conferir`, `confirmar` com palavra digitada), conferência dos obrigatórios |
@@ -29,8 +29,8 @@ classes do protótipo.
 | `src/server/painel/rota-do-painel.ts` | rota do painel que recebe arquivo (passa do 1 MB das server actions): `recusaDeOrigem` (cabeçalho `x-mr-painel` + `Origin`) antes do `executar` |
 | `src/components/pecas.tsx` | as `MR.h.*` do protótipo: cabeçalho, leituras, lâmpada, selo, estado, medidor, vazio, interruptor, cartão |
 | `src/components/copiar.tsx`, `menu-de-acoes.tsx` | copiar com aviso leve; menu "…" da linha (flutua dentro de `.table-wrap`) |
-| `src/lib/formato.ts` | o `MR.fmt`: números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
-| `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito; sigla, cor e logotipo de cada provedor (`seloDoProvedor` → `<Selo>`; logotipo pelo id no Marreira Router, sem ele fica a sigla). Selo de provedor só pelo `<Selo>`, nunca `mono-badge` à mão |
+| `src/lib/formato.ts` | o `MR.fmt`, por idioma (`formatoDe(idioma)`; `formatoDoPedido()` no servidor, `useFormato()` no cliente): números, tokens, dólar, duração, "há/em" e datas **no fuso da instância** (`noFuso`) |
+| `src/lib/rotulos.ts`, `src/lib/selos.ts` | texto de estratégia, portão, estado e circuito, por idioma (`rotulosDe(idioma)`); sigla, cor e logotipo de cada provedor (`seloDoProvedor` → `<Selo>`; logotipo pelo id no Marreira Router, sem ele fica a sigla). Selo de provedor só pelo `<Selo>`, nunca `mono-badge` à mão |
 | `src/lib/regras-texto.ts` | como uma regra do motor se lê (campo, operador, ação, valor): fonte única do cartão e do editor de Regras |
 | `src/components/rastro.tsx` | rastro da decisão (detalhe da requisição e Simulador) |
 | `src/components/mapa-de-rotas.tsx` | o mapa "Por onde o tráfego está indo" da Visão geral (classes `rm-*` do protótipo): dados em `src/server/painel/mapa-de-rotas.ts` (trilhos da configuração + tráfego de 24 h), geometria pura em `src/lib/mapa-de-rotas.ts` |
@@ -40,7 +40,7 @@ classes do protótipo.
 | `urlDoSimulador` (`src/lib/url.ts`) | fonte única dos links do Simulador (a requisição de teste viaja na URL; o servidor simula com o `planejar` do proxy) |
 | `urlDaConversaDeTeste` + `src/server/painel/conversa.ts` | aba "Conversa de teste" do Simulador: a mensagem vai pelo `atender` do proxy com a chave escolhida PELO ID (o banco só tem o hash) e o IP de quem está no painel; volta o que o registro anotou (tokens reais, custo, rastro). Gasta do orçamento da chave: `contas.operar` |
 | `src/proxy.ts` | só ADIANTA o redirecionamento de quem não tem cookie de sessão; quem protege é o layout |
-| `src/app/(painel)/cabecalhos.tsx` | **fonte única** do texto fixo do cabeçalho de cada tela: a página e o esqueleto dela leem daqui |
+| `src/i18n/pt/cabecalhos.ts` (+ `en/`) | **fonte única** do texto fixo do cabeçalho de cada tela: a página e o esqueleto dela leem daqui (`textosDe(textosDosCabecalhos)`); `src/app/(painel)/titulo.ts` tira dali e da navegação o título da aba |
 | `src/components/esqueleto.tsx` + `loading.tsx` de cada tela | esqueleto por tipo de seção (`Osso`, leituras, tabela, campos, abas, segmento), com as MESMAS classes da página: texto fixo de verdade, osso só no que vem do banco |
 | `src/components/troca-na-url.tsx` | `TrocaNaUrl` + `LinkDaTroca` + `CorpoDaTroca`: navegação que só muda a busca (abas, período, provedor do gráfico) acende na hora e mostra o esqueleto do destino; `EsqueletoPelaBusca` escolhe o esqueleto do loading.tsx pelo `?aba=` |
 

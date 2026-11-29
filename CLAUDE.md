@@ -27,7 +27,8 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 
 ## Convenções
 
-- Texto de UI em pt-BR acentuado; identificador, rota e enum sem acento. Commit em pt-BR, header sem acento.
+- Texto de UI em pt-BR (acentuado) e inglês, sempre pelo dicionário (`src/i18n/`), nunca solto no componente;
+  identificador, rota e enum sem acento. Commit em pt-BR, header sem acento.
 - Log só pelo `src/lib/log.ts` (`logDaArea('<area>')`); nunca `console.log` no app. Segredo nunca no log.
 - Segredo nunca no repositório: vem do ambiente (cofre `~/.secrets/` no PC). O app falha em vez de usar valor de reserva.
 - Rotas de API dinâmicas com `export const dynamic = 'force-dynamic'`; resposta de `/api/health` sem cache.
@@ -54,4 +55,5 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
   Publicar passo a passo (portão, medição da troca, conferência): `/deploy` (`.claude/skills/deploy/`).
 - Tarefas de fundo (faxina do registro pela retenção; como entra uma tarefa nova): `.claude/rules/tarefas.md`.
 - Painel (casca, navegação como fonte única, modais, CSS do protótipo, como conferir a tela): `.claude/rules/painel.md`.
+- Idiomas (dicionário pt-BR + inglês, quem escolhe o idioma, como um texto chega à tela, o que falta traduzir): `.claude/rules/idiomas.md`.
 - Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.
