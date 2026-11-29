@@ -9,6 +9,7 @@ import type { EscopoDaChave, LimitesDaChave, ModelosDaChave, SegurancaDaChave } 
 import { cidrValido } from '@/engine/rede';
 import { Icone } from '@/components/icone';
 import { Interruptor, Lampada, Selo } from '@/components/pecas';
+import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { dinheiro, plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA } from '@/lib/rotulos';
@@ -85,7 +86,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
   const [ips, setIps] = useState((inicial?.seguranca.ips ?? []).join('\n'));
   const [diagnostico, setDiagnostico] = useState(inicial?.seguranca.diagnostico ?? false);
   const [elevenlabs, setElevenlabs] = useState<SegurancaDaChave['elevenlabs']>(inicial?.seguranca.elevenlabs ?? 'desligado');
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   const contas = useMemo(() => dados.provedores.flatMap((p) => p.contas), [dados]);
 
@@ -127,17 +128,14 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
       seguranca: { ...(inicial?.seguranca ?? { pii: false, guard: true, logBodies: false }), ips: linhas(ips), origins: inicial?.seguranca.origins ?? [], diagnostico, elevenlabs },
       expiraEmDias: Number(validade),
     };
-    setEnviando(true);
     if (inicial) {
-      const r = await acaoEditarChave(inicial.id, payload);
-      setEnviando(false);
+      const r = await chamar(() => acaoEditarChave(inicial.id, payload));
       if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
       mostrar({ ok: true, titulo: 'Escopo salvo', mensagem: `“${nome}” agora alcança ${plural(r.dados.contas, 'conta', 'contas')}. Vale na próxima requisição; o valor da chave não mudou.` });
       roteador.push(`/chaves/${inicial.id}`);
       return;
     }
-    const r = await acaoCriarChave(payload);
-    setEnviando(false);
+    const r = await chamar(() => acaoCriarChave(payload));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível criar a chave', mensagem: r.mensagem });
     revelar(r.dados.valor, 'Chave criada');
     roteador.push(`/chaves/${r.dados.id}`);

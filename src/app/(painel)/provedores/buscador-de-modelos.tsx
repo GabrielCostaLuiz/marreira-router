@@ -8,6 +8,7 @@ import { Dialogo } from '@/components/dialogo';
 import { Osso } from '@/components/esqueleto';
 import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
+import { tentar } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { FRASE_DO_TESTE_DE_FALA, SEM_TESTE_DE_TRANSCRICAO } from '@/lib/conta-do-teste';
 import { ms, tokens } from '@/lib/formato';
@@ -37,7 +38,7 @@ export function useTestesDeModelo() {
   async function testar(provedorId: string, modelo: string, contaId: string | null) {
     const chave = chaveDoTeste(provedorId, modelo);
     setTestando((t) => ({ ...t, [chave]: true }));
-    const r = await acaoTestarModelo(provedorId, { modelo, contaId });
+    const r = await tentar(() => acaoTestarModelo(provedorId, { modelo, contaId }));
     setTestando((t) => {
       const resto = { ...t };
       delete resto[chave];
@@ -203,7 +204,7 @@ export function BuscadorDeModelos({
   async function carregarTudo(renovar = false) {
     setCarregando(true);
     setErro(null);
-    const r = escopo.tipo === 'provedor' ? await acaoModelosDoProvedor(escopo.provedorId, { renovar, contaId: contaInicial }) : await acaoModelosDeTodos();
+    const r = await tentar(async () => (escopo.tipo === 'provedor' ? await acaoModelosDoProvedor(escopo.provedorId, { renovar, contaId: contaInicial }) : await acaoModelosDeTodos()));
     setCarregando(false);
     if (!r.ok) return setErro(r.mensagem);
     const lidos = Array.isArray(r.dados) ? r.dados : [r.dados];
@@ -215,7 +216,7 @@ export function BuscadorDeModelos({
   async function trocarConta(provedorId: string, contaId: string, renovar = false) {
     setContas((c) => ({ ...c, [provedorId]: contaId }));
     setCarregando(true);
-    const r = await acaoModelosDoProvedor(provedorId, { contaId, renovar });
+    const r = await tentar(() => acaoModelosDoProvedor(provedorId, { contaId, renovar }));
     setCarregando(false);
     if (!r.ok) return setErro(r.mensagem);
     setGrupos((atual) => (atual ?? []).map((g) => (g.provedorId === provedorId ? r.dados : g)));
@@ -239,7 +240,7 @@ export function BuscadorDeModelos({
   async function acrescentar(provedorId: string, modelo: ModeloEncontrado) {
     const chave = chaveDoTeste(provedorId, modelo.id);
     setAcrescentando((a) => ({ ...a, [chave]: true }));
-    const r = await acaoAcrescentarModelo(provedorId, { modelo: modelo.id });
+    const r = await tentar(() => acaoAcrescentarModelo(provedorId, { modelo: modelo.id }));
     setAcrescentando((a) => {
       const resto = { ...a };
       delete resto[chave];

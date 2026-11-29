@@ -7,6 +7,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Interruptor, Lampada, Selo, Vazio } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } from '@/lib/rotulos';
@@ -43,7 +44,7 @@ export function ConstrutorDeCombo({
   const [nome, setNome] = useState(inicial?.nome ?? '');
   const [descricao, setDescricao] = useState(inicial?.descricao ?? '');
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   const contas = new Map(dados.provedores.flatMap((p) => p.contas.map((c) => [c.id, { ...c, provedorId: p.id, provedorNome: p.nome }] as const)));
   const provedor = (id: string) => dados.provedores.find((p) => p.id === id);
@@ -128,9 +129,7 @@ export function ConstrutorDeCombo({
       });
     }
     const corpo: FormularioDoCombo = { nome: nome.trim(), descricao: descricao.trim(), ativo, estagios: estagios.map((e) => ({ modelo: e.modelo, alvo: e.alvo, estrategia: e.estrategia, avancaEm: e.avancaEm, timeoutS: e.timeoutS, tentativas: e.tentativas, sticky: e.sticky })) };
-    setEnviando(true);
-    const r = inicial ? await acaoEditarCombo(inicial.nome, corpo) : await acaoCriarCombo(corpo);
-    setEnviando(false);
+    const r = await chamar(async () => inicial ? await acaoEditarCombo(inicial.nome, corpo) : await acaoCriarCombo(corpo));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     mostrar({
       ok: true,
@@ -158,7 +157,7 @@ export function ConstrutorDeCombo({
       digitar: inicial.nome,
     });
     if (!sim) return;
-    const r = await acaoExcluirCombo(inicial.nome);
+    const r = await tentar(() => acaoExcluirCombo(inicial.nome));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
     avisar(`Combo ${inicial.nome} excluído`);
     roteador.push('/combos');

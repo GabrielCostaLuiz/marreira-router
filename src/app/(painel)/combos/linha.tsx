@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { MenuDeAcoes } from '@/components/menu-de-acoes';
 import { Interruptor } from '@/components/pecas';
+import { tentar } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { acaoAlternarCombo, acaoDuplicarCombo } from './acoes';
 
@@ -16,7 +17,7 @@ export function AtivoDoCombo({ id, ativo, podeEditar }: { id: string; ativo: boo
       ligado={ativo}
       rotuloAcessivel={`Combo ${id} ativo`}
       aoMudar={async (ligado) => {
-        const r = await acaoAlternarCombo(id, ligado);
+        const r = await tentar(() => acaoAlternarCombo(id, ligado));
         if (!r.ok) return avisar(r.mensagem, 'stop');
         avisar(ligado ? `Combo ${id} ativo` : `Combo ${id} desligado: chamadas a ele recebem 503`);
         roteador.refresh();
@@ -39,7 +40,7 @@ export function MenuDoCombo({ id, podeEditar }: { id: string; podeEditar: boolea
                 rotulo: 'Duplicar',
                 icone: 'copy' as const,
                 aoEscolher: async () => {
-                  const r = await acaoDuplicarCombo(id);
+                  const r = await tentar(() => acaoDuplicarCombo(id));
                   if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível duplicar', mensagem: r.mensagem });
                   roteador.push(`/combos/${encodeURIComponent(r.dados.id)}`);
                 },

@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
 import { Rastro } from '@/components/rastro';
+import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { dinheiro, ms, num } from '@/lib/formato';
 import { urlDasRequisicoes } from '@/lib/url';
@@ -22,7 +23,7 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
   const [modelo, setModelo] = useState(inicial.modelo);
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [ultima, setUltima] = useState<RespostaDaConversa | null>(null);
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [texto, setTexto] = useState('');
   const registro = useRef<HTMLDivElement>(null);
 
@@ -39,10 +40,8 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
     const historico = [...mensagens.filter((m) => !m.erro), { papel: 'user' as const, texto: conteudo }];
     setMensagens((atual) => [...atual, { papel: 'user', texto: conteudo }]);
     setTexto('');
-    setEnviando(true);
     rolarParaOFim();
-    const r = await acaoConversar({ chave, modelo, mensagens: historico.map(({ papel, texto: t }) => ({ papel, texto: t })) });
-    setEnviando(false);
+    const r = await chamar(() => acaoConversar({ chave, modelo, mensagens: historico.map(({ papel, texto: t }) => ({ papel, texto: t })) }));
     if (!r.ok) {
       setMensagens((atual) => atual.slice(0, -1));
       setTexto(conteudo);

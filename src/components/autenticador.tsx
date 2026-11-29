@@ -4,6 +4,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { renderSVG } from 'uqr';
 import { Icone } from './icone';
+import { semResposta, useEnvio } from './envio';
 import { useResultado } from './resultado';
 
 export function CodigosDeRecuperacao({ codigos, aoContinuar, rotuloDoBotao = 'Configurar o app autenticador' }: { codigos: string[]; aoContinuar: () => void; rotuloDoBotao?: string }) {
@@ -36,8 +37,8 @@ export function CodigosDeRecuperacao({ codigos, aoContinuar, rotuloDoBotao = 'Co
 }
 
 export function ConfirmarAutenticador({ totpURI, aoConfirmar, rotuloDoBotao }: { totpURI: string; aoConfirmar: (codigo: string) => Promise<boolean>; rotuloDoBotao: string }) {
-  const { conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const { conferir, mostrar } = useResultado();
+  const [enviando, chamar] = useEnvio();
   const qr = useMemo(() => renderSVG(totpURI, { border: 1 }), [totpURI]);
   const segredo = new URL(totpURI).searchParams.get('secret') ?? '';
 
@@ -45,9 +46,8 @@ export function ConfirmarAutenticador({ totpURI, aoConfirmar, rotuloDoBotao }: {
     e.preventDefault();
     const form = e.currentTarget;
     if (!conferir(form)) return;
-    setEnviando(true);
-    await aoConfirmar(String(new FormData(form).get('code')).trim());
-    setEnviando(false);
+    const r = await chamar(() => aoConfirmar(String(new FormData(form).get('code')).trim()));
+    if (semResposta(r)) mostrar(r);
   }
 
   return (

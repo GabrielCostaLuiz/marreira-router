@@ -8,6 +8,7 @@ import { BlocoDeCodigo, CopiaEmLinha } from '@/components/copiar';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { MenuDeAcoes } from '@/components/menu-de-acoes';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { acaoRevogarChave, acaoRotacionarChave } from './acoes';
 
@@ -46,12 +47,10 @@ function DialogoDeRotacao({ chave, aberto, aoFechar, enderecoDaApi }: { chave: C
   const { mostrar } = useResultado();
   const revelar = useRevelarSegredo(enderecoDaApi);
   const [horas, setHoras] = useState(24);
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
 
   async function gerar() {
-    setEnviando(true);
-    const r = await acaoRotacionarChave(chave.id, horas);
-    setEnviando(false);
+    const r = await chamar(async () => await acaoRotacionarChave(chave.id, horas));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível rotacionar', mensagem: r.mensagem });
     aoFechar();
     const quando = r.dados.anteriorAte ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(r.dados.anteriorAte)) : null;
@@ -116,7 +115,7 @@ function useRevogar(chave: ChaveParaAcoes, depois?: () => void) {
       digitar: chave.ultimos4,
     });
     if (!sim) return;
-    const r = await acaoRevogarChave(chave.id);
+    const r = await tentar(() => acaoRevogarChave(chave.id));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível revogar', mensagem: r.mensagem });
     mostrar({ ok: true, titulo: 'Chave revogada', mensagem: `“${chave.nome}” não autentica mais. Ela continua no histórico para auditoria.` });
     depois?.();

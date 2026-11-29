@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { CodigosDeRecuperacao, ConfirmarAutenticador } from '@/components/autenticador';
-import { useResultado } from '@/components/resultado';
+import { semResposta, tentar, useEnvio } from '@/components/envio';
+import { useResultado, type Resultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 import { problemaDaSenha, TAMANHO_MINIMO } from '@/lib/senha';
 import { MedidorDeSenha } from '../primeiro-acesso/formulario';
@@ -19,7 +20,7 @@ export function FormularioDoConvite({ token, nome, email, papel, descricaoDoPape
     roteador.refresh();
   };
   const [passo, setPasso] = useState<'conta' | 'codigos' | 'autenticador'>('conta');
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [senha, setSenha] = useState('');
   const [protecao, setProtecao] = useState<Protecao | null>(null);
 
@@ -32,29 +33,31 @@ export function FormularioDoConvite({ token, nome, email, papel, descricaoDoPape
     campoConfirma.setCustomValidity(campoConfirma.value && campoConfirma.value !== campoSenha.value ? 'As duas senhas não são iguais.' : '');
     if (!conferir(form)) return;
     const senhaDigitada = campoSenha.value;
-    setEnviando(true);
-    const desfecho = await acaoAceitarConvite(token, senhaDigitada);
-    if (!desfecho.ok) {
-      setEnviando(false);
-      return mostrar({ ok: false, titulo: 'Não foi possível aceitar o convite', mensagem: desfecho.mensagem });
-    }
-    const entrada = await authCliente.signIn.email({ email: desfecho.email, password: senhaDigitada });
-    if (entrada.error) {
-      setEnviando(false);
-      return mostrar({ ok: false, titulo: 'Conta criada, mas a sessão não abriu', mensagem: 'Entre pela tela de entrada com o seu e-mail e a senha que você acabou de criar.' });
-    }
-    const { data, error } = await authCliente.twoFactor.enable({ password: senhaDigitada });
-    setEnviando(false);
-    if (error || !data || !('totpURI' in data)) {
-      return mostrar({ ok: false, titulo: 'Conta criada; falta a verificação em duas etapas', mensagem: 'Não consegui gerar o autenticador agora. Entre no painel e ligue em Segurança da conta.', botao: 'Entendi' });
-    }
-    setProtecao({ totpURI: data.totpURI, codigos: data.backupCodes });
+    // Três chamadas em sequência (aceitar, abrir a sessão, gerar o autenticador): a primeira que não der certo devolve o
+    // que mostrar, e o botão volta ao normal em qualquer saída, inclusive se o servidor não responder.
+    const r = await chamar(async (): Promise<Resultado | Protecao> => {
+      const desfecho = await acaoAceitarConvite(token, senhaDigitada);
+      if (!desfecho.ok) return { ok: false, titulo: 'Não foi possível aceitar o convite', mensagem: desfecho.mensagem };
+      const entrada = await authCliente.signIn.email({ email: desfecho.email, password: senhaDigitada });
+      if (entrada.error) return { ok: false, titulo: 'Conta criada, mas a sessão não abriu', mensagem: 'Entre pela tela de entrada com o seu e-mail e a senha que você acabou de criar.' };
+      const { data, error } = await authCliente.twoFactor.enable({ password: senhaDigitada });
+      if (error || !data || !('totpURI' in data)) {
+        return { ok: false, titulo: 'Conta criada; falta a verificação em duas etapas', mensagem: 'Não consegui gerar o autenticador agora. Entre no painel e ligue em Segurança da conta.', botao: 'Entendi' };
+      }
+      return { totpURI: data.totpURI, codigos: data.backupCodes };
+    });
+    if ('ok' in r) return mostrar(r);
+    setProtecao(r);
     setPasso('codigos');
   }
 
   async function confirmar(codigo: string): Promise<boolean> {
-    const { error } = await authCliente.twoFactor.verifyTotp({ code: codigo });
-    if (error) {
+    const r = await tentar(() => authCliente.twoFactor.verifyTotp({ code: codigo }));
+    if (semResposta(r)) {
+      mostrar(r);
+      return false;
+    }
+    if (r.error) {
       mostrar({ ok: false, titulo: 'Código incorreto', mensagem: 'Confira o relógio do celular: o código muda a cada 30 segundos.' });
       return false;
     }

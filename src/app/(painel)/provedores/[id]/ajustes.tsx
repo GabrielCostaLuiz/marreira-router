@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Icone } from '@/components/icone';
 import { Interruptor } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
 import { tokens } from '@/lib/formato';
@@ -24,7 +25,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   const [estrategia, setEstrategia] = useState(provedor.estrategia);
   const [modelos, setModelos] = useState(provedor.modelos);
   const [novo, setNovo] = useState('');
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [acrescentando, setAcrescentando] = useState(false);
   const [removendo, setRemovendo] = useState<string | null>(null);
   const ligados = modelos.filter((m) => m.ligado).length;
@@ -44,7 +45,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   async function acrescentar() {
     if (!digitado || acrescentando) return;
     setAcrescentando(true);
-    const r = await acaoAcrescentarModelo(provedor.id, { modelo: digitado });
+    const r = await tentar(() => acaoAcrescentarModelo(provedor.id, { modelo: digitado }));
     setAcrescentando(false);
     if (!r.ok) return avisar(r.mensagem, 'stop');
     servirNaLista(digitado);
@@ -57,7 +58,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
     if (removendo) return;
     const posicao = modelos.findIndex((x) => x.id === m.id);
     setRemovendo(m.id);
-    const r = await acaoRemoverModelo(provedor.id, { modelo: m.id });
+    const r = await tentar(() => acaoRemoverModelo(provedor.id, { modelo: m.id }));
     setRemovendo(null);
     if (!r.ok) return avisar(r.mensagem, 'stop');
     setModelos((atual) => atual.filter((x) => x.id !== m.id));
@@ -65,7 +66,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   }
 
   async function desfazer(m: ModeloDoCartao, posicao: number, servir: boolean) {
-    const r = await acaoRestaurarModelo(provedor.id, { modelo: m.id, servir });
+    const r = await tentar(() => acaoRestaurarModelo(provedor.id, { modelo: m.id, servir }));
     if (!r.ok) return avisar(r.mensagem, 'stop');
     setModelos((atual) => (atual.some((x) => x.id === m.id) ? atual : [...atual.slice(0, posicao), m, ...atual.slice(posicao)]));
     avisar(`${m.id} voltou para o provedor.`);
@@ -79,16 +80,14 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
     e.preventDefault();
     if (!conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
-    setEnviando(true);
-    const r = await acaoAjustarProvedor(provedor.id, {
+    const r = await chamar(async () => await acaoAjustarProvedor(provedor.id, {
       estrategia,
       sticky: fd.get('sticky') === 'on',
       autoRoute: fd.get('autoRoute') === 'on',
       timeoutS: Number(fd.get('timeoutS')),
       retries: Number(fd.get('retries')),
       modelos: modelos.filter((m) => m.ligado).map((m) => m.id),
-    });
-    setEnviando(false);
+    }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     mostrar({ ok: true, titulo: 'Ajustes salvos', mensagem: `${ESTRATEGIA[estrategia].rotulo}, ${ligados} modelo(s) ligado(s) e tempo limite de ${fd.get('timeoutS')} s para ${provedor.nome}. Valem a partir da próxima requisição.` });
     roteador.refresh();

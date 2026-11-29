@@ -7,6 +7,7 @@ import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { MenuDeAcoes } from '@/components/menu-de-acoes';
 import { Interruptor, Lampada, Selo } from '@/components/pecas';
+import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { pct, plural } from '@/lib/formato';
 import { ESTADO_DA_CONTA, ESTRATEGIA } from '@/lib/rotulos';
@@ -20,7 +21,7 @@ const estado = (s: string) => ESTADO_DA_CONTA[s as keyof typeof ESTADO_DA_CONTA]
 function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista | null; contas: ContaParaPool[]; aberto: boolean; aoFechar: () => void }) {
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [escolhidas, setEscolhidas] = useState<string[]>(pool?.membros.map((m) => m.id) ?? []);
   const rotuloId = pool ? `dlg-pool-${pool.id}` : 'dlg-pool-novo';
   const grupos = [...new Map(contas.map((c) => [c.provedorId, c.provedorNome])).entries()];
@@ -37,9 +38,7 @@ function DialogoDoPool({ pool, contas, aberto, aoFechar }: { pool: PoolDaLista |
       // Na ordem em que aparecem na tela (provedor, depois prioridade): é a ordem do trilho e da estratégia "prioridade".
       membros: contas.map((c) => c.id).filter((id) => escolhidas.includes(id)),
     };
-    setEnviando(true);
-    const r = pool ? await acaoEditarPool(pool.id, dados) : await acaoCriarPool(dados);
-    setEnviando(false);
+    const r = await chamar(async () => pool ? await acaoEditarPool(pool.id, dados) : await acaoCriarPool(dados));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar o pool', mensagem: r.mensagem });
     aoFechar();
     mostrar({
@@ -175,7 +174,7 @@ export function CartaoDoPool({ pool, contas, podeEditar }: { pool: PoolDaLista; 
     }
     const sim = await confirmar({ titulo: `Excluir o pool “${pool.nome}”?`, mensagem: 'As contas continuam conectadas; só o agrupamento some.', rotulo: 'Excluir pool', perigo: true });
     if (!sim) return;
-    const r = await acaoExcluirPool(pool.id);
+    const r = await tentar(() => acaoExcluirPool(pool.id));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
     avisar(`Pool ${pool.nome} excluído`);
     roteador.refresh();

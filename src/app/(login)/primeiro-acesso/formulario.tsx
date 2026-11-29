@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { CodigosDeRecuperacao, ConfirmarAutenticador } from '@/components/autenticador';
 import { Lampada } from '@/components/pecas';
-import { useResultado } from '@/components/resultado';
+import { semResposta, tentar, useEnvio } from '@/components/envio';
+import { useResultado, type Resultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 import { NIVEIS, nivelDaSenha, problemaDaSenha, TAMANHO_MINIMO } from '@/lib/senha';
 import { tokenDoFragmento } from '@/lib/url';
@@ -45,7 +46,7 @@ export function FormularioDePrimeiroAcesso() {
     roteador.refresh();
   };
   const [passo, setPasso] = useState<'conta' | 'codigos' | 'autenticador'>('conta');
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [senha, setSenha] = useState('');
   const [email, setEmail] = useState('');
   const [protecao, setProtecao] = useState<Protecao | null>(null);
@@ -58,32 +59,34 @@ export function FormularioDePrimeiroAcesso() {
     campoSenha.setCustomValidity(problemaDaSenha(campoSenha.value, email) ?? '');
     if (!conferir(form)) return;
     const dados = new FormData(form);
-    setEnviando(true);
-    const desfecho = await criarInstancia({ token: String(dados.get('token')), nome: String(dados.get('name')), email: String(dados.get('email')), senha: String(dados.get('password')) });
-    if (!desfecho.ok) {
-      setEnviando(false);
-      return mostrar({ ok: false, titulo: 'Não foi possível criar a instância', mensagem: desfecho.mensagem });
-    }
-    // Abre a sessão pela API (não pela ação do servidor: ver acoes.ts) e gera o segredo e os 10 códigos. O 2FA só
-    // liga quando o primeiro código for confirmado.
-    const senhaDigitada = String(dados.get('password'));
-    const entrada = await authCliente.signIn.email({ email: String(dados.get('email')).trim().toLowerCase(), password: senhaDigitada });
-    if (entrada.error) {
-      setEnviando(false);
-      return mostrar({ ok: false, titulo: 'Conta criada, mas a sessão não abriu', mensagem: 'Entre pela tela de entrada com o e-mail e a senha que você acabou de criar.' });
-    }
-    const { data, error } = await authCliente.twoFactor.enable({ password: senhaDigitada });
-    setEnviando(false);
-    if (error || !data || !('totpURI' in data)) {
-      return mostrar({ ok: false, titulo: 'Conta criada; falta a verificação em duas etapas', mensagem: 'Não consegui gerar o autenticador agora. Entre no painel e ligue em Segurança da conta.', botao: 'Entendi' });
-    }
-    setProtecao({ totpURI: data.totpURI, codigos: data.backupCodes });
+    // Três chamadas em sequência (criar, abrir a sessão, gerar o autenticador): a primeira que não der certo devolve o
+    // que mostrar, e o botão volta ao normal em qualquer saída, inclusive se o servidor não responder.
+    const r = await chamar(async (): Promise<Resultado | Protecao> => {
+      const desfecho = await criarInstancia({ token: String(dados.get('token')), nome: String(dados.get('name')), email: String(dados.get('email')), senha: String(dados.get('password')) });
+      if (!desfecho.ok) return { ok: false, titulo: 'Não foi possível criar a instância', mensagem: desfecho.mensagem };
+      // Abre a sessão pela API (não pela ação do servidor: ver acoes.ts) e gera o segredo e os 10 códigos. O 2FA só
+      // liga quando o primeiro código for confirmado.
+      const senhaDigitada = String(dados.get('password'));
+      const entrada = await authCliente.signIn.email({ email: String(dados.get('email')).trim().toLowerCase(), password: senhaDigitada });
+      if (entrada.error) return { ok: false, titulo: 'Conta criada, mas a sessão não abriu', mensagem: 'Entre pela tela de entrada com o e-mail e a senha que você acabou de criar.' };
+      const { data, error } = await authCliente.twoFactor.enable({ password: senhaDigitada });
+      if (error || !data || !('totpURI' in data)) {
+        return { ok: false, titulo: 'Conta criada; falta a verificação em duas etapas', mensagem: 'Não consegui gerar o autenticador agora. Entre no painel e ligue em Segurança da conta.', botao: 'Entendi' };
+      }
+      return { totpURI: data.totpURI, codigos: data.backupCodes };
+    });
+    if ('ok' in r) return mostrar(r);
+    setProtecao(r);
     setPasso('codigos');
   }
 
   async function confirmar(codigo: string): Promise<boolean> {
-    const { error } = await authCliente.twoFactor.verifyTotp({ code: codigo });
-    if (error) {
+    const r = await tentar(() => authCliente.twoFactor.verifyTotp({ code: codigo }));
+    if (semResposta(r)) {
+      mostrar(r);
+      return false;
+    }
+    if (r.error) {
       mostrar({ ok: false, titulo: 'Código incorreto', mensagem: 'Confira o relógio do celular: o código muda a cada 30 segundos.' });
       return false;
     }

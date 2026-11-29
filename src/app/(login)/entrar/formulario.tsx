@@ -4,6 +4,7 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { Icone } from '@/components/icone';
+import { semResposta, tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { authCliente } from '@/lib/auth-cliente';
 
@@ -27,7 +28,7 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
   };
   const [etapa, setEtapa] = useState<'senha' | 'codigo'>('senha');
   const [recuperacao, setRecuperacao] = useState(false);
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, chamar] = useEnvio();
   const [verSenha, setVerSenha] = useState(false);
   const codigo = useRef<HTMLInputElement>(null);
 
@@ -36,13 +37,15 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
     const form = e.currentTarget;
     if (!conferir(form)) return;
     const dados = new FormData(form);
-    setEnviando(true);
-    const { data, error } = await authCliente.signIn.email({
-      email: String(dados.get('email')),
-      password: String(dados.get('password')),
-      rememberMe: dados.get('keep') === 'on',
-    });
-    setEnviando(false);
+    const r = await chamar(() =>
+      authCliente.signIn.email({
+        email: String(dados.get('email')),
+        password: String(dados.get('password')),
+        rememberMe: dados.get('keep') === 'on',
+      }),
+    );
+    if (semResposta(r)) return mostrar(r);
+    const { data, error } = r;
     if (error) return mostrar({ ok: false, ...motivo(error) });
     if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
       setEtapa('codigo');
@@ -59,9 +62,9 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
     const dados = new FormData(form);
     const code = String(dados.get('code')).trim();
     const trustDevice = dados.get('trust') === 'on';
-    setEnviando(true);
-    const { error } = recuperacao ? await authCliente.twoFactor.verifyBackupCode({ code, trustDevice }) : await authCliente.twoFactor.verifyTotp({ code, trustDevice });
-    setEnviando(false);
+    const r = await chamar(async () => (recuperacao ? await authCliente.twoFactor.verifyBackupCode({ code, trustDevice }) : await authCliente.twoFactor.verifyTotp({ code, trustDevice })));
+    if (semResposta(r)) return mostrar(r);
+    const { error } = r;
     if (error) {
       return mostrar({
         ok: false,
@@ -73,7 +76,9 @@ export function FormularioDeEntrada({ volta }: { volta: string }) {
   }
 
   async function entrarComChave() {
-    const { error } = await authCliente.signIn.passkey();
+    const r = await tentar(() => authCliente.signIn.passkey());
+    if (semResposta(r)) return mostrar(r);
+    const { error } = r;
     if (!error) return irPara(volta);
     // Fechar a janela do navegador não é erro: é a pessoa desistindo.
     const codigoDoErro = 'code' in error ? error.code : '';
