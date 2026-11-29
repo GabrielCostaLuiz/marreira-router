@@ -16,7 +16,7 @@
 # sai. Sem o edge (proxy reverso pela porta do host), o passo 5 troca direto, com a queda de alguns segundos.
 #
 # Variáveis: BRANCH (main), ENV_FILE (.env.prod), APP_DIR (a pasta do repositório), SEM_GIT=1 (pula o passo 1:
-# só para testar uma cópia local sem remoto).
+# só para testar uma cópia local sem remoto), MR_SEM_PODA=1 (no fim, não poda imagem órfã nem cache de build da máquina).
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -105,8 +105,10 @@ for _ in $(seq 1 45); do
       echo "  Vale até criar o proprietário; um reinício da app gera outro."
     fi
     # Imagens antigas sem nome e cache de build de mais de 7 dias: o disco do VPS não cresce a cada deploy.
-    docker image prune -f >/dev/null 2>&1 || true
-    docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
+    if [[ "${MR_SEM_PODA:-0}" != 1 ]]; then
+      docker image prune -f >/dev/null 2>&1 || true
+      docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
+    fi
     exit 0
   fi
   sleep 2
