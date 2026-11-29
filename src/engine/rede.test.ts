@@ -17,6 +17,13 @@ describe('ipNaFaixa', () => {
     ['lixo', '127.0.0.1/32', false],
     ['127.0.0.1', '127.0.0.1/40', false],
     ['999.0.0.1', '0.0.0.0/0', false],
+    // Faixa malformada nunca casa. Antes: tamanho vazio era lido como /0 (o mundo inteiro), `1e1` como /10, e o que
+    // vinha depois da segunda barra era ignorado. A tela recusa gravar assim; a conferência não pode depender disso.
+    ['177.12.40.9', '10.0.0.0/', false],
+    ['177.12.40.9', '10.0.0.0/ ', false],
+    ['10.9.9.9', '10.0.0.0/1e1', false],
+    ['10.9.9.9', '10.0.0.0/8/1', false],
+    ['10.9.9.9', '10.0.0.0/+8', false],
   ])('%s em %s → %s', (ip, cidr, esperado) => {
     expect(ipNaFaixa(ip, cidr)).toBe(esperado);
   });

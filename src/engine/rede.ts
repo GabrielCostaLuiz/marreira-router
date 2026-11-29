@@ -56,27 +56,36 @@ function lerIp(texto: string): Endereco | null {
   return { familia: 6, valor: v6 };
 }
 
-export function ipNaFaixa(ip: string, cidr: string): boolean {
-  const [base, tamanhoTexto] = cidr.trim().split('/');
-  const endereco = lerIp(ip);
+/**
+ * `base/tamanho` bem formado → a rede e quantos bits valem (IP solto = a rede de um endereço só). O MESMO leitor para
+ * validar o formulário e para conferir o IP: com dois, a conferência aceitava o que a validação recusava, e
+ * `10.0.0.0/` (tamanho vazio, `Number('')` é 0) valia como `/0`, o mundo inteiro, numa lista que não tivesse
+ * passado pela tela (gravada direto no banco, ou por um caminho futuro que esqueça de validar). Malformada = não casa.
+ */
+function lerCidr(texto: string): { rede: Endereco; bits: number; tamanho: number } | null {
+  const [base, tamanhoTexto, ...resto] = texto.trim().split('/');
+  if (resto.length) return null;
   const rede = lerIp(base ?? '');
-  if (!endereco || !rede || endereco.familia !== rede.familia) return false;
+  if (!rede) return null;
   const bits = rede.familia === 4 ? 32 : 128;
-  const tamanho = tamanhoTexto === undefined ? bits : Number(tamanhoTexto);
-  if (!Number.isInteger(tamanho) || tamanho < 0 || tamanho > bits) return false;
-  const deslocamento = BigInt(bits - tamanho);
-  return endereco.valor >> deslocamento === rede.valor >> deslocamento;
+  if (tamanhoTexto === undefined) return { rede, bits, tamanho: bits };
+  // Só dígitos: nada de vazio, espaço, sinal ou `1e1` (que o `Number` lê como 10).
+  if (!/^[0-9]{1,3}$/.test(tamanhoTexto)) return null;
+  const tamanho = Number(tamanhoTexto);
+  return tamanho <= bits ? { rede, bits, tamanho } : null;
+}
+
+export function ipNaFaixa(ip: string, cidr: string): boolean {
+  const endereco = lerIp(ip);
+  const faixa = lerCidr(cidr);
+  if (!endereco || !faixa || endereco.familia !== faixa.rede.familia) return false;
+  const deslocamento = BigInt(faixa.bits - faixa.tamanho);
+  return endereco.valor >> deslocamento === faixa.rede.valor >> deslocamento;
 }
 
 /** IP solto ou rede em CIDR (IPv4 ou IPv6) bem formada? (`10.0.0.0/8`, `127.0.0.1`, `2001:db8::/32`) */
 export function cidrValido(texto: string): boolean {
-  const [base, tamanhoTexto, ...resto] = texto.trim().split('/');
-  if (resto.length) return false;
-  const rede = lerIp(base ?? '');
-  if (!rede) return false;
-  if (tamanhoTexto === undefined) return true;
-  if (!/^\d{1,3}$/.test(tamanhoTexto)) return false;
-  return Number(tamanhoTexto) <= (rede.familia === 4 ? 32 : 128);
+  return lerCidr(texto) !== null;
 }
 
 /** Lista vazia = qualquer IP. IP desconhecido com lista definida = recusado. */
