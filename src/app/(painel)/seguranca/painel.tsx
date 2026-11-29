@@ -84,13 +84,15 @@ export function PainelDeSeguranca({ doisFatores, chaves }: { doisFatores: boolea
 
   async function cadastrarChave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const nome = String(new FormData(e.currentTarget).get('nome') ?? '').trim();
+    // Guardado ANTES do `await`: depois dele o evento acabou e `e.currentTarget` é `null` (o campo nunca era limpo).
+    const form = e.currentTarget;
+    const nome = String(new FormData(form).get('nome') ?? '').trim();
     const { error } = await authCliente.passkey.addPasskey({ name: nome || undefined });
     if (error) {
       if (/cancel|abort|not ?allowed/i.test(error.message ?? '')) return;
       return mostrar({ ok: false, titulo: 'Não foi possível cadastrar a chave', mensagem: 'O navegador não conseguiu criar a chave de acesso. Em desenvolvimento, use http://localhost (não 127.0.0.1).' });
     }
-    e.currentTarget?.reset();
+    form.reset();
     mostrar({ ok: true, titulo: 'Chave de acesso cadastrada', mensagem: 'Na próxima entrada, use “Entrar com chave de acesso”: ela pula a senha e o código.' });
     roteador.refresh();
   }
