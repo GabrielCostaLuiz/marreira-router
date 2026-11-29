@@ -105,7 +105,7 @@ const PERMITIDOS = new Set(['Marreira Router', '%s · Marreira Router', 'Ctrl K'
 const ATRIBUTOS_DE_TEXTO = new Set(['aria-label', 'aria-description', 'aria-placeholder', 'aria-roledescription', 'aria-valuetext', 'title', 'placeholder', 'alt', 'label', 'titulo', 'sobretitulo', 'rotulo', 'descricao', 'mensagem', 'texto', 'dica', 'botao', 'vazio', 'legenda', 'rotuloDoBotao']);
 /** Atributos cujo valor é técnico mesmo quando tem espaço ou maiúscula. */
 const ATRIBUTOS_TECNICOS = new Set(['className', 'classe', 'class', 'id', 'key', 'href', 'src', 'd', 'viewBox', 'points', 'transform', 'style', 'fill', 'stroke', 'autoComplete', 'pattern', 'accept', 'rel', 'target', 'method', 'encType', 'name', 'type', 'role', 'htmlFor', 'lang', 'dir', 'inputMode', 'preserveAspectRatio', 'dur', 'begin', 'repeatCount', 'value', 'defaultValue', 'aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-current', 'aria-haspopup', 'aria-live', 'nome', 'tipo', 'icone', 'largura', 'altura', 'rotuloId', 'permissao']);
-const CAMPOS_DE_TEXTO = new Set(['title', 'titulo', 'sobretitulo', 'rotulo', 'descricao', 'mensagem', 'texto', 'dica', 'botao', 'placeholder', 'label', 'curto', 'vazio', 'exigirMarcacao', 'digitar']);
+const CAMPOS_DE_TEXTO = new Set(['title', 'titulo', 'sobretitulo', 'rotulo', 'descricao', 'mensagem', 'texto', 'dica', 'botao', 'placeholder', 'label', 'curto', 'vazio', 'exigirMarcacao', 'digitar', 'grupo', 'indisponivel']);
 const SEM_TRADUCAO = new Set(['code', 'kbd', 'pre', 'samp', 'var', 'style', 'script']);
 
 const LETRAS = /\p{L}{2,}/u;

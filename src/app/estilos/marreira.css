@@ -386,3 +386,68 @@ a.tab { text-decoration: none; }
   padding: var(--sp-6) var(--sp-4);
 }
 .avulsa > .card { width: min(520px, 100%); }
+
+/* ---------- Seletor: o dropdown do painel (src/components/seletor.tsx) ----------
+   O botão leva a classe .select do protótipo (mesma borda, altura, seta e estado de erro); o que é novo é a lista.
+   O painel é fixed, na posição que o componente calcula pelo botão: dentro de modal ou de tabela com rolagem, um
+   painel absolute saía cortado. */
+.seletor { position: relative; display: block; width: 100%; min-width: 0; }
+/* Onde o protótipo dá largura automática ao .select (barra de filtros, cabeçalho da conversa de teste). */
+.filters .seletor, .play .card__head .seletor { width: auto; }
+.seletor__botao { display: flex; align-items: center; text-align: left; cursor: pointer; }
+/* O .select--sm do protótipo zera o respiro da direita: no <select> nativo a largura era a da maior opção e sobrava
+   espaço; aqui o botão tem a largura do valor, e a seta caía em cima do texto. */
+.seletor .seletor__botao.select--sm { padding-right: 30px; background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; }
+.seletor__botao:disabled { background-color: var(--surface-2); color: var(--ink-2); cursor: not-allowed; }
+.seletor.is-open .seletor__botao { border-color: var(--lamp); box-shadow: var(--ring); }
+.seletor__valor { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seletor__valor.is-vazio { color: var(--ink-3); }
+
+.seletor__painel {
+  /* Sem top/left aqui: quem posiciona é o componente. Um `top: 0` de reserva prendia no alto da tela o painel que
+     abre para cima (ancorado pelo `bottom`). */
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.seletor__painel[hidden] { display: none; }
+.seletor__busca { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); }
+.seletor__busca:focus-within { box-shadow: inset 0 -2px 0 var(--lamp); }
+.seletor__busca svg { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
+.seletor__busca input { flex: 1; min-width: 0; height: 42px; border: 0; outline: none; background: transparent; color: var(--ink); font-size: var(--fs-sm); }
+.seletor__busca input::placeholder { color: var(--ink-3); }
+.seletor__lista { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.seletor__grupo { padding: var(--sp-2) var(--sp-3) var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--ink-3); }
+.seletor__opcao {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 38px;
+  padding: 6px var(--sp-3);
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  cursor: pointer;
+}
+.seletor__opcao.is-ativa { background: var(--surface-2); }
+.seletor__opcao[aria-selected="true"] { font-weight: 600; }
+.seletor__opcao[aria-disabled="true"] { color: var(--ink-3); cursor: not-allowed; }
+.seletor__opcao svg { flex: none; width: 16px; height: 16px; color: var(--lamp); }
+.seletor__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.seletor__texto small { font-size: var(--fs-xs); font-weight: 400; color: var(--ink-3); }
+.seletor__opcao--livre { color: var(--ink-2); }
+.seletor__nada { padding: var(--sp-4) var(--sp-3); text-align: center; font-size: var(--fs-sm); color: var(--ink-3); }
+@media (max-width: 720px), (pointer: coarse) {
+  .seletor__opcao { min-height: 44px; }
+  /* 16 px: abaixo disso o iOS dá zoom ao focar o campo. */
+  .seletor__busca input { height: 44px; font-size: 16px; }
+}
+/* Barra de filtros: no celular o seletor ocupa a linha, como o .select já ocupava. */
+@media (max-width: 720px) { .filters .seletor { width: 100%; } }
