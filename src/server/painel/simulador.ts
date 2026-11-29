@@ -4,6 +4,8 @@
 import { z } from 'zod';
 import { planejar } from '@/engine/planejar';
 import type { Pedido } from '@/engine/tipos';
+import { textosDoPainel } from '@/i18n/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { chaveDoBanco, obterFoto } from '@/server/foto';
@@ -54,7 +56,9 @@ export async function simularRota(s: Simulacao, agora = Date.now()) {
   const chave = chaveDoBanco(linha);
   const servidor = await obterFoto();
   const estado = estadoVivo();
-  const foto = estado.sobrepor(servidor.foto, agora);
+  const viva = estado.sobrepor(servidor.foto, agora);
+  // O rastro gravado sai no idioma da instância; este é só para quem está olhando.
+  const foto = { ...viva, padroes: { ...viva.padroes, idioma: await idiomaDoPedido() } };
   const sessao = s.sessao || null;
   const pedido: Pedido = {
     chave,
@@ -130,19 +134,20 @@ export async function dadosDoSimulador() {
   const conta = foto.contas.find((c) => c.status !== 'paused');
   const modeloDaConta = conta ? foto.provedores.find((p) => p.id === conta.provedorId)?.modelos.find((x) => x !== '*') : undefined;
   const automatico = foto.provedores.find((p) => p.autoRoute)?.modelos.find((x) => x !== '*');
+  const t = textosDoPainel[await idiomaDoPedido()].exemplos;
   const exemplos: Array<{ rotulo: string; s: Simulacao }> = [];
   if (ativa) {
     const base = { chave: ativa.id, cliente: 'claude-cli/2.4.1', tokens: 30_000, contas: '', sessao: '', ip: '', imagem: false, schema: false };
-    if (combo) exemplos.push({ rotulo: `Combo ${combo.id}`, s: { ...base, modelo: combo.id, tokens: 42_000 } });
-    if (conta && modeloDaConta) exemplos.push({ rotulo: 'Conta específica', s: { ...base, modelo: `${conta.provedorId}/${modeloDaConta}@${conta.alias}` } });
-    if (automatico) exemplos.push({ rotulo: 'Automático (sem prefixo)', s: { ...base, modelo: automatico, cliente: 'codex-cli/0.61' } });
-    if (automatico) exemplos.push({ rotulo: 'Contexto gigante', s: { ...base, modelo: automatico, tokens: 320_000 } });
-    if (combo) exemplos.push({ rotulo: 'Com imagem', s: { ...base, modelo: combo.id, imagem: true } });
-    if (combo) exemplos.push({ rotulo: 'Com JSON schema', s: { ...base, modelo: combo.id, cliente: 'meu-app/1.0', schema: true } });
-    exemplos.push({ rotulo: 'Modelo que não existe', s: { ...base, modelo: 'modelo-que-nao-existe' } });
+    if (combo) exemplos.push({ rotulo: t.combo(combo.id), s: { ...base, modelo: combo.id, tokens: 42_000 } });
+    if (conta && modeloDaConta) exemplos.push({ rotulo: t.conta, s: { ...base, modelo: `${conta.provedorId}/${modeloDaConta}@${conta.alias}` } });
+    if (automatico) exemplos.push({ rotulo: t.automatico, s: { ...base, modelo: automatico, cliente: 'codex-cli/0.61' } });
+    if (automatico) exemplos.push({ rotulo: t.contextoGigante, s: { ...base, modelo: automatico, tokens: 320_000 } });
+    if (combo) exemplos.push({ rotulo: t.comImagem, s: { ...base, modelo: combo.id, imagem: true } });
+    if (combo) exemplos.push({ rotulo: t.comSchema, s: { ...base, modelo: combo.id, cliente: t.agenteComSchema, schema: true } });
+    exemplos.push({ rotulo: t.modeloInexistente, s: { ...base, modelo: t.modeloInexistenteId } });
   }
   const revogada = chaves.find((k) => k.status === 'revoked');
-  if (revogada && combo) exemplos.push({ rotulo: 'Chave revogada', s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, schema: false } });
+  if (revogada && combo) exemplos.push({ rotulo: t.chaveRevogada, s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, schema: false } });
 
   return { chaves, sugestoes, exemplos, padrao: exemplos[0]?.s ?? null };
 }

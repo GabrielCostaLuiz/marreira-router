@@ -40,6 +40,11 @@ export const rotulos = {
     webCookie: { rotulo: 'Sessão web', descricao: 'Cookie de uma sessão do site do provedor' },
   },
 
+  /** Janela de cota: o banco guarda o rótulo em português (`rotuloDaJanela`, em `src/upstream/cotas.ts`). */
+  janela: { cincoHoras: 'Janela de 5 h', semanal: 'Semanal', creditos: 'Créditos' },
+  /** Como uma chave de API se identifica na conta (o banco guarda a forma em português). */
+  chaveTerminada: (final: string) => `chave …${final}`,
+
   // O código que o proxy grava em `RequestLog.blockReason`, do jeito que a pessoa lê.
   motivo: {
     chave_invalida: 'chave inválida',

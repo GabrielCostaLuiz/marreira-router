@@ -18,7 +18,7 @@ it('importa um 9router', async () => {
   if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) throw new Error(`Só roda contra banco local; DATABASE_URL aponta para ${host}. Em produção, importe pelo painel.`);
 
   const fonte = lerFonteDo9router(arquivo);
-  const previa = planejarImportacao(fonte, await estadoAtual());
+  const previa = planejarImportacao(fonte, await estadoAtual(), 'pt-BR');
   const linhas = [
     `9router ${previa.versao ?? '?'}: ${previa.contas.length} conta(s), ${previa.combos.length} combo(s)`,
     ...previa.contas.map((c) => `  ${c.situacao === 'importar' ? '+' : '-'} ${c.prefixo && c.alias ? `${c.prefixo}@${c.alias}` : '(fora)'}  ${c.provedor} · ${c.tipo}${c.ativa ? '' : ' · entra pausada'}${c.motivo ? ` · ${c.motivo}` : ''}`),

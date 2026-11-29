@@ -49,7 +49,7 @@ describe('visão geral', () => {
     expect(r.cachePct).toBe(25);
     expect(r.series.requisicoes).toHaveLength(24);
     expect(r.series.requisicoes.reduce((s, x) => s + x, 0)).toBe(4);
-    expect(r.economia.find((e) => e.rotulo.startsWith('Assinaturas'))?.valor).toBe(0.5);
+    expect(r.economia.find((e) => e.fonte === 'assinatura')?.valor).toBe(0.5);
   });
 
   it('o que pede atenção: conta com erro primeiro, depois a cota alta; cotas que acabam primeiro', async () => {

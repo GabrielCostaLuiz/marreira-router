@@ -112,7 +112,7 @@ export async function EsqueletoDoCorpoDaVisaoGeral({ periodo = '24h' }: { period
                 </div>
               </div>
               <div className="hbars">
-                {t.poupou.fontes.map((rotulo) => (
+                {Object.values(t.poupou.fontes).map((rotulo) => (
                   <div key={rotulo} className="hbar">
                     <div className="hbar__label">{rotulo}</div>
                     <div className="hbar__track" />

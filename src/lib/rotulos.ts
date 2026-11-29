@@ -15,6 +15,9 @@ export type EstadoDoCircuito = 'closed' | 'half' | 'open';
 const LAMPADA_DA_CONTA: Record<EstadoDaConta, Lamp> = { ok: 'go', warn: 'caution', cooldown: 'hold', error: 'stop', paused: 'off' };
 const LAMPADA_DO_CIRCUITO: Record<EstadoDoCircuito, Lamp> = { closed: 'go', half: 'caution', open: 'stop' };
 
+/** O rótulo que o banco guarda (em português) → a chave do dicionário. */
+const JANELAS: Record<string, keyof (typeof textosDosRotulos)['pt-BR']['janela']> = { 'Janela de 5 h': 'cincoHoras', Semanal: 'semanal', Créditos: 'creditos' };
+
 const comLampada = <C extends string, T>(textos: Record<C, T>, lampadas: Record<C, Lamp>, montar: (texto: T, lamp: Lamp) => unknown) =>
   Object.fromEntries((Object.keys(lampadas) as C[]).map((c) => [c, montar(textos[c], lampadas[c])]));
 
@@ -38,7 +41,15 @@ function criar(idioma: Idioma) {
     return Object.hasOwn(motivos, codigo) ? (motivos[codigo] as string) : codigo.replaceAll('_', ' ');
   }
 
-  return { ESTRATEGIA, PORTAO, ESTADO_DA_CONTA, CIRCUITO, TIPO_DE_PROVEDOR, motivoLegivel };
+  /** O rótulo gravado de uma janela de cota; o que o provedor chama do próprio jeito passa como veio. */
+  const janelaDeCota = (rotulo: string): string => (Object.hasOwn(JANELAS, rotulo) ? t.janela[JANELAS[rotulo] as keyof typeof t.janela] : rotulo);
+  /** A identificação gravada da conta: o e-mail passa como está; a chave de API ("chave …1234") sai no idioma. */
+  const identificacao = (valor: string): string => {
+    const final = /^chave …(.+)$/.exec(valor)?.[1];
+    return final ? t.chaveTerminada(final) : valor;
+  };
+
+  return { ESTRATEGIA, PORTAO, ESTADO_DA_CONTA, CIRCUITO, TIPO_DE_PROVEDOR, motivoLegivel, janelaDeCota, identificacao };
 }
 
 export type Rotulos = ReturnType<typeof criar>;

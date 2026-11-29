@@ -92,11 +92,11 @@ export async function semearDemo(): Promise<string> {
 
   const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000);
   for (const [accountId, label, usedPct, horas] of [
-    ['cc-principal', 'Janela 5 h', 42, 3.2],
+    ['cc-principal', 'Janela de 5 h', 42, 3.2],
     ['cc-principal', 'Semanal', 63, 70],
-    ['cc-time-b', 'Janela 5 h', 100, 1.5],
-    ['cc-pessoal', 'Janela 5 h', 12, 4.6],
-    ['cx-pro', 'Janela 5 h', 28, 2.1],
+    ['cc-time-b', 'Janela de 5 h', 100, 1.5],
+    ['cc-pessoal', 'Janela de 5 h', 12, 4.6],
+    ['cx-pro', 'Janela de 5 h', 28, 2.1],
     ['ag-ultra', 'Diária', 55, 9],
     ['kr-free', 'Créditos do mês', 81, 220],
   ] as const) {

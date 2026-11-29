@@ -109,8 +109,7 @@ export const inicio = {
     texto: (periodo: string) => `Pelo preço de referência de cada modelo, ${periodo}.`,
     seFosseApi: 'Se fosse tudo por API',
     custoReal: 'Custo variável real',
-    /** Na ordem em que o servidor entrega a economia: assinatura, conta grátis, modelo local. */
-    fontes: ['Assinaturas no lugar de API', 'Contas grátis', 'Modelos locais'] as [string, string, string],
+    fontes: { assinatura: 'Assinaturas no lugar de API', gratis: 'Contas grátis', local: 'Modelos locais' },
     sobra: (valor: string) => `${valor} que não saíram do bolso.`,
     nota: 'Assinatura, conta grátis e modelo local contam como custo variável zero; o valor é o que custaria a mesma chamada por API.',
   },

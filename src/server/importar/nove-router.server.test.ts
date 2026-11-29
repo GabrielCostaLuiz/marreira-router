@@ -98,7 +98,7 @@ describe('leitura', () => {
 
 describe('prévia', () => {
   it('mapeia provedores pelo prefixo daqui, dá apelido a cada conta e diz o que fica de fora', async () => {
-    const p = planejarImportacao(fonte, await estadoAtual());
+    const p = planejarImportacao(fonte, await estadoAtual(), 'pt-BR');
     expect(p.contas.map((c) => [c.prefixo, c.alias, c.situacao])).toEqual([
       ['ag', 'paulo', 'importar'], // nome = e-mail: o apelido é a parte antes do @
       ['ag', 'time', 'importar'],
@@ -161,7 +161,7 @@ describe('aplicar', () => {
   });
 
   it('importar de novo não duplica: tudo aparece como já existente', async () => {
-    const p = planejarImportacao(fonte, await estadoAtual());
+    const p = planejarImportacao(fonte, await estadoAtual(), 'pt-BR');
     expect(p.contas.filter((c) => c.situacao === 'importar')).toEqual([]);
     expect(p.combos[0]?.situacao).toBe('ja-existe');
     await expect(aplicarImportacao(fonte, { contas: fonte.conexoes.map((c) => c.id), combos: false, gerarChave: false }, ator, true)).rejects.toThrow(/Nada para importar/);

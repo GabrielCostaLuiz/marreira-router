@@ -2,6 +2,8 @@
 // virtuais (um nome estável, `mr/opus`, que resolve para alvos em ordem). Renomear um virtual propaga para as chaves
 // (lista e modelo fixo) e para as regras que trocam o pedido por ele; excluir é recusado quando ele é o modelo fixo de
 // uma chave ou o destino de uma regra (nada fica apontando para um nome que não existe).
+import { textosDoPainel } from '@/i18n/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { z } from 'zod';
 import { esquemaAlvosDoModeloVirtual, esquemaModelosDaChave, type AlvoDoModeloVirtual } from '@/engine/esquemas';
 import { esquemaAcao } from '@/engine/regras';
@@ -14,8 +16,7 @@ import { esquecerChaves } from '@/server/proxy/chave';
 import { Recusa, type Ator } from './acao';
 import { regra } from './validacao';
 
-export const CAPACIDADES = { tools: 'Ferramentas', vision: 'Visão', reasoning: 'Raciocínio' } as const;
-type Capacidade = keyof typeof CAPACIDADES;
+export const CAPACIDADES = ['tools', 'vision', 'reasoning'] as const;
 
 function mudou(): void {
   invalidarFoto();
@@ -29,7 +30,7 @@ export const esquemaDoModeloDoCatalogo = z.object({
   contexto: z.number().int().min(1_000, regra('minimoDeTokens', { minimo: '1.000' })).max(10_000_000),
   precoEntrada: z.number().min(0).max(10_000),
   precoSaida: z.number().min(0).max(10_000),
-  capacidades: z.array(z.enum(Object.keys(CAPACIDADES) as [Capacidade, ...Capacidade[]])).default([]),
+  capacidades: z.array(z.enum(CAPACIDADES)).default([]),
 });
 export type ModeloDoCatalogo = z.infer<typeof esquemaDoModeloDoCatalogo>;
 
@@ -51,7 +52,7 @@ export async function editarModeloDoCatalogo(id: string, dados: ModeloDoCatalogo
 
 export async function completarCatalogoPeloPainel(ator: Ator) {
   const r = await completarCatalogo();
-  if (r.criados.length) await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'catalogo.completado', alvo: 'catalogo', detalhe: `${r.criados.length} modelo(s): ${r.criados.join(', ')}`, ip: ator.ip });
+  if (r.criados.length) await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'catalogo.completado', alvo: 'catalogo', detalhe: (t) => t.modelo.completou(r.criados), ip: ator.ip });
   return r;
 }
 
@@ -170,7 +171,7 @@ export async function editarModeloVirtual(idAtual: string, dados: FormularioDoMo
     atorNome: ator.nome,
     acao: 'modelo-virtual.editado',
     alvo: dados.id,
-    detalhe: renomeou ? `renomeado de ${idAtual}; ${refs.chaves.length} chave(s) e ${refs.regras.length} regra(s) atualizadas` : undefined,
+    detalhe: renomeou ? (t) => t.modelo.renomeado(idAtual, refs.chaves.length, refs.regras.length) : undefined,
     ip: ator.ip,
     antes: { id: antes.id, modelo: antes.model, alvos: antes.targets },
     depois: resumo(dados),
@@ -190,7 +191,7 @@ export async function excluirModeloVirtual(id: string, ator: Ator): Promise<{ ch
     db().virtualModel.delete({ where: { id } }),
   ]);
   mudou();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'modelo-virtual.excluido', alvo: id, detalhe: `saiu de ${refs.chaves.length} chave(s)`, ip: ator.ip, antes: { modelo: virtual.model, alvos: virtual.targets } });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'modelo-virtual.excluido', alvo: id, detalhe: (t) => t.combo.saiuDeChaves(refs.chaves.length), ip: ator.ip, antes: { modelo: virtual.model, alvos: virtual.targets } });
   return { chaves: refs.chaves.length };
 }
 
@@ -205,11 +206,12 @@ export async function dadosDosModelosVirtuais() {
     db().model.findMany({ orderBy: { id: 'asc' }, select: { id: true } }),
   ]);
   const ref = new Map(contas.map((c) => [c.id, `${c.providerId}@${c.alias}`]));
+  const t = textosDoPainel[await idiomaDoPedido()];
   const rotulo = (a: AlvoDoModeloVirtual): string => {
     if (a.type === 'combo') return a.id;
-    if (a.type === 'pool') return pools.find((p) => p.id === a.id)?.name ?? 'pool removido';
-    if (a.type === 'provider') return `${provedores.find((p) => p.id === a.id)?.name ?? a.id} (todas as contas)`;
-    return a.ids.map((id) => ref.get(id) ?? 'conta removida').join(', ');
+    if (a.type === 'pool') return pools.find((p) => p.id === a.id)?.name ?? t.sumiu.pool;
+    if (a.type === 'provider') return t.provedorInteiro(provedores.find((p) => p.id === a.id)?.name ?? a.id);
+    return a.ids.map((id) => ref.get(id) ?? t.sumiu.conta).join(', ');
   };
   return {
     virtuais: virtuais.map((v) => {

@@ -198,7 +198,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
                             <strong className="t-mono">{c.ref}</strong>
                             <span>{[c.plano, ESTADO_DA_CONTA[c.status as keyof typeof ESTADO_DA_CONTA]?.rotulo].filter(Boolean).join(' · ')}</span>
                           </span>
-                          <Medidor rotulo={c.cota!.rotulo} usado={c.cota!.usadoPct} />
+                          <Medidor rotulo={rotulos.janelaDeCota(c.cota!.rotulo)} usado={c.cota!.usadoPct} />
                         </Link>
                       </li>
                     ))}
@@ -226,8 +226,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
                     <strong className="t-display t-lamp">{dinheiro(r.custo)}</strong>
                   </div>
                 </div>
-                {/* O servidor entrega a economia sempre na ordem assinatura, conta grátis, modelo local: o nome vem do dicionário. */}
-                <BarrasHorizontais itens={r.economia.map((e, i) => ({ ...e, rotulo: t.poupou.fontes[i] ?? e.rotulo }))} formatar={dinheiro} cor="var(--series-3)" />
+                <BarrasHorizontais itens={r.economia.map((e) => ({ rotulo: t.poupou.fontes[e.fonte], valor: e.valor }))} formatar={dinheiro} cor="var(--series-3)" />
                 <p className="t-xs t-faint">
                   {sobra > 0 ? `${t.poupou.sobra(dinheiro(sobra))} ` : ''}{t.poupou.nota}
                 </p>

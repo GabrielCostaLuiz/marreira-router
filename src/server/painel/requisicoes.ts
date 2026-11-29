@@ -2,23 +2,22 @@
 // detalhe com as tentativas e o rastro da decisão. Só metadados: o conteúdo da conversa não é guardado.
 import { z } from 'zod';
 import type { PassoDoRastro } from '@/engine/tipos';
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoPainel } from '@/i18n/painel';
+import { textosDasRequisicoes } from '@/i18n/requisicoes';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { db } from '@/server/db';
 import { obterFoto } from '@/server/foto';
 import type { Prisma } from '@/generated/prisma/client';
 
 export const LIMITE_DA_LISTA = 120;
 
-export const FILTROS_DE_STATUS = {
-  todas: 'Todas',
-  sucesso: 'Sucesso',
-  desvio: 'Com desvio',
-  bloqueadas: 'Bloqueadas',
-  falharam: 'Falharam',
-} as const;
-export type FiltroDeStatus = keyof typeof FILTROS_DE_STATUS;
+/** O nome de cada um é do dicionário da tela (`src/i18n/pt/requisicoes.ts`). */
+export const FILTROS_DE_STATUS = ['todas', 'sucesso', 'desvio', 'bloqueadas', 'falharam'] as const;
+export type FiltroDeStatus = (typeof FILTROS_DE_STATUS)[number];
 
 export const esquemaFiltros = z.object({
-  status: z.enum(Object.keys(FILTROS_DE_STATUS) as [FiltroDeStatus, ...FiltroDeStatus[]]).catch('todas'),
+  status: z.enum(FILTROS_DE_STATUS).catch('todas'),
   chave: z.string().max(80).catch(''),
   provedor: z.string().max(80).catch(''),
   q: z.string().trim().max(120).catch(''),
@@ -84,6 +83,7 @@ export async function listarRequisicoes(f: Filtros) {
     obterFoto(),
   ]);
   const nomes = new Map(chaves.map((k) => [k.id, k.name]));
+  const t = textosDoPainel[await idiomaDoPedido()];
   return {
     total,
     retencaoDias: configuracao.security.retentionDays,
@@ -93,10 +93,10 @@ export async function listarRequisicoes(f: Filtros) {
     requisicoes: linhas.map((r) => ({
       id: r.id,
       em: r.at.getTime(),
-      cliente: r.clientName ?? 'desconhecido',
-      chave: r.keyId ? (nomes.get(r.keyId) ?? 'chave removida') : 'sem chave',
+      cliente: r.clientName ?? t.clienteDesconhecido,
+      chave: r.keyId ? (nomes.get(r.keyId) ?? t.sumiu.chave) : t.semChave,
       pedido: r.requestedModel,
-      conta: r.servedAccountId ? (contas.get(r.servedAccountId)?.ref ?? 'conta removida') : null,
+      conta: r.servedAccountId ? (contas.get(r.servedAccountId)?.ref ?? t.sumiu.conta) : null,
       modeloServido: r.servedModel,
       tentativas: r._count.attempts,
       entrada: r.inputTokens,
@@ -117,7 +117,8 @@ export async function detalheDaRequisicao(id: string) {
   const r = await db().requestLog.findUnique({ where: { id }, include: { attempts: { orderBy: { position: 'asc' } } } });
   if (!r) return null;
   const [contas, chave] = await Promise.all([mapaDeContas(), r.keyId ? db().apiKey.findUnique({ where: { id: r.keyId }, select: { id: true, name: true, prefix: true, last4: true } }) : null]);
-  const ref = (contaId: string | null) => (contaId ? (contas.get(contaId)?.ref ?? 'conta removida') : null);
+  const t = textosDoPainel[await idiomaDoPedido()];
+  const ref = (contaId: string | null) => (contaId ? (contas.get(contaId)?.ref ?? t.sumiu.conta) : null);
   return {
     id: r.id,
     em: r.at.getTime(),
@@ -172,10 +173,9 @@ export function celulaCsv(valor: unknown): string {
   return /[",;\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
 }
 
-const COLUNAS_DO_CSV = ['id', 'quando', 'cliente', 'chave', 'pedido', 'conta', 'modelo_servido', 'status', 'tentativas', 'tokens_entrada', 'tokens_saida', 'tokens_cache', 'uso_estimado', 'custo_usd', 'latencia_ms', 'bloqueio'];
-
 /** As requisições dos filtros em CSV (até LIMITE_DO_CSV linhas, as mais recentes). */
-export async function requisicoesEmCsv(f: Filtros): Promise<string> {
+export async function requisicoesEmCsv(f: Filtros, idioma: Idioma): Promise<string> {
+  const t = textosDoPainel[idioma];
   const contas = await mapaDeContas();
   const [linhas, chaves] = await Promise.all([
     db().requestLog.findMany({
@@ -201,7 +201,7 @@ export async function requisicoesEmCsv(f: Filtros): Promise<string> {
       r.inputTokens,
       r.outputTokens,
       r.cachedTokens,
-      r.usageEstimated ? 'sim' : 'não',
+      r.usageEstimated ? t.sim : t.nao,
       num(r.costUsd),
       r.latencyMs,
       r.blockReason,
@@ -209,5 +209,5 @@ export async function requisicoesEmCsv(f: Filtros): Promise<string> {
       .map(celulaCsv)
       .join(','),
   );
-  return [COLUNAS_DO_CSV.join(','), ...corpo].join('\r\n') + '\r\n';
+  return [Object.values(textosDasRequisicoes[idioma].csv.colunas).join(','), ...corpo].join('\r\n') + '\r\n';
 }

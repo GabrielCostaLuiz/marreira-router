@@ -8,23 +8,23 @@ const pedido = (cabecalhos: Record<string, string>) => new Request('http://paine
 
 describe('recusaDeOrigem', () => {
   it('sem o cabeçalho do painel: 403', async () => {
-    const r = recusaDeOrigem(pedido({}));
+    const r = await recusaDeOrigem(pedido({}));
     expect(r?.status).toBe(403);
     expect(await r?.json()).toEqual({ ok: false, titulo: 'Pedido recusado', mensagem: 'Esta rota só atende o próprio painel.' });
   });
 
-  it('com Origin de outro site: 403, mesmo com o cabeçalho', () => {
-    expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'https://outro.exemplo' }))?.status).toBe(403);
+  it('com Origin de outro site: 403, mesmo com o cabeçalho', async () => {
+    expect((await recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'https://outro.exemplo' })))?.status).toBe(403);
   });
 
-  it('com Origin que não é endereço ("null" de iframe isolado): 403, não uma exceção', () => {
-    expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'null' }))?.status).toBe(403);
-    expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'não é url' }))?.status).toBe(403);
+  it('com Origin que não é endereço ("null" de iframe isolado): 403, não uma exceção', async () => {
+    expect((await recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'null' })))?.status).toBe(403);
+    expect((await recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'não é url' })))?.status).toBe(403);
   });
 
-  it('do próprio painel (com ou sem Origin): passa', () => {
-    expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'http://painel.local' }))).toBeNull();
-    expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1' }))).toBeNull();
+  it('do próprio painel (com ou sem Origin): passa', async () => {
+    expect(await recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'http://painel.local' }))).toBeNull();
+    expect(await recusaDeOrigem(pedido({ 'x-mr-painel': '1' }))).toBeNull();
   });
 });
 

@@ -37,6 +37,9 @@ export const rotulos = {
     webCookie: { rotulo: 'Web session', descricao: "Cookie of a session on the provider's site" },
   },
 
+  janela: { cincoHoras: '5 h window', semanal: 'Weekly', creditos: 'Credits' },
+  chaveTerminada: (final) => `key …${final}`,
+
   motivo: {
     chave_invalida: 'invalid key',
     chave_expirada: 'expired key',
