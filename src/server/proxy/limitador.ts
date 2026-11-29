@@ -1,11 +1,13 @@
 // Limites da chave: requisições por minuto, tokens por minuto (estimados na entrada) e requisições simultâneas.
 // Em memória, janela deslizante de 60 s (um processo por instância nesta fase). 0 = sem limite.
 import type { LimitesDaChave } from '@/engine/esquemas';
+import { unicoNoProcesso } from '@/server/unico';
 
 const JANELA_MS = 60_000;
 
 type Uso = { pedidos: number[]; tokens: Array<{ em: number; n: number }>; emCurso: number };
-const usos = new Map<string, Uso>();
+// Um por processo (ver `unico.ts`): o limite da chave vale somado, venha o pedido pelo `/v1` ou pela conversa de teste.
+const usos = unicoNoProcesso('limitador', () => new Map<string, Uso>());
 
 function uso(chaveId: string): Uso {
   let u = usos.get(chaveId);

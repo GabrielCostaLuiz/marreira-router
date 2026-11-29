@@ -81,6 +81,17 @@ lê, decifra só na tentativa e renova antes de expirar.
   desses fazia sumir até 100 requisições e o consumo delas, e na conta travava toda gravação do estado até a espera
   do modelo vencer. Vale no `registrar` e na gravação do estado vivo. Se o lote ainda falhar, o registro grava um a
   um e só o recusado se perde (com o banco fora do ar, para nas 3 primeiras).
+- **Estado em memória é um por processo** (`src/server/unico.ts`, 29/11/2026): o build do Next compila o servidor em
+  três camadas (páginas e rotas, com o proxy; ações do painel; instrumentação, com as tarefas e o desligamento) e cada
+  uma recebe a própria cópia de todo módulo. Com variável de topo, `invalidarFoto()` e `esquecerChaves()` chamadas por
+  uma ação não alcançavam o proxy (configuração nova só depois de 10 s; chave revogada valendo por mais 15 s), e o
+  desligamento gravava uma fila do registro vazia enquanto a do proxy se perdia. Foto, cache de chaves e de
+  credenciais (com o `renovando`), limitador, fila do registro e as listas do painel moram em `unicoNoProcesso`; o
+  guard `unico.test.ts` reprova `let` e coleção vazia no topo de módulo de `src/server` e `src/upstream`. Em teste
+  há uma cópia só: para reproduzir, `vi.resetModules()` + `import()` cria a segunda. O estado interno do motor
+  copiado (`vendor/9router`) continua um por camada.
+- **Leitura da foto em curso não sobrevive à invalidação:** `invalidarFoto()` troca a geração; a leitura que começou
+  antes não vira a foto guardada (ela pode ter lido o banco antes da gravação) e o próximo pedido lê de novo.
 - **Uso no registro** é o real; `null` quando o provedor não relatou (nunca zero). Custo: só conta `apikey` cobra
   (`costUsd`); assinatura, grátis e local registram 0 e o equivalente (`equivUsd`) pelo preço do catálogo.
 - **O `usage` devolvido AO CLIENTE segue com +2000 tokens** (`BUFFER_TOKENS` do motor): mantido de propósito, é a

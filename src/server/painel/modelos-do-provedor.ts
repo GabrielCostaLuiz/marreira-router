@@ -13,6 +13,7 @@ import { auditar } from '@/server/auditoria';
 import { completarCatalogoSemFalhar } from '@/server/catalogo';
 import { contaPadraoDoTeste, FRASE_DO_TESTE_DE_FALA, SEM_TESTE_DE_TRANSCRICAO } from '@/lib/conta-do-teste';
 import { db } from '@/server/db';
+import { unicoNoProcesso } from '@/server/unico';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto, obterFoto } from '@/server/foto';
 import { CredencialIlegivel, garantirTokenValido, lerCredenciais } from '@/server/proxy/credenciais';
@@ -55,7 +56,8 @@ export type ModelosDoProvedor = {
 };
 
 const VALIDADE_DA_LISTA_MS = 5 * 60_000;
-const listas = new Map<string, { em: number; lista: ListaAoVivo | null }>();
+// Uma por processo (ver `unico.ts`).
+const listas = unicoNoProcesso('modelos-ao-vivo', () => new Map<string, { em: number; lista: ListaAoVivo | null }>());
 
 type Linha = { id: string; name: string; upstreamId: string; models: string[]; hiddenModels: string[]; config: unknown; accounts: { id: string; alias: string; status: string }[] };
 

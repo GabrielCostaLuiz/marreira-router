@@ -21,7 +21,9 @@ execução; nunca duas execuções da mesma ao mesmo tempo, timers com `unref()`
 
 - **Desligamento** (`src/server/desligamento.ts`, ligado no `instrumentation.ts`): no SIGTERM as tarefas param
   (`pararTarefas`: nenhuma rodada nova; no deploy sem queda o container novo já renova os tokens), o registro e o estado
-  das contas gravam na hora, e o `process.exit` do Next espera a última gravação (até 5 s).
+  das contas gravam na hora, e o `process.exit` do Next espera a última gravação (até 5 s). A instrumentação roda
+  numa cópia própria de cada módulo: a fila do registro e o estado das contas só são os MESMOS do proxy porque moram
+  em `unicoNoProcesso`/`globalThis` (`src/server/unico.ts`). Tarefa nova que guarde algo em memória segue o mesmo caminho.
 
 - **Retenção mínima de 7 dias no painel**: a Visão geral tem período de 7 dias e leria um buraco. O esquema do motor
   aceita 1 (teste e caso extremo), a tela não.

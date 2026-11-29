@@ -1,7 +1,7 @@
 // Chaves de API pelo painel, contra o Postgres de teste: o valor aparece uma vez e só o hash fica; escopo e revogação
 // valem na próxima requisição; rotação mantém o id da chave, e o valor anterior autentica COMO ela só durante a janela.
 import { randomBytes } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { invalidarFoto } from '@/server/foto';
@@ -137,5 +137,21 @@ describe('revogar', () => {
     expect(await quemAutentica(antigo)).toBeNull();
     await expect(editarChave(id, formulario(), ATOR)).rejects.toThrow(/revogada/);
     expect((await db().auditLog.findMany({ orderBy: { at: 'asc' } })).map((a) => a.action)).toEqual(['chave.criada', 'chave.rotacionada', 'chave.revogada']);
+  });
+
+  // No build, a ação do painel e o proxy recebem cada um a sua cópia deste módulo (ver `src/server/unico.ts`). Com um
+  // cache por cópia, a chave revogada seguia autenticando no proxy pelos 15 s de validade do cache.
+  it('a revogação feita pela ação derruba a chave no proxy na hora, mesmo sendo outra cópia do módulo', async () => {
+    const { id, valor } = await criarChave(formulario(), ATOR);
+    vi.resetModules();
+    const doProxy = await import('@/server/proxy/chave');
+    expect(doProxy.autenticar).not.toBe(autenticar);
+    // O proxy autentica e guarda a chave no cache dele.
+    const antes = await doProxy.autenticar(comValor(valor));
+    expect('chave' in antes && antes.chave.status).toBe('active');
+    // A ação (esta cópia) revoga; o proxy (a outra) não pode mais aceitar.
+    await revogarChave(id, ATOR);
+    const depois = await doProxy.autenticar(comValor(valor));
+    expect('chave' in depois && depois.chave.status === 'active').toBe(false);
   });
 });

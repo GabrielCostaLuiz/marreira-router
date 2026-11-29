@@ -62,8 +62,8 @@ const t = useTextos(textosDaCasca);
   `textosDe(...)`; o `message` do erro fica em pt-BR, para o log e para script.
 - **`global-error.tsx` fica fora do provedor** (substitui o layout da raiz): lê o idioma direto do navegador
   (`useIdiomaDoNavegador`).
-- **O idioma da instância demora até 10 s para valer nas outras rotas**: ele é lido da foto (`src/server/foto.ts`),
-  que tem esse prazo de validade.
+- **O idioma da instância é lido da foto** (`src/server/foto.ts`): gravar em Configurações invalida a foto e vale na
+  hora para todas as rotas.
 
 ## Armadilhas
 

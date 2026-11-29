@@ -32,6 +32,8 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 - Log só pelo `src/lib/log.ts` (`logDaArea('<area>')`); nunca `console.log` no app. Segredo nunca no log.
 - Segredo nunca no repositório: vem do ambiente (cofre `~/.secrets/` no PC). O app falha em vez de usar valor de reserva.
 - Rotas de API dinâmicas com `export const dynamic = 'force-dynamic'`; resposta de `/api/health` sem cache.
+- Cache, fila ou contador em memória no servidor só por `unicoNoProcesso` (`src/server/unico.ts`): o build dá a cada
+  camada (páginas e rotas, ações, instrumentação) a própria cópia do módulo, e variável de topo vira três.
 
 ## Proibições
 
