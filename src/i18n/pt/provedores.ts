@@ -94,7 +94,7 @@ export const provedores = {
       salvar: 'Salvar ajustes do provedor',
       salvos: 'Ajustes salvos',
       /** `estrategia` é o rótulo dela; `tempoLimite` chega em segundos, como foi digitado. */
-      resumo: (estrategia: string, ligados: number, tempoLimite: string, provedor: string) => `${estrategia}, ${ligados} modelo(s) ligado(s) e tempo limite de ${tempoLimite} s para ${provedor}. Valem a partir da próxima requisição.`,
+      resumo: (estrategia: string, ligados: number, tempoLimite: string, provedor: string) => `${estrategia}, ${ligados} ${ligados === 1 ? 'modelo ligado' : 'modelos ligados'} e tempo limite de ${tempoLimite} s para ${provedor}. Valem a partir da próxima requisição.`,
     },
   },
 

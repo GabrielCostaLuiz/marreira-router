@@ -16,7 +16,7 @@ export const saude = {
     texto: 'Cada bloco é meia hora, pelas tentativas reais. Passe o mouse para ver o horário.',
     colunas: { conta: 'Conta', circuito: 'Circuito', ultimas24h: 'Últimas 24 h', sucesso: 'Sucesso' },
     disponibilidade: (ref: string) => `Disponibilidade de ${ref} nas últimas 24 horas`,
-    tentativas: (n: number) => `${n} tentativa(s) em 24 h`,
+    tentativas: (n: number) => `${n} ${n === 1 ? 'tentativa' : 'tentativas'} em 24 h`,
     vazio: { titulo: 'Nenhuma conta', texto: 'Conecte um provedor para acompanhar a saúde das contas aqui.' },
   },
 

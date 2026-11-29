@@ -35,7 +35,7 @@ export const inicio = {
     contraOAnterior: 'vs. the previous period',
     sucesso: 'Delivered successfully',
     falhasAbsorvidas: (falhas) => `${falhas} by fallback`,
-    bloqueadas: (n) => `${n} blocked by policy`,
+    bloqueadas: (quantas, n) => `${n} blocked by policy`,
     latencia: 'p95 latency',
     semPrimeiroToken: 'no first token measured',
     primeiroToken: (ms) => `first token in ${ms} (median)`,
