@@ -61,10 +61,10 @@ export async function salvarGeral(d: Geral, ator: Ator): Promise<void> {
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'configuracoes.gerais', alvo: 'instancia', ip: ator.ip, antes, depois: d });
 }
 
-/** O idioma da instância, fora do formulário: gravado no primeiro acesso com o de quem a criou. */
-export async function definirIdiomaDaInstancia(idioma: Idioma): Promise<void> {
+/** Idioma e fuso da instância, fora do formulário: gravados no primeiro acesso com os de quem a criou. */
+export async function definirPreferenciasDaInstancia({ idioma, fuso }: { idioma: Idioma; fuso?: string | null }): Promise<void> {
   const { config } = await ler();
-  await gravar({ ...config, prefs: { ...config.prefs, idioma } });
+  await gravar({ ...config, prefs: { ...config.prefs, idioma, ...(fuso && fusoValido(fuso) ? { tz: fuso } : {}) } });
 }
 
 export async function salvarPadroes(d: Padroes, ator: Ator): Promise<void> {

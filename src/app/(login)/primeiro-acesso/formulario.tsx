@@ -11,6 +11,7 @@ import { useTextos } from '@/i18n/cliente';
 import { textosDoLogin } from '@/i18n/login';
 import { rico } from '@/i18n/rico';
 import { authCliente } from '@/lib/auth-cliente';
+import { fusoDoNavegador } from '@/lib/fuso-do-navegador';
 import { LAMPADA_DO_NIVEL, nivelDaSenha, problemaDaSenha, TAMANHO_MINIMO } from '@/lib/senha';
 import { tokenDoFragmento } from '@/lib/url';
 import { criarInstancia } from './acoes';
@@ -68,7 +69,7 @@ export function FormularioDePrimeiroAcesso() {
     // Três chamadas em sequência (criar, abrir a sessão, gerar o autenticador): a primeira que não der certo devolve o
     // que mostrar, e o botão volta ao normal em qualquer saída, inclusive se o servidor não responder.
     const r = await chamar(async (): Promise<Resultado | Protecao> => {
-      const desfecho = await criarInstancia({ token: String(dados.get('token')), nome: String(dados.get('name')), email: String(dados.get('email')), senha: String(dados.get('password')) });
+      const desfecho = await criarInstancia({ token: String(dados.get('token')), nome: String(dados.get('name')), email: String(dados.get('email')), senha: String(dados.get('password')), fuso: fusoDoNavegador() });
       if (!desfecho.ok) return { ok: false, titulo: t.naoCriou, mensagem: desfecho.mensagem };
       // Abre a sessão pela API (não pela ação do servidor: ver acoes.ts) e gera o segredo e os 10 códigos. O 2FA só
       // liga quando o primeiro código for confirmado.
