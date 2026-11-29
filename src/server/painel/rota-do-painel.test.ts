@@ -17,6 +17,11 @@ describe('recusaDeOrigem', () => {
     expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'https://outro.exemplo' }))?.status).toBe(403);
   });
 
+  it('com Origin que não é endereço ("null" de iframe isolado): 403, não uma exceção', () => {
+    expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'null' }))?.status).toBe(403);
+    expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'não é url' }))?.status).toBe(403);
+  });
+
   it('do próprio painel (com ou sem Origin): passa', () => {
     expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1', origin: 'http://painel.local' }))).toBeNull();
     expect(recusaDeOrigem(pedido({ 'x-mr-painel': '1' }))).toBeNull();
