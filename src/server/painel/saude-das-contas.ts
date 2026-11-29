@@ -1,6 +1,8 @@
 // Saúde das contas no painel: circuito e espera de cada uma (estado vivo do proxy), a faixa das últimas 24 h em
 // blocos de 30 min, latência e sucesso pelas tentativas reais, a latência por hora de um provedor e as últimas falhas.
 // "Sem tráfego" é sem tráfego: o bloco não inventa saúde onde não houve tentativa.
+import { textosDoPainel } from '@/i18n/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import type { BlocoDeDisponibilidade } from '@/components/graficos';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
@@ -105,6 +107,7 @@ export async function saudeDasContas(provedorDoGrafico: string | null, agora = D
     return { inicio: inicioHoras.getTime() + h * 3_600_000, p50: l?.p50 == null ? null : Number(l.p50), p95: l?.p95 == null ? null : Number(l.p95) };
   });
 
+  const t = textosDoPainel[await idiomaDoPedido()];
   return {
     fuso: foto.configuracao.prefs.tz,
     esperaMaximaMin: foto.configuracao.defaults.cooldownMaxMin,
@@ -116,7 +119,7 @@ export async function saudeDasContas(provedorDoGrafico: string | null, agora = D
     provedores,
     provedorDoGrafico: escolhido,
     latenciaPorHora: horas,
-    falhas: falhas.map((f) => ({ em: f.request.at.getTime(), conta: refs.get(f.accountId) ?? 'conta removida', status: f.status, erro: f.error, modelo: f.model, requisicaoId: f.requestId })),
+    falhas: falhas.map((f) => ({ em: f.request.at.getTime(), conta: refs.get(f.accountId) ?? t.sumiu.conta, status: f.status, erro: f.error, modelo: f.model, requisicaoId: f.requestId })),
   };
 }
 

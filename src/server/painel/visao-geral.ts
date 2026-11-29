@@ -1,18 +1,18 @@
 // Visão geral: os números do período (1 h, 24 h ou 7 dias) com a série de cada leitura, o que pede atenção agora, as
 // cotas que acabam primeiro, quanto o roteador poupou e os últimos pedidos. Tudo do registro real e do estado vivo das
 // contas; nada estimado por proporção.
-import { daqui, dinheiro, pct } from '@/lib/formato';
+import { textosDoPainel } from '@/i18n/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
+import { formatoDe } from '@/lib/formato';
+import { rotulosDe } from '@/lib/rotulos';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { obterFoto } from '@/server/foto';
 import { listarChaves } from './chaves';
 import { filtrosDaUrl, listarRequisicoes } from './requisicoes';
 
-export const PERIODOS = {
-  '1h': { rotulo: '1 h', nome: 'na última hora', ms: 3_600_000 },
-  '24h': { rotulo: '24 h', nome: 'nas últimas 24 horas', ms: 86_400_000 },
-  '7d': { rotulo: '7 dias', nome: 'nos últimos 7 dias', ms: 7 * 86_400_000 },
-} as const;
+/** Quanto cada período dura, em milissegundos (o nome dele é do dicionário da tela). */
+export const PERIODOS = { '1h': 3_600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 } as const;
 export type Periodo = keyof typeof PERIODOS;
 // `Object.hasOwn`, não `in`: `?periodo=constructor` passava no `in` (herdado de Object) e a página respondia 500.
 export const periodoDaUrl = (v: unknown): Periodo => (typeof v === 'string' && Object.hasOwn(PERIODOS, v) ? (v as Periodo) : '24h');
@@ -25,7 +25,11 @@ type Balde = { i: number; total: bigint; ok: bigint; p95: number | null; tokens:
 export type Atencao = { lamp: 'stop' | 'hold' | 'caution' | 'info'; titulo: string; texto: string; href: string; acao: string };
 
 export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
-  const dur = PERIODOS[periodo].ms;
+  const idioma = await idiomaDoPedido();
+  const t = textosDoPainel[idioma].atencao;
+  const { daqui, dinheiro, pct } = formatoDe(idioma);
+  const { janelaDeCota } = rotulosDe(idioma);
+  const dur = PERIODOS[periodo];
   const inicio = new Date(agora - dur);
   const anterior = new Date(agora - 2 * dur);
   const passoS = dur / BALDES / 1000;
@@ -104,18 +108,18 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
   const atencao: Atencao[] = [];
   for (const e of estados) {
     const href = `/provedores/${e.provedorId}`;
-    if (e.status === 'error') atencao.push({ lamp: 'stop', titulo: `${e.ref} está fora da rota`, texto: e.erro ?? 'A conta falhou e saiu da rota.', href, acao: 'Ver conta' });
-    else if (e.status === 'cooldown') atencao.push({ lamp: 'hold', titulo: `${e.ref} em espera`, texto: `${e.cooldownAte ? `Volta sozinha ${daqui(e.cooldownAte, agora)}` : 'Volta sozinha'}; o tráfego já foi para as outras contas.`, href, acao: 'Ver conta' });
+    if (e.status === 'error') atencao.push({ lamp: 'stop', titulo: t.foraDaRota(e.ref), texto: e.erro ?? t.foraDaRotaTexto, href, acao: t.verConta });
+    else if (e.status === 'cooldown') atencao.push({ lamp: 'hold', titulo: t.emEspera(e.ref), texto: t.emEsperaTexto(e.cooldownAte ? daqui(e.cooldownAte, agora) : null), href, acao: t.verConta });
     else if (e.status !== 'paused' && Object.keys(e.esperasPorModelo).length) {
       const [modelo, espera] = Object.entries(e.esperasPorModelo).sort((x, y) => x[1].ate - y[1].ate)[0]!;
       const n = Object.keys(e.esperasPorModelo).length;
-      atencao.push({ lamp: 'hold', titulo: `${e.ref}: ${n === 1 ? `${modelo} em espera` : `${n} modelos em espera`}`, texto: `${modelo} volta sozinho ${daqui(espera.ate, agora)}; os outros modelos da conta seguem servindo.`, href, acao: 'Ver conta' });
-    } else if (e.status !== 'paused' && e.circuito === 'open') atencao.push({ lamp: 'stop', titulo: `${e.ref} com o circuito aberto`, texto: 'Falhou seguidas vezes; o roteador tenta de novo sozinho depois da espera.', href, acao: 'Ver conta' });
+      atencao.push({ lamp: 'hold', titulo: t.modelosEmEspera(e.ref, modelo, n), texto: t.modelosEmEsperaTexto(modelo, daqui(espera.ate, agora)), href, acao: t.verConta });
+    } else if (e.status !== 'paused' && e.circuito === 'open') atencao.push({ lamp: 'stop', titulo: t.circuitoAberto(e.ref), texto: t.circuitoAbertoTexto, href, acao: t.verConta });
     else if (e.status !== 'paused' && e.cota && e.cota.usadoPct >= 85) {
-      atencao.push({ lamp: 'caution', titulo: `${e.ref} com ${pct(e.cota.usadoPct)} da cota`, texto: `${e.cota.rotulo}${e.cota.renovaEm ? `, renova ${daqui(e.cota.renovaEm, agora)}` : ''}. A estratégia ciente de cota está poupando esta conta.`, href, acao: 'Ver conta' });
+      atencao.push({ lamp: 'caution', titulo: t.cota(e.ref, pct(e.cota.usadoPct)), texto: t.cotaTexto(janelaDeCota(e.cota.rotulo), e.cota.renovaEm ? daqui(e.cota.renovaEm, agora) : null), href, acao: t.verConta });
     }
     if (e.tokenExpiraEm && e.tokenExpiraEm > agora && e.tokenExpiraEm - agora < 3 * 86_400_000) {
-      atencao.push({ lamp: 'caution', titulo: `Token de ${e.ref} expira ${daqui(e.tokenExpiraEm, agora)}`, texto: 'O roteador renova sozinho antes de vencer: em segundo plano se a conta atendeu aqui na última semana; senão, na próxima requisição que a usar.', href, acao: 'Ver conta' });
+      atencao.push({ lamp: 'caution', titulo: t.token(e.ref, daqui(e.tokenExpiraEm, agora)), texto: t.tokenTexto, href, acao: t.verConta });
     }
   }
   for (const k of chaves) {
@@ -123,10 +127,10 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
     if (k.status !== 'active' || !teto || k.gastoNoMesUsd / teto <= 0.5) continue;
     atencao.push({
       lamp: 'info',
-      titulo: `Chave “${k.nome}” usou ${pct((k.gastoNoMesUsd / teto) * 100)} do orçamento`,
-      texto: `${dinheiro(k.gastoNoMesUsd)} de ${dinheiro(teto)} no mês. Ao atingir: ${k.limites.onBudget === 'downgrade' ? 'rebaixa para rotas sem custo.' : 'bloqueia (402).'}`,
+      titulo: t.orcamento(k.nome, pct((k.gastoNoMesUsd / teto) * 100)),
+      texto: `${t.orcamentoTexto(dinheiro(k.gastoNoMesUsd), dinheiro(teto))} ${k.limites.onBudget === 'downgrade' ? t.aoAtingirRebaixa : t.aoAtingirBloqueia}`,
       href: `/chaves/${k.id}`,
-      acao: 'Ver chave',
+      acao: t.verChave,
     });
   }
 
@@ -153,9 +157,9 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
     custo: n(totais?.custo),
     equivalente: n(totais?.equiv),
     economia: [
-      { rotulo: 'Assinaturas no lugar de API', valor: equivDe(['oauth']) },
-      { rotulo: 'Contas grátis', valor: equivDe(['free']) },
-      { rotulo: 'Modelos locais', valor: equivDe(['local']) },
+      { fonte: 'assinatura' as const, valor: equivDe(['oauth']) },
+      { fonte: 'gratis' as const, valor: equivDe(['free']) },
+      { fonte: 'local' as const, valor: equivDe(['local']) },
     ],
     series: {
       requisicoes: baldes.map((b) => n(b.total)),

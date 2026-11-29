@@ -3,7 +3,7 @@ import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, SeloDeStatus, Vazio } from '@/components/pecas';
 import { urlDasRequisicoes } from '@/lib/url';
 import { exigirPermissao } from '@/server/auth/sessao';
-import { detalheDaRequisicao, FILTROS_DE_STATUS, filtrosDaUrl, LIMITE_DA_LISTA, listarRequisicoes, type FiltroDeStatus } from '@/server/painel/requisicoes';
+import { detalheDaRequisicao, FILTROS_DE_STATUS, filtrosDaUrl, LIMITE_DA_LISTA, listarRequisicoes } from '@/server/painel/requisicoes';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
 import { textosComuns } from '@/i18n/comum';
 import { textosDasRequisicoes } from '@/i18n/requisicoes';
@@ -32,7 +32,7 @@ export default async function Requisicoes({ searchParams }: Props) {
   const datas = noFuso(lista.fuso);
   const filtrado = filtros.status !== 'todas' || Boolean(filtros.chave || filtros.provedor || filtros.q);
   // Os filtros de status são os da fonte única do servidor (a chave é o código da URL); o rótulo vem do dicionário.
-  const status = Object.fromEntries(Object.keys(FILTROS_DE_STATUS).map((k) => [k, t.filtros.status[k as FiltroDeStatus]]));
+  const status = Object.fromEntries(FILTROS_DE_STATUS.map((k) => [k, t.filtros.status[k]]));
 
   return (
     <div className="stack-6">

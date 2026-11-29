@@ -101,7 +101,7 @@ describe('CSV', () => {
   });
 
   it('cabeçalho e uma linha por requisição dos filtros', async () => {
-    const csv = await requisicoesEmCsv(filtrosDaUrl({ status: 'desvio' }));
+    const csv = await requisicoesEmCsv(filtrosDaUrl({ status: 'desvio' }), 'pt-BR');
     const linhas = csv.trim().split('\r\n');
     expect(linhas[0]).toMatch(/^id,quando,cliente,chave,pedido,conta/);
     expect(linhas).toHaveLength(2);

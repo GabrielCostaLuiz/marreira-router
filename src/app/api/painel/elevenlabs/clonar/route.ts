@@ -2,6 +2,8 @@
 // Rota e não server action: as amostras passam de 1 MB (o limite das ações). Nada é gravado aqui: o áudio só passa.
 //
 // Proteção: sessão + permissão pelo `executar` (o mesmo das ações), e só do próprio painel (`recusaDeOrigem`).
+import { textosDoPainel } from '@/i18n/painel';
+import { textosDe } from '@/i18n/servidor';
 import { LIMITE_DA_CLONAGEM } from '@/lib/vozes';
 import { executar } from '@/server/painel/acao';
 import { recusaDeOrigem, recusado } from '@/server/painel/rota-do-painel';
@@ -13,10 +15,13 @@ export const dynamic = 'force-dynamic';
 const FOLGA_DO_FORMULARIO = 1024 * 1024;
 
 export async function POST(request: Request) {
-  const recusa = recusaDeOrigem(request);
+  const recusa = await recusaDeOrigem(request);
   if (recusa) return recusa;
   const tamanho = Number(request.headers.get('content-length') ?? 0);
-  if (tamanho > LIMITE_DA_CLONAGEM.bytes + FOLGA_DO_FORMULARIO) return recusado(413, 'Áudios grandes demais', 'Os áudios passam de 50 MB juntos. Envie menos amostras ou amostras mais curtas.');
+  if (tamanho > LIMITE_DA_CLONAGEM.bytes + FOLGA_DO_FORMULARIO) {
+    const t = (await textosDe(textosDoPainel)).envio;
+    return recusado(413, t.audiosGrandes, t.audiosGrandesTexto);
+  }
 
   const desfecho = await executar('roteamento.editar', async (ator) => {
     const form = await request.formData().catch(() => null);

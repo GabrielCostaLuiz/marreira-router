@@ -97,7 +97,7 @@ export const inicio = {
     texto: (periodo) => `At each model’s reference price, ${periodo}.`,
     seFosseApi: 'If it all went through the API',
     custoReal: 'Actual variable cost',
-    fontes: ['Subscriptions instead of API', 'Free accounts', 'Local models'],
+    fontes: { assinatura: 'Subscriptions instead of API', gratis: 'Free accounts', local: 'Local models' },
     sobra: (valor) => `${valor} that never left your pocket.`,
     nota: 'Subscription, free account and local model count as zero variable cost; the value is what the same call would cost through the API.',
   },

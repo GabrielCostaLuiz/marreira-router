@@ -3,6 +3,7 @@
 // ações). Sem estado entre as etapas: o arquivo vem de novo ao aplicar, e a prévia é refeita com o banco de agora.
 //
 // Proteção: sessão + permissão pelo `executar` (o mesmo das ações), e só do próprio painel (`recusaDeOrigem`).
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +33,7 @@ async function lerEnvio(arquivo: File) {
 }
 
 export async function POST(request: Request) {
-  const recusa = recusaDeOrigem(request);
+  const recusa = await recusaDeOrigem(request);
   if (recusa) return recusa;
 
   const desfecho = await executar('roteamento.editar', async (ator) => {
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     if (!(arquivo instanceof File) || !arquivo.size) throw new Recusa('importarFaltaArquivo');
     if (arquivo.size > LIMITE_BYTES) throw new Recusa('importarArquivoGrande');
     const fonte = await lerEnvio(arquivo);
-    if (form?.get('etapa') !== 'aplicar') return { etapa: 'previa' as const, previa: planejarImportacao(fonte, await estadoAtual()) };
+    if (form?.get('etapa') !== 'aplicar') return { etapa: 'previa' as const, previa: planejarImportacao(fonte, await estadoAtual(), await idiomaDoPedido()) };
     const escolha = esquemaEscolha.parse(JSON.parse(String(form.get('escolha') ?? '{}')));
     const resultado = await aplicarImportacao(fonte, escolha, ator, pode(ator.papel, 'chaves.gerenciar'));
     revalidatePath('/', 'layout');

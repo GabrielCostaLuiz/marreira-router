@@ -16,7 +16,7 @@ import { tituloDaTela } from '../../titulo';
 export const generateMetadata = tituloDaTela('providers');
 
 async function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) {
-  const [t, { daqui, num, tokens }, { ESTADO_DA_CONTA, ESTRATEGIA, TIPO_DE_PROVEDOR }] = await Promise.all([textosDe(textosDosProvedores), formatoDoPedido(), rotulosDoPedido()]);
+  const [t, { daqui, num, tokens }, { ESTADO_DA_CONTA, ESTRATEGIA, TIPO_DE_PROVEDOR, janelaDeCota }] = await Promise.all([textosDe(textosDosProvedores), formatoDoPedido(), rotulosDoPedido()]);
   const requisicoes = p.contas.reduce((n, c) => n + c.requisicoes, 0);
   const usados = p.contas.reduce((n, c) => n + c.tokens, 0);
   const comCota = p.contas.filter((c) => c.cotas.length).slice(0, 3);
@@ -54,7 +54,7 @@ async function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: numb
           <div className="stack-2">
             {comCota.map((c) => {
               const q = c.cotas[0]!;
-              return <Medidor key={c.id} rotulo={`${c.alias} · ${q.rotulo}`} usado={q.usadoPct} direita={q.renovaEm ? t.lista.cartao.renova(daqui(q.renovaEm, agora)) : undefined} />;
+              return <Medidor key={c.id} rotulo={`${c.alias} · ${janelaDeCota(q.rotulo)}`} usado={q.usadoPct} direita={q.renovaEm ? t.lista.cartao.renova(daqui(q.renovaEm, agora)) : undefined} />;
             })}
           </div>
         ) : p.contas.length ? (

@@ -4,6 +4,10 @@
 //
 // O que NÃO vem, de propósito: as chaves de API antigas (não têm escopo; a importação gera uma nova), o histórico de
 // uso (fica no 9router), provedores compatíveis próprios (criar em Provedores) e ajustes sem equivalente aqui.
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoPainel } from '@/i18n/painel';
+import type { TextosDoPainel } from '@/i18n/pt/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { PORTOES_DE_AVANCO, type Estrategia } from '@/engine/esquemas';
@@ -34,7 +38,8 @@ export type FonteDo9router = {
   chavesAntigas: number;
   nosCompativeis: number;
   historico: number;
-  ajustesSemEquivalente: string[];
+  /** Ajustes do 9router que não existem aqui (texto: `importacao.ajustes`, em `src/i18n/pt/painel.ts`). */
+  ajustesSemEquivalente: Array<keyof TextosDoPainel['importacao']['ajustes']>;
 };
 
 const objeto = (texto: unknown): Record<string, unknown> => {
@@ -85,9 +90,9 @@ export function lerFonteDo9router(caminho: string): FonteDo9router {
       if (cfg?.fallbackStrategy) estrategias[provedor] = cfg.fallbackStrategy;
     }
     const estrategiasDeCombo = (ajustes.comboStrategies ?? {}) as Record<string, { fallbackStrategy?: string }>;
-    const semEquivalente: string[] = [];
-    if (Object.keys((ajustes.providerThinking ?? {}) as object).length) semEquivalente.push('raciocínio forçado por provedor (ajuste em cada provedor aqui)');
-    if ((ajustes.capacityAdapter as { vision?: { enabled?: boolean } } | undefined)?.vision?.enabled) semEquivalente.push('adaptador de visão (aqui a candidata sem visão sai sozinha do pedido com imagem)');
+    const semEquivalente: FonteDo9router['ajustesSemEquivalente'] = [];
+    if (Object.keys((ajustes.providerThinking ?? {}) as object).length) semEquivalente.push('raciocinio');
+    if ((ajustes.capacityAdapter as { vision?: { enabled?: boolean } } | undefined)?.vision?.enabled) semEquivalente.push('visao');
 
     return {
       versao: meta.appVersion ?? null,
@@ -172,11 +177,13 @@ function slug(texto: string, max: number): string {
 function identificacaoDe(c: ConexaoDo9router): string {
   if (c.email) return c.email;
   const chave = typeof c.dados.apiKey === 'string' ? c.dados.apiKey : null;
+  // Gravada na conta e comparada ao reimportar: não muda com o idioma (a tela traduz ao mostrar).
   if (chave) return `chave …${chave.slice(-4)}`;
   return c.nome || c.id.slice(0, 8);
 }
 
-export function planejarImportacao(fonte: FonteDo9router, atual: EstadoAtual): PreviaDaImportacao {
+export function planejarImportacao(fonte: FonteDo9router, atual: EstadoAtual, idioma: Idioma): PreviaDaImportacao {
+  const t = textosDoPainel[idioma].importacao;
   const prefixoDe = new Map<string, string | null>(); // upstreamId → id do provedor aqui (existente ou o do catálogo)
   const conflitoDe = new Map<string, string>();
   const aliasesUsados = new Map<string, Set<string>>();
@@ -191,7 +198,7 @@ export function planejarImportacao(fonte: FonteDo9router, atual: EstadoAtual): P
     const existente = atual.provedores.find((p) => p.upstreamId === item.upstreamId);
     let prefixo: string | null = existente?.id ?? item.prefixo;
     if (!existente && atual.provedores.some((p) => p.id === item.prefixo)) {
-      conflitoDe.set(item.upstreamId, `O prefixo ${item.prefixo}/ já é de outro provedor aqui.`);
+      conflitoDe.set(item.upstreamId, t.prefixoOcupado(item.prefixo));
       prefixo = null;
     }
     prefixoDe.set(item.upstreamId, prefixo);
@@ -202,10 +209,10 @@ export function planejarImportacao(fonte: FonteDo9router, atual: EstadoAtual): P
     const item = itemDe(c.provedor);
     const identificacao = identificacaoDe(c);
     const base = { origemId: c.id, provedor: item?.nome ?? c.provedor, rotulo: c.nome || identificacao, identificacao, tipo: c.tipo, ativa: c.ativa, prioridade: c.prioridade, expiraEm: typeof c.dados.expiresAt === 'string' ? c.dados.expiresAt : null };
-    if (!item) return { ...base, prefixo: null, alias: '', situacao: 'sem-provedor' as const, motivo: `O motor não conhece o provedor “${c.provedor}”.` };
+    if (!item) return { ...base, prefixo: null, alias: '', situacao: 'sem-provedor' as const, motivo: t.provedorDesconhecido(c.provedor) };
     const prefixo = resolverPrefixo(item);
     if (!prefixo) return { ...base, prefixo: null, alias: '', situacao: 'sem-provedor' as const, motivo: conflitoDe.get(item.upstreamId) ?? null };
-    if (atual.contas.some((a) => a.providerId === prefixo && a.email === identificacao)) return { ...base, prefixo, alias: '', situacao: 'ja-existe' as const, motivo: `Já existe uma conta ${prefixo}/ com ${identificacao}.` };
+    if (atual.contas.some((a) => a.providerId === prefixo && a.email === identificacao)) return { ...base, prefixo, alias: '', situacao: 'ja-existe' as const, motivo: t.contaJaExiste(prefixo, identificacao) };
     const s = usados(prefixo);
     // O 9router costuma usar o e-mail como nome da conta: aí o apelido é a parte antes do @.
     const nomeDoApelido = c.nome && !c.nome.includes('@') ? c.nome : (c.nome || c.email || '').split('@')[0] ?? '';
@@ -250,30 +257,28 @@ export function planejarImportacao(fonte: FonteDo9router, atual: EstadoAtual): P
       const barra = ref.indexOf('/');
       const item = barra > 0 ? itemDe(ref.slice(0, barra)) : null;
       const prefixo = item ? (atual.provedores.find((p) => p.upstreamId === item.upstreamId)?.id ?? provedores.find((p) => p.upstreamId === item.upstreamId)?.prefixo) : undefined;
-      if (!item || !prefixo || !prefixosServidos.has(prefixo)) ignorados.push({ ref, motivo: item ? `nenhuma conta de ${item.nome} aqui` : 'provedor desconhecido' });
-      else if (!(servidosPor.get(prefixo) ?? []).some((m) => m === ref.slice(barra + 1) || m === '*')) ignorados.push({ ref, motivo: `${item.nome} não serve esse modelo aqui` });
-      else if (estagios.length >= 8) ignorados.push({ ref, motivo: 'o combo aqui vai até 8 estágios' });
+      if (!item || !prefixo || !prefixosServidos.has(prefixo)) ignorados.push({ ref, motivo: item ? t.ignorado.semConta(item.nome) : t.ignorado.provedor });
+      else if (!(servidosPor.get(prefixo) ?? []).some((m) => m === ref.slice(barra + 1) || m === '*')) ignorados.push({ ref, motivo: t.ignorado.naoServe(item.nome) });
+      else if (estagios.length >= 8) ignorados.push({ ref, motivo: t.ignorado.estagiosDemais(8) });
       else estagios.push({ prefixo, modelo: ref.slice(barra + 1) });
     }
-    const aviso = combo.estrategia && combo.estrategia !== 'fallback' && combo.estrategia !== 'fill-first' ? `A estratégia “${combo.estrategia}” do combo não existe aqui: os modelos viram estágios em ordem (o próximo entra quando o anterior falha).` : null;
+    const aviso = combo.estrategia && combo.estrategia !== 'fallback' && combo.estrategia !== 'fill-first' ? t.estrategia(combo.estrategia) : null;
     const situacao = atual.combos.includes(id) ? 'ja-existe' : estagios.length ? 'importar' : 'sem-estagio';
     return { nome: combo.nome, id, estagios, ignorados, situacao, aviso };
   });
 
   const avisos: string[] = [];
   if (contas.some((c) => c.situacao === 'importar' && c.tipo === 'oauth')) {
-    avisos.push(
-      'As contas de assinatura (OAuth) vêm com o MESMO refresh token do 9router. Se os dois renovarem o token, o provedor pode derrubar a sessão (o Codex troca o refresh token a cada renovação). Depois de importar, desligue essas contas no 9router de origem ou refaça o login aqui.',
-    );
+    avisos.push(t.mesmoToken);
   }
   const ficaDeFora = [
-    fonte.chavesAntigas ? (fonte.chavesAntigas === 1 ? 'A chave de API antiga não vem (não tem escopo): a importação pode gerar uma nova.' : `As ${fonte.chavesAntigas} chaves de API antigas não vêm (não têm escopo): a importação pode gerar uma nova.`) : '',
-    fonte.historico ? `O histórico de uso (${fonte.historico} registros) fica no 9router.` : '',
-    fonte.nosCompativeis ? `${fonte.nosCompativeis} provedor(es) compatível(is) próprio(s): crie em Provedores com o mesmo endereço.` : '',
+    fonte.chavesAntigas ? t.chavesAntigas(fonte.chavesAntigas) : '',
+    fonte.historico ? t.historico(fonte.historico) : '',
+    fonte.nosCompativeis ? t.compativeis(fonte.nosCompativeis) : '',
     ...Object.keys(fonte.modelosProprios)
       .filter((a) => !provedores.some((p) => itemDe(p.upstreamId)?.apelidos.includes(a)))
-      .map((a) => `Modelos próprios de ${itemDe(a)?.nome ?? a} (${fonte.modelosProprios[a]!.length}): o arquivo não tem conta desse provedor.`),
-    ...fonte.ajustesSemEquivalente.map((a) => `Sem equivalente direto: ${a}.`),
+      .map((a) => t.modelosProprios(itemDe(a)?.nome ?? a, fonte.modelosProprios[a]!.length)),
+    ...fonte.ajustesSemEquivalente.map((a) => t.semEquivalente(t.ajustes[a])),
   ].filter(Boolean);
 
   return { versao: fonte.versao, provedores, contas, combos, avisos, ficaDeFora };
@@ -303,7 +308,9 @@ export type ResultadoDaImportacao = { provedoresNovos: string[]; contas: string[
 
 export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaDaImportacao, ator: Ator, podeCriarChave: boolean): Promise<ResultadoDaImportacao> {
   // A prévia de novo, com o banco de agora: o que mudou entre a prévia e o clique não é sobrescrito.
-  const previa = planejarImportacao(fonte, await estadoAtual());
+  const idioma = await idiomaDoPedido();
+  const t = textosDoPainel[idioma].importacao;
+  const previa = planejarImportacao(fonte, await estadoAtual(), idioma);
   const escolhidas = previa.contas.filter((c) => c.situacao === 'importar' && escolha.contas.includes(c.origemId));
   if (!escolhidas.length && !escolha.combos) throw new Recusa('importarNadaEscolhido');
   const resultado: ResultadoDaImportacao = { provedoresNovos: [], contas: [], combos: [], falhas: [], chave: null };
@@ -337,7 +344,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
       },
     });
     resultado.contas.push(`${c.prefixo}@${c.alias}`);
-    await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.importada', alvo: `${c.prefixo}@${c.alias}`, detalhe: `do 9router (${c.tipo})`, ip: ator.ip, depois: { provedor: c.prefixo, alias: c.alias, identificacao: c.identificacao, ativa: c.ativa } });
+    await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.importada', alvo: `${c.prefixo}@${c.alias}`, detalhe: (t) => t.importacao.conta(c.tipo), ip: ator.ip, depois: { provedor: c.prefixo, alias: c.alias, identificacao: c.identificacao, ativa: c.ativa } });
   }
   invalidarFoto();
 
@@ -351,7 +358,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
       try {
         const dados = esquemaFormularioDoCombo.parse({
           nome: combo.id,
-          descricao: `Importado do 9router (“${combo.nome}”).`,
+          descricao: t.descricaoDoCombo(combo.nome),
           ativo: true,
           estagios: estagios.map((e) => ({
             modelo: e.modelo,
@@ -367,7 +374,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
         await criarCombo(dados, ator);
         resultado.combos.push(combo.id);
       } catch (erro) {
-        resultado.falhas.push(`Combo ${combo.id}: ${(erro as Error).message}`);
+        resultado.falhas.push(t.comboFalhou(combo.id, (erro as Error).message));
       }
     }
   }
@@ -375,7 +382,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
   if (escolha.gerarChave && podeCriarChave && resultado.contas.length) {
     const prefixos = [...new Set(escolhidas.map((c) => c.prefixo!))];
     const dados = esquemaFormularioDaChave.parse({
-      nome: 'Importada do 9router',
+      nome: t.nomeDaChave,
       responsavel: ator.nome,
       escopo: { providers: Object.fromEntries(prefixos.map((p) => [p, { mode: 'all' }])) },
       modelos: { combos: resultado.combos },
@@ -392,7 +399,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
     atorNome: ator.nome,
     acao: 'importacao.9router',
     alvo: '9router',
-    detalhe: `${resultado.contas.length} conta(s), ${resultado.combos.length} combo(s)`,
+    detalhe: (t) => t.importacao.resumo(resultado.contas.length, resultado.combos.length),
     ip: ator.ip,
     depois: { versao: fonte.versao, provedoresNovos: resultado.provedoresNovos, contas: resultado.contas, combos: resultado.combos, chaveNova: Boolean(resultado.chave) },
   });

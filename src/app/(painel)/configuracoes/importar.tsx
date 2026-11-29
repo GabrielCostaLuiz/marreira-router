@@ -40,7 +40,7 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
   const t = useTextos(textosDasConfiguracoes).importar;
   const c = useTextos(textosComuns);
   const { plural } = useFormato();
-  const { TIPO_DE_PROVEDOR } = useRotulos();
+  const { TIPO_DE_PROVEDOR, identificacao } = useRotulos();
   const roteador = useRouter();
   const { mostrar, conferir, confirmar } = useResultado();
   const [arquivo, setArquivo] = useState<File | null>(null);
@@ -200,7 +200,7 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
                           <strong>{c.rotulo}</strong>
                           <span>
                             {c.provedor}
-                            {c.identificacao !== c.rotulo ? ` · ${c.identificacao}` : ''}
+                            {c.identificacao !== c.rotulo ? ` · ${identificacao(c.identificacao)}` : ''}
                           </span>
                         </span>
                       </td>

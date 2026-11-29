@@ -21,6 +21,13 @@ describe('motivo de pedido não servido', () => {
     expect(en.motivoLegivel('falha_quota')).toBe('the attempts failed: quota exhausted (429)');
     expect(en.motivoLegivel(null)).toBe('no route');
   });
+  it('rótulo gravado em português sai no idioma; o que o provedor chama do próprio jeito passa', () => {
+    const en = rotulosDe('en');
+    expect(['Janela de 5 h', 'Semanal', 'Créditos', 'Premium', 'constructor'].map(en.janelaDeCota)).toEqual(['5 h window', 'Weekly', 'Credits', 'Premium', 'constructor']);
+    expect(rotulosDe('pt-BR').janelaDeCota('Janela de 5 h')).toBe('Janela de 5 h');
+    expect([en.identificacao('chave …1234'), en.identificacao('a@b.com')]).toEqual(['key …1234', 'a@b.com']);
+    expect(rotulosDe('pt-BR').identificacao('chave …1234')).toBe('chave …1234');
+  });
   it('código que coincide com algo herdado de Object não vira lixo na tela', () => {
     // O código vem do banco: `falha_constructor` e `toString` não podem ler a cadeia de protótipos.
     expect(motivoLegivel('falha_constructor')).toBe('as tentativas falharam: constructor');

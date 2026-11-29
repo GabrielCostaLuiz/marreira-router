@@ -2,6 +2,8 @@
 // orçamento, rota, registro: tudo igual a um pedido de fora) e vai ao provedor. Volta o texto da resposta e o que o
 // registro anotou dela: conta e modelo que serviram, tokens reais (sem a margem de +2000 que o cliente recebe), custo
 // e o rastro da decisão. Gasta do orçamento da chave e aparece em Requisições, como qualquer pedido.
+import { textosDoPainel } from '@/i18n/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { z } from 'zod';
 import type { PassoDoRastro } from '@/engine/tipos';
 import { db } from '@/server/db';
@@ -64,7 +66,7 @@ export async function conversarDeTeste(dados: DadosDaConversa, ator: Ator): Prom
   const latenciaMs = Date.now() - inicio;
   const requisicaoId = resposta.headers.get('x-mr-request-id');
   const json = (await resposta.json().catch(() => null)) as CorpoDaResposta;
-  const texto = resposta.ok ? textoDe(json?.choices?.[0]?.message?.content) : typeof json?.error?.message === 'string' ? json.error.message : `O roteador respondeu ${resposta.status}.`;
+  const texto = resposta.ok ? textoDe(json?.choices?.[0]?.message?.content) : typeof json?.error?.message === 'string' ? json.error.message : textosDoPainel[await idiomaDoPedido()].conversa.respondeu(resposta.status);
 
   // O registro grava em lote: descarrega agora para ler o que ele anotou desta requisição.
   await descarregarRegistros();

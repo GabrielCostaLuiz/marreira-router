@@ -9,7 +9,7 @@ import { MenuDeAcoes, type ItemDoMenu } from '@/components/menu-de-acoes';
 import { EsperasDosModelos, EstadoDaConta, EstadoDoCircuito, Medidor } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
-import { useFormato, useTextos } from '@/i18n/cliente';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
 import { textosComuns } from '@/i18n/comum';
 import { textosDasContas } from '@/i18n/contas';
 import { rico } from '@/i18n/rico';
@@ -147,6 +147,7 @@ function DialogoDeEdicao({ conta, prefixo, cobraPorUso, aoFechar }: { conta: Con
 function DialogoDeCredencial({ conta, prefixo, metodo, aoFechar }: { conta: Conta | null; prefixo: string; metodo: MetodoDeConexao | null; aoFechar: () => void }) {
   const t = useTextos(textosDasContas);
   const comum = useTextos(textosComuns);
+  const { identificacao } = useRotulos();
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [enviando, chamar] = useEnvio();
@@ -190,7 +191,7 @@ function DialogoDeCredencial({ conta, prefixo, metodo, aoFechar }: { conta: Cont
                   {t.credencial.chaveNova} <span className="field__req">*</span>
                 </label>
                 <input className="input input--mono" id="t-chave" name="chave" type="password" required minLength={8} autoComplete="off" spellCheck={false} placeholder={t.credencial.chaveExemplo} />
-                <span className="field__hint">{t.credencial.atual(conta.identificacao)}</span>
+                <span className="field__hint">{t.credencial.atual(conta.identificacao && identificacao(conta.identificacao))}</span>
               </div>
             )}
           </div>
@@ -232,6 +233,7 @@ export function TabelaDeContas({
   const t = useTextos(textosDasContas);
   const comum = useTextos(textosComuns);
   const { daqui, ha, ms, num, pct, plural, tokens } = useFormato();
+  const { identificacao, janelaDeCota } = useRotulos();
   const roteador = useRouter();
   const { mostrar, avisar, confirmar } = useResultado();
   const [editando, setEditando] = useState<Conta | null>(null);
@@ -309,7 +311,7 @@ export function TabelaDeContas({
               <ul className="stack-2">
                 {teste.cota.map((q) => (
                   <li key={q.rotulo}>
-                    <strong>{q.rotulo}</strong>: {t.cota.usado(pct(q.usadoPct))}
+                    <strong>{janelaDeCota(q.rotulo)}</strong>: {t.cota.usado(pct(q.usadoPct))}
                     {q.usado !== null && q.total !== null ? ` (${t.cota.detalhe(num(q.usado), num(q.total))})` : ''}
                     {q.renovaEm ? `, ${t.cota.renova(daqui(q.renovaEm, teste.em))}` : ''}
                   </li>
@@ -406,7 +408,7 @@ export function TabelaDeContas({
                 <td>
                   <div className="cell-main">
                     <strong className="t-mono">{c.alias}</strong>
-                    <span>{[c.rotulo !== c.alias ? c.rotulo : null, c.identificacao].filter(Boolean).join(' · ') || '—'}</span>
+                    <span>{[c.rotulo !== c.alias ? c.rotulo : null, c.identificacao && identificacao(c.identificacao)].filter(Boolean).join(' · ') || '—'}</span>
                   </div>
                   {c.ultimoErro && c.status !== 'ok' ? (
                     <p className="t-xs t-stop acc-err" title={c.ultimoErro}>
@@ -439,7 +441,7 @@ export function TabelaDeContas({
                       {c.cotas.map((q) => (
                         <Medidor
                           key={q.rotulo}
-                          rotulo={q.rotulo}
+                          rotulo={janelaDeCota(q.rotulo)}
                           usado={q.usadoPct}
                           direita={q.renovaEm ? t.cota.renova(daqui(q.renovaEm, agora)) : undefined}
                           detalhe={q.usado !== null && q.total !== null ? t.cota.detalhe(num(q.usado), num(q.total)) : undefined}
