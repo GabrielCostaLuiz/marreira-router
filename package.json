@@ -23,6 +23,7 @@
     "verificar": "pnpm typecheck && pnpm lint && pnpm test",
     "senha:redefinir": "node --env-file-if-exists=.env --import tsx scripts/redefinir-senha.ts",
     "demo:semear": "vitest run --project demo",
+    "carga": "vitest run --project carga",
     "importar:9router": "vitest run --project importar --silent=false"
   },
   "dependencies": {

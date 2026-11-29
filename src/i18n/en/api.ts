@@ -41,7 +41,7 @@ export const api = {
     'X-MR-Session': { exemplo: 'repo-api#feat-42', efeito: 'Which conversation this is: keeps the session on the same account (prompt cache).' },
     'X-MR-Compress': { exemplo: 'off', efeito: 'Turns off compression and concise replies for this request. It only turns them off: what turns them on is the policy of the key, combo, provider or instance.' },
     'X-MR-Dry-Run': { exemplo: '1', efeito: 'Returns the plan (stages, candidates, excluded accounts and why) without calling a provider. Only for keys with diagnostics on (otherwise, 403).' },
-    'X-MR-Explain': { exemplo: '1', efeito: 'Returns the decision trace in the X-MR-Trace header. Only for keys with diagnostics on.' },
+    'X-MR-Explain': { exemplo: '1', efeito: 'Returns the decision trace in the X-MR-Trace header and the time of each phase in Server-Timing. Only for keys with diagnostics on.' },
     'X-MR-Request-Id': { exemplo: 'req_…', efeito: 'Record id: what to look up in Requests.' },
     'X-MR-Served': { exemplo: 'cc@main claude-opus-5-5', efeito: 'Account and model that served the request. A model change is never silent.' },
     'X-MR-Route': { exemplo: 'dev-heavy#2', efeito: 'Combo and stage that served the request.' },

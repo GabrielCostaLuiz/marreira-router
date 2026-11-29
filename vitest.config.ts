@@ -8,6 +8,7 @@ const raiz = fileURLToPath(new URL('.', import.meta.url));
 const FORA = [...configDefaults.exclude, 'vendor/**', 'docs/**', '.claude/**'];
 const SERVIDOR = ['src/**/*.server.test.ts'];
 const QUER_DEMO = process.argv.some((a) => a === 'demo' || a === '--project=demo');
+const QUER_CARGA = process.argv.some((a) => a === 'carga' || a === '--project=carga');
 const QUER_IMPORTAR = process.argv.some((a) => a === 'importar' || a === '--project=importar');
 
 // O projeto `server` usa o Postgres real, mas SEMPRE o banco de teste derivado do `.env` (mrouter → mrouter_teste).
@@ -51,6 +52,21 @@ export default defineConfig({
                 include: ['tools/demo/*.demo.ts'],
                 // A chave-mestra do .env: o servidor de pé (next start) precisa abrir as credenciais semeadas.
                 env: { NODE_ENV: 'test' as const, LOG_LEVEL: 'silent', DATABASE_URL: urlDoBancoDeTeste(urlDeDesenvolvimento), MR_MASTER_KEY: lerArquivosDeEnv(raiz).MR_MASTER_KEY ?? '' },
+                globalSetup: ['./tools/vitest/preparar-banco-de-teste.ts'],
+                setupFiles: ['./tools/vitest/exigir-banco-de-teste.ts'],
+              },
+            },
+          ]
+        : []),
+      // `pnpm carga`: mede as fases do proxy no banco de teste, contra o provedor falso. Só existe quando pedido pelo nome.
+      ...(QUER_CARGA
+        ? [
+            {
+              extends: true,
+              test: {
+                name: 'carga',
+                include: ['tools/carga/*.carga.ts'],
+                env: { NODE_ENV: 'test' as const, LOG_LEVEL: 'silent', MR_DESTINOS_INTERNOS: '127.0.0.1', DATABASE_URL: urlDoBancoDeTeste(urlDeDesenvolvimento) },
                 globalSetup: ['./tools/vitest/preparar-banco-de-teste.ts'],
                 setupFiles: ['./tools/vitest/exigir-banco-de-teste.ts'],
               },
