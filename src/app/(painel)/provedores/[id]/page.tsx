@@ -3,13 +3,15 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Icone } from '@/components/icone';
 import { Selo, Vazio } from '@/components/pecas';
-import { plural } from '@/lib/formato';
-import { TIPO_DE_PROVEDOR } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { detalheDoProvedor } from '@/server/painel/provedores';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosProvedores } from '@/i18n/provedores';
+import { rico } from '@/i18n/rico';
+import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
 import { UPSTREAM_ELEVENLABS } from '@/upstream';
 import { BotaoAdicionarConta } from '../conectar';
 import { AjustesDoProvedor } from './ajustes';
@@ -19,11 +21,12 @@ import { CartaoDeVozes } from './vozes';
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  return { title: `Provedor ${decodeURIComponent(id)}` };
+  const [{ id }, t] = await Promise.all([params, textosDe(textosDosProvedores)]);
+  return { title: t.detalhe.titulo(decodeURIComponent(id)) };
 }
 
 export default async function DetalheDoProvedor({ params }: Props) {
+  const [t, c, { plural }, { TIPO_DE_PROVEDOR }] = await Promise.all([textosDe(textosDosProvedores), textosDe(textosComuns), formatoDoPedido(), rotulosDoPedido()]);
   const usuario = await exigirPermissao('painel.ver');
   const { id } = await params;
   const agora = agoraDaRequisicao();
@@ -42,15 +45,15 @@ export default async function DetalheDoProvedor({ params }: Props) {
           <Selo selo={seloDoProvedor({ id: p.id, nome: p.nome, cor: p.cor })} tamanho="lg" />
           <div className="page-head__text">
             <span className="eyebrow t-label">
-              {TIPO_DE_PROVEDOR[p.tipo]?.rotulo ?? p.tipo} · prefixo {p.id}/
+              {TIPO_DE_PROVEDOR[p.tipo]?.rotulo ?? p.tipo} · {t.detalhe.prefixo(p.id)}
             </span>
             <h1>{p.nome}</h1>
             <p>
-              Chame <code>{p.id}/&lt;modelo&gt;</code> para a estratégia escolher, ou <code>{p.id}/&lt;modelo&gt;@&lt;apelido&gt;</code> para fixar uma conta, se a chave permitir.
+              {rico(t.detalhe.comoChamar(p.id))}
               {p.baseUrl ? (
                 <>
                   {' '}
-                  Endereço: <code>{p.baseUrl}</code>.
+                  {t.detalhe.endereco}: <code>{p.baseUrl}</code>.
                 </>
               ) : null}
             </p>
@@ -59,7 +62,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
         <div className="page-head__actions">
           <Link className="btn" href="/provedores">
             <Icone nome="chevron-left" />
-            Provedores
+            {t.detalhe.voltar}
           </Link>
           {permissoes.editar ? <BotaoAdicionarConta alvo={alvo} pendente={p.pendente} /> : null}
         </div>
@@ -69,7 +72,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
         <div className="callout callout--caution">
           <Icone nome="alert" />
           <div className="callout__body">
-            <strong>{p.tipo === 'oauth' ? 'Assinatura fora do app oficial' : 'Atenção'}</strong>
+            <strong>{p.tipo === 'oauth' ? t.detalhe.avisoDaAssinatura : t.detalhe.atencao}</strong>
             <span>{p.aviso}</span>
           </div>
         </div>
@@ -86,8 +89,8 @@ export default async function DetalheDoProvedor({ params }: Props) {
       <section className="card">
         <div className="card__head">
           <div className="card__title">
-            <h2>Contas</h2>
-            <p>{plural(p.contas.length, 'conta', 'contas')}. A prioridade vale para a estratégia Prioridade e como desempate nas outras.</p>
+            <h2>{t.detalhe.contas.titulo}</h2>
+            <p>{t.detalhe.contas.resumo(plural(p.contas.length, ...c.plural.conta))}</p>
           </div>
         </div>
         {p.contas.length ? (
@@ -96,7 +99,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
           </div>
         ) : (
           <div className="card__body">
-            <Vazio icone="plug" titulo="Nenhuma conta" texto="Sem conta, o provedor não atende. Adicione a primeira para ele entrar na rota." />
+            <Vazio icone="plug" titulo={t.detalhe.contas.vazioTitulo} texto={t.detalhe.contas.vazioTexto} />
           </div>
         )}
       </section>

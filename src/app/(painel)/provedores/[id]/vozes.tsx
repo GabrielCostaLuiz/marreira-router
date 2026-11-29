@@ -9,8 +9,12 @@ import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { useFormato, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { rico } from '@/i18n/rico';
+import { textosDasVozes } from '@/i18n/vozes';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
-import { dec, plural } from '@/lib/formato';
+import type { Formato } from '@/lib/formato';
 import { LIMITE_DA_CLONAGEM, LIMITES_DA_VOZ, LIMITES_DO_DESENHO } from '@/lib/vozes';
 import type { ContaDeVozes, DesenhoDeVoz, VozesDaConta } from '@/server/painel/vozes';
 import type { VozDaConta } from '@/upstream';
@@ -20,30 +24,21 @@ import { SeletorDeConta } from '../buscador-de-modelos';
 type Desfecho<T> = { ok: true; dados: T } | { ok: false; titulo?: string; mensagem: string };
 type VozClonada = { vozId: string; nome: string; precisaVerificar: boolean };
 
-/** "50 MB", "3,4 MB" (sem o ",0" de número redondo). */
-const megas = (bytes: number) => `${dec(bytes / 1024 / 1024).replace(/,0$/, '')} MB`;
+/** "50 MB", "3,4 MB" / "3.4 MB" (sem o ",0" ou ".0" de número redondo), com o `dec` do idioma da tela. */
+const megas = (dec: Formato['dec'], bytes: number) => `${dec(bytes / 1024 / 1024).replace(/[,.]0$/, '')} MB`;
 
 /** As amostras vão pela rota de envio (passam de 1 MB, o teto das server actions). */
-async function enviarClonagem(fd: FormData): Promise<Desfecho<VozClonada>> {
+async function enviarClonagem(fd: FormData, semResposta: { titulo: string; mensagem: string }): Promise<Desfecho<VozClonada>> {
   try {
     const r = await fetch('/api/painel/elevenlabs/clonar', { method: 'POST', body: fd, headers: { 'x-mr-painel': '1' } });
     return (await r.json()) as Desfecho<VozClonada>;
   } catch {
-    return { ok: false, titulo: 'Sem resposta do servidor', mensagem: 'Confira a conexão e tente de novo.' };
+    return { ok: false, ...semResposta };
   }
 }
 
-const TIPO_DA_VOZ: Record<string, string> = {
-  premade: 'pronta do ElevenLabs',
-  cloned: 'clonada',
-  generated: 'criada por descrição',
-  professional: 'clonagem profissional',
-  library: 'da biblioteca',
-  famous: 'da biblioteca',
-  high_quality: 'da biblioteca',
-};
-
 export function CartaoDeVozes({ provedorId, contas, podeEditar }: { provedorId: string; contas: ContaDeVozes[]; podeEditar: boolean }) {
+  const t = useTextos(textosDasVozes);
   const [contaId, setContaId] = useState(contaPadraoDoTeste(contas)?.id ?? '');
   // Sobe a cada voz criada ou clonada: a lista do modal é perguntada de novo ao reabrir.
   const [versao, setVersao] = useState(0);
@@ -52,14 +47,12 @@ export function CartaoDeVozes({ provedorId, contas, podeEditar }: { provedorId: 
     <section className="card">
       <div className="card__head">
         <div className="card__title">
-          <h2>Vozes</h2>
-          <p>
-            As vozes da conta no ElevenLabs. O id vai em <code>voice</code> no <code>/v1/audio/speech</code>, ou no caminho da API nativa.
-          </p>
+          <h2>{t.cartao.titulo}</h2>
+          <p>{rico(t.cartao.descricao)}</p>
         </div>
       </div>
       <div className="card__body">
-        {contas.length > 1 ? <SeletorDeConta id="vozes-conta" rotulo="Conta" contas={contas} valor={contaId} aoMudar={setContaId} /> : null}
+        {contas.length > 1 ? <SeletorDeConta id="vozes-conta" rotulo={t.cartao.conta} contas={contas} valor={contaId} aoMudar={setContaId} /> : null}
         <div className="row row-wrap">
           <ListaDeVozes provedorId={provedorId} contaId={contaId} podeEditar={podeEditar} versao={versao} />
           {podeEditar ? (
@@ -75,6 +68,9 @@ export function CartaoDeVozes({ provedorId, contas, podeEditar }: { provedorId: 
 }
 
 function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId: string; contaId: string; podeEditar: boolean; versao: number }) {
+  const t = useTextos(textosDasVozes);
+  const c = useTextos(textosComuns);
+  const { plural } = useFormato();
   const { mostrar, confirmar } = useResultado();
   const [aberto, setAberto] = useState(false);
   const [dados, setDados] = useState<VozesDaConta | null>(null);
@@ -103,9 +99,9 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
   async function apagar(v: VozDaConta) {
     if (!dados) return;
     const sim = await confirmar({
-      titulo: `Apagar ${v.nome}?`,
-      mensagem: `A voz sai da conta ${dados.conta.ref} no ElevenLabs e não tem volta: o que usa o id ${v.id} passa a falhar.`,
-      rotulo: 'Apagar voz',
+      titulo: t.apagar.pergunta(v.nome),
+      mensagem: t.apagar.consequencia(dados.conta.ref, v.id),
+      rotulo: t.apagar.confirmar,
       perigo: true,
       digitar: v.nome,
     });
@@ -113,28 +109,30 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
     setApagando(v.id);
     const r = await tentar(() => acaoApagarVoz(provedorId, { contaId: dados.conta.id, vozId: v.id }));
     setApagando(null);
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível apagar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.apagar.falhou, mensagem: r.mensagem });
     setDados((d) => (d ? { ...d, vozes: d.vozes.filter((x) => x.id !== v.id) } : d));
-    mostrar({ ok: true, titulo: 'Voz apagada', mensagem: `${r.dados.nome} saiu da conta ${dados.conta.ref} no ElevenLabs.` });
+    mostrar({ ok: true, titulo: t.apagar.apagada, mensagem: t.apagar.saiu(r.dados.nome, dados.conta.ref) });
   }
 
+  /** Como o tipo da voz se lê; um tipo que o painel não conhece aparece como veio. */
+  const tipoDaVoz = (tipo: string) => (t.tipo as Record<string, string | undefined>)[tipo] ?? tipo;
   const termo = busca.trim().toLowerCase();
-  const vozes = (dados?.vozes ?? []).filter((v) => !termo || `${v.nome} ${v.id} ${v.idioma ?? ''} ${TIPO_DA_VOZ[v.tipo] ?? v.tipo}`.toLowerCase().includes(termo));
+  const vozes = (dados?.vozes ?? []).filter((v) => !termo || `${v.nome} ${v.id} ${v.idioma ?? ''} ${tipoDaVoz(v.tipo)}`.toLowerCase().includes(termo));
   const proprias = (dados?.vozes ?? []).filter((v) => v.propria).length;
 
   return (
     <>
       <button type="button" className="btn" onClick={abrir} disabled={!contaId}>
         <Icone nome="search" />
-        Ver vozes
+        {t.lista.ver}
       </button>
       <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} classe="dlg dlg--wide" rotuloId="dlg-vozes">
         <header className="dlg__head">
           <div className="grow">
-            <h2 id="dlg-vozes">Vozes {dados ? `de ${dados.conta.ref}` : ''}</h2>
-            <p>Ouça a prévia, copie o id para usar em voice e apague as que são suas. As prontas são do ElevenLabs.</p>
+            <h2 id="dlg-vozes">{t.lista.titulo(dados ? dados.conta.ref : null)}</h2>
+            <p>{t.lista.texto}</p>
           </div>
-          <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={() => setAberto(false)}>
+          <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={() => setAberto(false)}>
             <Icone nome="x" />
           </button>
         </header>
@@ -143,10 +141,10 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
             <div className="busca-modelos__campo">
               <label className="input-affix grow">
                 <Icone nome="search" />
-                <span className="sr-only">Buscar voz</span>
-                <input className="input" value={busca} onChange={(e) => setBusca(e.currentTarget.value)} placeholder="nome, id ou idioma" autoComplete="off" spellCheck={false} />
+                <span className="sr-only">{t.lista.buscar}</span>
+                <input className="input" value={busca} onChange={(e) => setBusca(e.currentTarget.value)} placeholder={t.lista.exemploDeBusca} autoComplete="off" spellCheck={false} />
               </label>
-              <button type="button" className="btn btn--ghost btn--icon" aria-label="Perguntar as vozes ao ElevenLabs de novo" title="Perguntar as vozes ao ElevenLabs de novo" onClick={() => void carregar(true)} disabled={carregando}>
+              <button type="button" className="btn btn--ghost btn--icon" aria-label={t.lista.renovar} title={t.lista.renovar} onClick={() => void carregar(true)} disabled={carregando}>
                 <Icone nome="refresh" />
               </button>
             </div>
@@ -155,7 +153,7 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
           {carregando && !dados ? (
             <div aria-busy="true">
               <span className="sr-only" role="status">
-                Perguntando as vozes ao ElevenLabs…
+                {t.lista.carregando}
               </span>
               <ul className="busca-modelos">
                 {[0, 1, 2, 3, 4].map((i) => (
@@ -170,44 +168,39 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
               </ul>
             </div>
           ) : erro && !dados ? (
-            <Vazio icone="alert" titulo="Não foi possível listar as vozes" texto={erro}>
+            <Vazio icone="alert" titulo={t.lista.falhou} texto={erro}>
               <button type="button" className="btn" onClick={() => void carregar()}>
                 <Icone nome="refresh" />
-                Tentar de novo
+                {c.tentarDeNovo}
               </button>
             </Vazio>
           ) : (
             <div className={`stack-3${carregando ? ' is-atualizando' : ''}`} aria-busy={carregando || undefined}>
               {erro ? <p className="t-sm t-stop">{erro}</p> : null}
-              {dados ? (
-                <p className="t-xs t-muted">
-                  {dados.vozes.length === 1 ? '1 voz' : `${dados.vozes.length} vozes`}
-                  {proprias ? `, ${proprias === 1 ? '1 sua' : `${proprias} suas`}` : ''}.
-                </p>
-              ) : null}
+              {dados ? <p className="t-xs t-muted">{t.lista.resumo(plural(dados.vozes.length, ...t.plural.voz), proprias)}</p> : null}
               {vozes.length ? (
                 <ul className="busca-modelos">
                   {vozes.map((v) => (
                     <li key={v.id} className="busca-modelo voz">
                       <div className="busca-modelo__info">
                         <strong>{v.nome}</strong>
-                        <span className="t-xs t-muted">{[TIPO_DA_VOZ[v.tipo] ?? v.tipo, v.idioma].filter(Boolean).join(' · ')}</span>
+                        <span className="t-xs t-muted">{[tipoDaVoz(v.tipo), v.idioma].filter(Boolean).join(' · ')}</span>
                         <span className="t-xs t-mono">
-                          <CopiaEmLinha texto={v.id} rotulo={`Copiar o id de ${v.nome}`} />
+                          <CopiaEmLinha texto={v.id} rotulo={t.lista.copiarId(v.nome)} />
                         </span>
                       </div>
                       <div className="busca-modelo__acoes">
                         {v.previa ? (
-                          <audio className="voz__previa" controls preload="none" src={v.previa} aria-label={`Prévia de ${v.nome}`} />
+                          <audio className="voz__previa" controls preload="none" src={v.previa} aria-label={t.lista.previaDe(v.nome)} />
                         ) : (
-                          <span className="t-xs t-faint">sem prévia</span>
+                          <span className="t-xs t-faint">{t.lista.semPrevia}</span>
                         )}
                         {podeEditar && v.propria ? (
                           <button
                             type="button"
                             className="btn btn--ghost btn--icon btn--sm"
-                            aria-label={`Apagar ${v.nome}`}
-                            title="Apagar esta voz"
+                            aria-label={t.apagar.botao(v.nome)}
+                            title={t.apagar.dica}
                             disabled={apagando === v.id}
                             onClick={() => void apagar(v)}
                           >
@@ -219,15 +212,15 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
                   ))}
                 </ul>
               ) : dados ? (
-                <Vazio icone="search" titulo="Nenhuma voz encontrada" texto={termo ? 'Nenhuma voz com esse nome, id ou idioma.' : 'Esta conta ainda não tem vozes.'} />
+                <Vazio icone="search" titulo={t.lista.nenhuma} texto={termo ? t.lista.nenhumaComBusca : t.lista.nenhumaNaConta} />
               ) : null}
             </div>
           )}
         </div>
         <footer className="dlg__foot">
-          <span className="t-xs t-muted push">{podeEditar ? 'Apagar só vale para as vozes suas, e não tem volta.' : 'Apagar voz pede o papel de quem edita o roteamento.'}</span>
+          <span className="t-xs t-muted push">{podeEditar ? t.lista.rodapeDeQuemEdita : t.lista.rodapeDeQuemLe}</span>
           <button type="button" className="btn" onClick={() => setAberto(false)}>
-            Fechar
+            {c.fechar}
           </button>
         </footer>
       </Dialogo>
@@ -237,6 +230,9 @@ function ListaDeVozes({ provedorId, contaId, podeEditar, versao }: { provedorId:
 
 /** Criar por descrição: o ElevenLabs gera até 3 prévias da voz descrita; a escolhida, com um nome, vira voz da conta. */
 function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: string; contaId: string; aoCriar: () => void }) {
+  const t = useTextos(textosDasVozes);
+  const c = useTextos(textosComuns);
+  const { dec } = useFormato();
   const { mostrar, conferir } = useResultado();
   const [aberto, setAberto] = useState(false);
   const [descricao, setDescricao] = useState('');
@@ -251,7 +247,7 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
     e.preventDefault();
     if (!conferir(e.currentTarget)) return;
     const r = await chamar(async () => await acaoDesenharVoz(provedorId, { contaId, descricao, texto: texto.trim() || null }));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível gerar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.criar.falhou, mensagem: r.mensagem });
     setDesenho({ ...r.dados, contaId, descricao: descricao.trim() });
     setEscolhida(null);
   }
@@ -260,7 +256,7 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
     e.preventDefault();
     if (!desenho || !conferir(e.currentTarget) || !escolhida) return;
     const r = await chamar(async () => await acaoSalvarVozDesenhada(provedorId, { contaId: desenho.contaId, idGerado: escolhida, nome, descricao: desenho.descricao }));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
     setAberto(false);
     setDesenho(null);
     setEscolhida(null);
@@ -270,10 +266,10 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
     aoCriar();
     mostrar({
       ok: true,
-      titulo: 'Voz criada',
+      titulo: t.criar.criada,
       mensagem: (
         <>
-          <strong>{r.dados.nome}</strong> entrou na conta {desenho.conta}. O id vai em <code>voice</code>: <CopiaEmLinha texto={r.dados.vozId} rotulo="Copiar o id da voz" />
+          <strong>{r.dados.nome}</strong> {t.criar.entrou(desenho.conta)} {rico(t.idVaiEm)} <CopiaEmLinha texto={r.dados.vozId} rotulo={t.copiarIdDaVoz} />
         </>
       ),
     });
@@ -286,7 +282,7 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
         <h2 id="dlg-criar-voz">{titulo}</h2>
         <p>{explicacao}</p>
       </div>
-      <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={fechar}>
+      <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={fechar}>
         <Icone nome="x" />
       </button>
     </header>
@@ -296,33 +292,33 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
     <>
       <button type="button" className="btn" onClick={() => setAberto(true)} disabled={!contaId}>
         <Icone nome="sparkles" />
-        Criar por descrição
+        {t.criar.botao}
       </button>
       <Dialogo aberto={aberto} aoFechar={fechar} rotuloId="dlg-criar-voz">
         {desenho ? (
           <form noValidate onSubmit={salvar} className="dlg__form">
-            {cabecalho('Escolha uma prévia', 'Ouça as prévias e salve a que ficou melhor. As que não forem salvas somem.')}
+            {cabecalho(t.criar.escolher.titulo, t.criar.escolher.texto)}
             <div className="dlg__body">
-              <ul className="busca-modelos" role="radiogroup" aria-label="Prévias" aria-required="true" data-valid={escolhida ? '1' : '0'} data-label="Prévia escolhida" tabIndex={-1}>
+              <ul className="busca-modelos" role="radiogroup" aria-label={t.criar.escolher.previas} aria-required="true" data-valid={escolhida ? '1' : '0'} data-label={t.criar.escolher.previaEscolhida} tabIndex={-1}>
                 {desenho.previas.map((p, i) => (
                   <li key={p.idGerado} className="busca-modelo voz">
                     <div className="busca-modelo__info">
                       <label className="check">
                         <input type="radio" name="previa" value={p.idGerado} checked={escolhida === p.idGerado} onChange={() => setEscolhida(p.idGerado)} />
-                        <strong>Prévia {i + 1}</strong>
+                        <strong>{t.criar.escolher.previa(i + 1)}</strong>
                       </label>
-                      {p.duracaoS ? <span className="t-xs t-muted">{dec(p.duracaoS)} s</span> : null}
+                      {p.duracaoS ? <span className="t-xs t-muted">{t.criar.escolher.duracao(dec(p.duracaoS))}</span> : null}
                     </div>
                     <div className="busca-modelo__acoes">
-                      <audio className="voz__previa" controls preload="metadata" src={`data:${p.tipo};base64,${p.audioBase64}`} aria-label={`Prévia ${i + 1}`} />
+                      <audio className="voz__previa" controls preload="metadata" src={`data:${p.tipo};base64,${p.audioBase64}`} aria-label={t.criar.escolher.previa(i + 1)} />
                     </div>
                   </li>
                 ))}
               </ul>
-              {desenho.texto ? <p className="t-xs t-muted">Texto das prévias: “{desenho.texto}”</p> : null}
+              {desenho.texto ? <p className="t-xs t-muted">{t.criar.escolher.textoUsado(desenho.texto)}</p> : null}
               <div className="field">
                 <label htmlFor="cv-nome">
-                  Nome da voz <span className="field__req">*</span>
+                  {t.nomeDaVoz} <span className="field__req">*</span>
                 </label>
                 <input className="input" id="cv-nome" required maxLength={LIMITES_DA_VOZ.nome} value={nome} onChange={(e) => setNome(e.currentTarget.value)} autoComplete="off" />
               </div>
@@ -330,21 +326,21 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
             <footer className="dlg__foot">
               <button type="button" className="btn" onClick={() => setDesenho(null)} disabled={enviando}>
                 <Icone nome="chevron-left" />
-                Mudar a descrição
+                {t.criar.escolher.mudar}
               </button>
               <button type="submit" className="btn btn--primary" disabled={enviando}>
                 <Icone nome="check" />
-                {enviando ? 'Salvando…' : 'Salvar voz'}
+                {enviando ? c.salvando : t.criar.escolher.salvar}
               </button>
             </footer>
           </form>
         ) : (
           <form noValidate onSubmit={gerar} className="dlg__form">
-            {cabecalho('Criar voz por descrição', 'Descreva a voz e o ElevenLabs gera até 3 prévias para ouvir. Nada fica salvo até você escolher uma.')}
+            {cabecalho(t.criar.descrever.titulo, t.criar.descrever.texto)}
             <div className="dlg__body">
               <div className="field">
                 <label htmlFor="cv-descricao">
-                  Descrição da voz <span className="field__req">*</span>
+                  {t.criar.descrever.descricao} <span className="field__req">*</span>
                 </label>
                 <textarea
                   className="textarea"
@@ -355,14 +351,12 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
                   maxLength={LIMITES_DO_DESENHO.descricao.max}
                   value={descricao}
                   onChange={(e) => setDescricao(e.currentTarget.value)}
-                  placeholder="Ex.: mulher de 30 anos, voz calma e acolhedora, sotaque paulista, fala pausada"
+                  placeholder={t.criar.descrever.exemploDeDescricao}
                 />
-                <span className="field__hint">
-                  Idade, tom, sotaque e ritmo. De {LIMITES_DO_DESENHO.descricao.min} a {LIMITES_DO_DESENHO.descricao.max} caracteres.
-                </span>
+                <span className="field__hint">{t.criar.descrever.dicaDaDescricao(LIMITES_DO_DESENHO.descricao.min, LIMITES_DO_DESENHO.descricao.max)}</span>
               </div>
               <div className="field">
-                <label htmlFor="cv-texto">Texto das prévias</label>
+                <label htmlFor="cv-texto">{t.criar.descrever.textoDasPrevias}</label>
                 <textarea
                   className="textarea"
                   id="cv-texto"
@@ -372,18 +366,16 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
                   value={texto}
                   onChange={(e) => setTexto(e.currentTarget.value)}
                 />
-                <span className="field__hint">
-                  Em branco, o ElevenLabs escreve um. Se escrever, de {LIMITES_DO_DESENHO.texto.min} a {LIMITES_DO_DESENHO.texto.max} caracteres. Gerar gasta créditos da conta.
-                </span>
+                <span className="field__hint">{t.criar.descrever.dicaDoTexto(LIMITES_DO_DESENHO.texto.min, LIMITES_DO_DESENHO.texto.max)}</span>
               </div>
             </div>
             <footer className="dlg__foot">
               <button type="button" className="btn" onClick={fechar}>
-                Cancelar
+                {c.cancelar}
               </button>
               <button type="submit" className="btn btn--primary" disabled={enviando}>
                 <Icone nome="sparkles" />
-                {enviando ? 'Gerando…' : 'Gerar prévias'}
+                {enviando ? t.criar.descrever.gerando : t.criar.descrever.gerar}
               </button>
             </footer>
           </form>
@@ -395,6 +387,10 @@ function CriarPorDescricao({ provedorId, contaId, aoCriar }: { provedorId: strin
 
 /** Clonagem instantânea: amostras de áudio de quem autorizou viram uma voz da conta. O áudio só passa pelo roteador. */
 function ClonarVoz({ provedorId, contaId, aoCriar }: { provedorId: string; contaId: string; aoCriar: () => void }) {
+  const t = useTextos(textosDasVozes);
+  const c = useTextos(textosComuns);
+  const { dec, plural } = useFormato();
+  const megasDe = (bytes: number) => megas(dec, bytes);
   const { mostrar, conferir } = useResultado();
   const [aberto, setAberto] = useState(false);
   const [enviando, chamar] = useEnvio();
@@ -411,26 +407,26 @@ function ClonarVoz({ provedorId, contaId, aoCriar }: { provedorId: string; conta
       return mostrar({
         ok: false,
         tipo: 'caution',
-        titulo: 'Amostras demais',
-        mensagem: `São até ${LIMITE_DA_CLONAGEM.arquivos} áudios e ${megas(LIMITE_DA_CLONAGEM.bytes)} juntos. Você escolheu ${plural(arquivos.length, 'áudio', 'áudios')}, ${megas(total)}.`,
+        titulo: t.clonar.demais,
+        mensagem: t.clonar.limite(LIMITE_DA_CLONAGEM.arquivos, megasDe(LIMITE_DA_CLONAGEM.bytes), plural(arquivos.length, ...t.plural.audio), megasDe(total)),
       });
     }
     const fd = new FormData(form);
     fd.set('provedor', provedorId);
     fd.set('conta', contaId);
-    const r = await chamar(async () => await enviarClonagem(fd));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível clonar', mensagem: r.mensagem });
+    const r = await chamar(async () => await enviarClonagem(fd, t.clonar.semResposta));
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.clonar.falhou, mensagem: r.mensagem });
     setAberto(false);
     setArquivos([]);
     setVez((v) => v + 1);
     aoCriar();
     mostrar({
       ok: true,
-      titulo: 'Voz clonada',
+      titulo: t.clonar.clonada,
       mensagem: (
         <>
-          <strong>{r.dados.nome}</strong> entrou na conta. O id vai em <code>voice</code>: <CopiaEmLinha texto={r.dados.vozId} rotulo="Copiar o id da voz" />
-          {r.dados.precisaVerificar ? ' O ElevenLabs pede a verificação da voz no site dele antes do primeiro uso.' : null}
+          <strong>{r.dados.nome}</strong> {t.clonar.entrou} {rico(t.idVaiEm)} <CopiaEmLinha texto={r.dados.vozId} rotulo={t.copiarIdDaVoz} />
+          {r.dados.precisaVerificar ? ` ${t.clonar.verificar}` : null}
         </>
       ),
     });
@@ -440,29 +436,29 @@ function ClonarVoz({ provedorId, contaId, aoCriar }: { provedorId: string; conta
     <>
       <button type="button" className="btn" onClick={() => setAberto(true)} disabled={!contaId}>
         <Icone nome="upload" />
-        Clonar voz
+        {t.clonar.botao}
       </button>
       <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} rotuloId="dlg-clonar-voz">
         <form key={vez} noValidate onSubmit={enviar} className="dlg__form">
           <header className="dlg__head">
             <div className="grow">
-              <h2 id="dlg-clonar-voz">Clonar voz</h2>
-              <p>Amostras de áudio de uma pessoa viram uma voz da conta no ElevenLabs. O áudio vai direto para lá; o roteador não guarda nada.</p>
+              <h2 id="dlg-clonar-voz">{t.clonar.titulo}</h2>
+              <p>{t.clonar.texto}</p>
             </div>
-            <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={() => setAberto(false)}>
+            <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={() => setAberto(false)}>
               <Icone nome="x" />
             </button>
           </header>
           <div className="dlg__body">
             <div className="field">
               <label htmlFor="cl-nome">
-                Nome da voz <span className="field__req">*</span>
+                {t.nomeDaVoz} <span className="field__req">*</span>
               </label>
               <input className="input" id="cl-nome" name="nome" required maxLength={LIMITES_DA_VOZ.nome} autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="cl-arquivos">
-                Amostras de áudio <span className="field__req">*</span>
+                {t.clonar.amostras} <span className="field__req">*</span>
               </label>
               <input
                 className="input"
@@ -475,32 +471,32 @@ function ClonarVoz({ provedorId, contaId, aoCriar }: { provedorId: string; conta
                 onChange={(e) => setArquivos(Array.from(e.currentTarget.files ?? []))}
               />
               <span className="field__hint">
-                {arquivos.length ? `${plural(arquivos.length, 'áudio', 'áudios')}, ${megas(total)}. ` : ''}
-                De 1 a 2 minutos de fala limpa bastam: uma voz só, sem música nem eco. Até {LIMITE_DA_CLONAGEM.arquivos} arquivos e {megas(LIMITE_DA_CLONAGEM.bytes)} juntos.
+                {arquivos.length ? `${t.clonar.escolhidas(plural(arquivos.length, ...t.plural.audio), megasDe(total))} ` : ''}
+                {t.clonar.dica(LIMITE_DA_CLONAGEM.arquivos, megasDe(LIMITE_DA_CLONAGEM.bytes))}
               </span>
             </div>
             <div className="field">
-              <label htmlFor="cl-descricao">Descrição</label>
-              <textarea className="textarea" id="cl-descricao" name="descricao" rows={2} maxLength={LIMITES_DA_VOZ.descricaoDaClonagem} placeholder="Ex.: voz masculina, grave, para narração" />
+              <label htmlFor="cl-descricao">{c.descricao}</label>
+              <textarea className="textarea" id="cl-descricao" name="descricao" rows={2} maxLength={LIMITES_DA_VOZ.descricaoDaClonagem} placeholder={t.clonar.exemploDeDescricao} />
             </div>
             <div className="stack-2">
               <label className="check">
                 <input type="checkbox" name="removerRuido" value="1" />
-                Remover o ruído de fundo das amostras
+                {t.clonar.removerRuido}
               </label>
               <label className="check">
-                <input type="checkbox" name="autorizado" value="1" required data-label="Autorização do dono da voz" />
-                Tenho autorização de quem é dono desta voz para cloná-la
+                <input type="checkbox" name="autorizado" value="1" required data-label={t.clonar.autorizacao} />
+                {t.clonar.autorizado}
               </label>
             </div>
           </div>
           <footer className="dlg__foot">
             <button type="button" className="btn" onClick={() => setAberto(false)}>
-              Cancelar
+              {c.cancelar}
             </button>
             <button type="submit" className="btn btn--primary" disabled={enviando}>
               <Icone nome="upload" />
-              {enviando ? 'Clonando…' : 'Clonar voz'}
+              {enviando ? t.clonar.clonando : t.clonar.botao}
             </button>
           </footer>
         </form>

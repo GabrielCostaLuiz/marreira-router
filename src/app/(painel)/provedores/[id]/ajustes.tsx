@@ -12,17 +12,23 @@ import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { opcoesDoMapa } from '@/components/seletor-lista';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosProvedores } from '@/i18n/provedores';
+import { rico } from '@/i18n/rico';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
-import { tokens } from '@/lib/formato';
-import { ESTRATEGIA } from '@/lib/rotulos';
 import type { DetalheDoProvedor } from '@/server/painel/provedores';
 import { acaoAcrescentarModelo, acaoAjustarProvedor, acaoRemoverModelo, acaoRestaurarModelo } from '../acoes';
-import { BotaoDeTestar, BuscadorDeModelos, ResultadoDoTeste, ROTULO_DO_SERVICO, SeletorDeConta, useTestesDeModelo } from '../buscador-de-modelos';
-import { NOTA_DO_ACRESCENTAR } from './textos';
+import { BotaoDeTestar, BuscadorDeModelos, ResultadoDoTeste, SeletorDeConta, useRotuloDoServico, useTestesDeModelo } from '../buscador-de-modelos';
 
 type ModeloDoCartao = DetalheDoProvedor['modelos'][number];
 
 export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheDoProvedor; podeEditar: boolean }) {
+  const t = useTextos(textosDosProvedores).ajustes;
+  const c = useTextos(textosComuns);
+  const { tokens } = useFormato();
+  const { ESTRATEGIA } = useRotulos();
+  const rotuloDoServico = useRotuloDoServico();
   const roteador = useRouter();
   const { mostrar, conferir, avisar } = useResultado();
   const [estrategia, setEstrategia] = useState(provedor.estrategia);
@@ -34,7 +40,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   const ligados = modelos.filter((m) => m.ligado).length;
   const testes = useTestesDeModelo();
   // Por qual conta o teste passa: começa na mais saudável agora (a mesma regra do servidor).
-  const contas = provedor.contas.map((c) => ({ id: c.id, ref: `${provedor.id}@${c.alias}`, status: c.status }));
+  const contas = provedor.contas.map((conta) => ({ id: conta.id, ref: `${provedor.id}@${conta.alias}`, status: conta.status }));
   const [contaDoTeste, setContaDoTeste] = useState(() => contaPadraoDoTeste(contas)?.id ?? '');
   const digitado = novo.trim();
   const testeDoDigitado = digitado ? testes.resultado(provedor.id, digitado) : null;
@@ -53,7 +59,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
     if (!r.ok) return avisar(r.mensagem, 'stop');
     servirNaLista(digitado);
     setNovo('');
-    avisar(r.dados.jaServido ? `${digitado} já estava servido.` : `${digitado} acrescentado: já vale para as próximas requisições.`);
+    avisar(r.dados.jaServido ? t.modelos.jaServido(digitado) : t.modelos.acrescentado(digitado));
   }
 
   /** Lixeira: tira do provedor na hora e some do cartão; o aviso traz "Desfazer", que devolve como estava. */
@@ -65,14 +71,14 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
     setRemovendo(null);
     if (!r.ok) return avisar(r.mensagem, 'stop');
     setModelos((atual) => atual.filter((x) => x.id !== m.id));
-    avisar(`${m.id} removido deste provedor.`, 'info', { rotulo: 'Desfazer', fazer: () => void desfazer(m, posicao, r.dados.estavaServido) });
+    avisar(t.modelos.removido(m.id), 'info', { rotulo: t.modelos.desfazer, fazer: () => void desfazer(m, posicao, r.dados.estavaServido) });
   }
 
   async function desfazer(m: ModeloDoCartao, posicao: number, servir: boolean) {
     const r = await tentar(() => acaoRestaurarModelo(provedor.id, { modelo: m.id, servir }));
     if (!r.ok) return avisar(r.mensagem, 'stop');
     setModelos((atual) => (atual.some((x) => x.id === m.id) ? atual : [...atual.slice(0, posicao), m, ...atual.slice(posicao)]));
-    avisar(`${m.id} voltou para o provedor.`);
+    avisar(t.modelos.voltou(m.id));
   }
 
   function testar(modelo: string) {
@@ -91,8 +97,8 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
       retries: Number(fd.get('retries')),
       modelos: modelos.filter((m) => m.ligado).map((m) => m.id),
     }));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
-    mostrar({ ok: true, titulo: 'Ajustes salvos', mensagem: `${ESTRATEGIA[estrategia].rotulo}, ${ligados} modelo(s) ligado(s) e tempo limite de ${fd.get('timeoutS')} s para ${provedor.nome}. Valem a partir da próxima requisição.` });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
+    mostrar({ ok: true, titulo: t.gravacao.salvos, mensagem: t.gravacao.resumo(ESTRATEGIA[estrategia].rotulo, ligados, String(fd.get('timeoutS')), provedor.nome) });
     roteador.refresh();
   }
 
@@ -102,21 +108,19 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Como escolher a conta</h2>
-              <p>
-                Vale para pedidos com <code>{provedor.id}/</code> e para modelos sem prefixo.
-              </p>
+              <h2>{t.escolha.titulo}</h2>
+              <p>{rico(t.escolha.texto(provedor.id))}</p>
             </div>
           </div>
           <div className="card__body">
             <div className="field">
-              <label htmlFor="p-estrategia">Estratégia</label>
+              <label htmlFor="p-estrategia">{t.escolha.estrategia}</label>
               <Seletor id="p-estrategia" valor={estrategia} aoMudar={(v) => setEstrategia(v as typeof estrategia)} opcoes={opcoesDoMapa(ESTRATEGIA)} />
               <span className="field__hint">{ESTRATEGIA[estrategia].descricao}</span>
             </div>
             <div className="stack-2">
-              <Interruptor nome="sticky" ligado={provedor.sticky} rotulo="Afinidade de sessão" dica="Mesma sessão, mesma conta: preserva o cache de prompt do provedor." />
-              <Interruptor nome="autoRoute" ligado={provedor.autoRoute} rotulo="Roteamento automático" dica="Atende pedidos de modelo sem prefixo e entra em modelos virtuais." />
+              <Interruptor nome="sticky" ligado={provedor.sticky} rotulo={t.escolha.afinidade} dica={t.escolha.afinidadeDica} />
+              <Interruptor nome="autoRoute" ligado={provedor.autoRoute} rotulo={t.escolha.automatico} dica={t.escolha.automaticoDica} />
             </div>
           </div>
         </section>
@@ -124,15 +128,15 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Modelos servidos</h2>
-              <p>{ligados ? `${ligados} de ${modelos.length} ligados. Desligue o que não quer expor.` : 'Nenhum ligado: o provedor só atende pedido com o prefixo explícito.'}</p>
+              <h2>{t.modelos.titulo}</h2>
+              <p>{ligados ? t.modelos.ligados(ligados, modelos.length) : t.modelos.nenhumLigado}</p>
             </div>
             <BuscadorDeModelos
               escopo={{ tipo: 'provedor', provedorId: provedor.id, nome: provedor.nome }}
               podeAcrescentar={podeEditar}
               aoAcrescentar={(_, m) => servirNaLista(m.id, m.nome, m.contexto, m.servico)}
               contaInicial={contaDoTeste || null}
-              rotulo="Buscar"
+              rotulo={t.modelos.buscar}
               classeDoBotao="btn btn--sm"
             />
           </div>
@@ -146,12 +150,12 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                     <li key={m.id}>
                       <span className="cell-main">
                         <strong className="t-mono">{m.id}</strong>
-                        <span>{[m.nome !== m.id ? m.nome : null, m.servico ? ROTULO_DO_SERVICO[m.servico] : null, m.contexto ? `${tokens(m.contexto)} de contexto` : null, m.visao ? 'visão' : null].filter(Boolean).join(' · ') || 'fora do catálogo de modelos'}</span>
+                        <span>{[m.nome !== m.id ? m.nome : null, m.servico ? rotuloDoServico[m.servico] : null, m.contexto ? t.modelos.contexto(tokens(m.contexto)) : null, m.visao ? t.modelos.visao : null].filter(Boolean).join(' · ') || t.modelos.foraDoCatalogo}</span>
                       </span>
                       <span className="model-toggles__acoes">
                         <BotaoDeTestar modelo={m.id} servico={m.servico} testando={testes.testando(provedor.id, m.id)} semConta={!contas.length} aoTestar={() => testar(m.id)} />
                         <label className="switch">
-                          <input type="checkbox" checked={m.ligado} aria-label={`Servir ${m.id}`} onChange={(e) => {
+                          <input type="checkbox" checked={m.ligado} aria-label={t.modelos.servir(m.id)} onChange={(e) => {
                             const ligado = e.currentTarget.checked;
                             setModelos((atual) => atual.map((x) => (x.id === m.id ? { ...x, ligado } : x)));
                           }} />
@@ -160,8 +164,8 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                         <button
                           type="button"
                           className="btn btn--ghost btn--icon btn--sm"
-                          aria-label={`Remover ${m.id} deste provedor`}
-                          title="Remover deste provedor"
+                          aria-label={t.modelos.remover(m.id)}
+                          title={t.modelos.removerTitulo}
                           disabled={removendo === m.id}
                           onClick={() => void remover(m)}
                         >
@@ -174,12 +178,12 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                 })}
               </ul>
             ) : (
-              <p className="t-sm t-faint">Este provedor aceita qualquer modelo pelo prefixo. Busque ou digite os que devem entrar no automático.</p>
+              <p className="t-sm t-faint">{t.modelos.vazio}</p>
             )}
             <div className="stack-2">
               <div className="row row-wrap row-end">
                 <div className="field campo-largo">
-                  <label htmlFor="p-novo">Acrescentar modelo</label>
+                  <label htmlFor="p-novo">{t.modelos.acrescentarModelo}</label>
                   <input
                     className="input input--mono"
                     id="p-novo"
@@ -191,19 +195,19 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                         void acrescentar();
                       }
                     }}
-                    placeholder="id do modelo no provedor"
+                    placeholder={t.modelos.idDoModelo}
                     autoComplete="off"
                     spellCheck={false}
                   />
                 </div>
-                <BotaoDeTestar modelo={digitado || 'o modelo digitado'} testando={digitado ? testes.testando(provedor.id, digitado) : false} semConta={!contas.length} desligado={!digitado || /\s/.test(digitado)} grande aoTestar={() => testar(digitado)} />
+                <BotaoDeTestar modelo={digitado || t.modelos.modeloDigitado} testando={digitado ? testes.testando(provedor.id, digitado) : false} semConta={!contas.length} desligado={!digitado || /\s/.test(digitado)} grande aoTestar={() => testar(digitado)} />
                 <button type="button" className="btn" onClick={() => void acrescentar()} disabled={!digitado || acrescentando}>
                   <Icone nome="plus" />
-                  {acrescentando ? 'Acrescentando…' : 'Acrescentar'}
+                  {acrescentando ? t.modelos.acrescentando : t.modelos.acrescentar}
                 </button>
               </div>
               {testeDoDigitado ? <ResultadoDoTeste teste={testeDoDigitado} /> : null}
-              <p className="t-xs t-faint">{NOTA_DO_ACRESCENTAR}</p>
+              <p className="t-xs t-faint">{t.modelos.nota}</p>
             </div>
           </div>
         </section>
@@ -211,25 +215,25 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Resiliência</h2>
-              <p>Quando desistir de uma conta e passar para a próxima.</p>
+              <h2>{t.resiliencia.titulo}</h2>
+              <p>{t.resiliencia.texto}</p>
             </div>
           </div>
           <div className="card__body">
             <div className="form-grid">
               <div className="field">
                 <label htmlFor="p-timeout">
-                  Tempo limite (s) <span className="field__req">*</span>
+                  {t.resiliencia.tempoLimite} <span className="field__req">*</span>
                 </label>
                 <input className="input" id="p-timeout" name="timeoutS" type="number" min={TEMPO_LIMITE_S.min} max={TEMPO_LIMITE_S.max} step={1} required defaultValue={provedor.timeoutS} />
-                <span className="field__hint">Até a resposta começar a chegar.</span>
+                <span className="field__hint">{t.resiliencia.tempoLimiteDica}</span>
               </div>
               <div className="field">
                 <label htmlFor="p-retries">
-                  Novas tentativas <span className="field__req">*</span>
+                  {t.resiliencia.tentativas} <span className="field__req">*</span>
                 </label>
                 <input className="input" id="p-retries" name="retries" type="number" min={0} max={5} step={1} required defaultValue={provedor.retries} />
-                <span className="field__hint">Na mesma conta, antes de passar à próxima, quando o provedor responde erro 5xx. Tempo esgotado, limite e credencial passam direto.</span>
+                <span className="field__hint">{t.resiliencia.tentativasDica}</span>
               </div>
             </div>
           </div>
@@ -238,7 +242,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
       {podeEditar ? (
         <div className="row row-wrap">
           <button type="submit" className="btn btn--primary push" disabled={enviando}>
-            {enviando ? 'Salvando…' : 'Salvar ajustes do provedor'}
+            {enviando ? c.salvando : t.gravacao.salvar}
           </button>
         </div>
       ) : null}

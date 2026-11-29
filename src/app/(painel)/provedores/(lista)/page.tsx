@@ -1,21 +1,22 @@
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Lampada, Leitura, Leituras, Medidor, Selo, Vazio } from '@/components/pecas';
-import { daqui, num, tokens } from '@/lib/formato';
-import { ESTADO_DA_CONTA, ESTRATEGIA, TIPO_DE_PROVEDOR } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { catalogoParaConectar, listarProvedores, type ResumoDoProvedor } from '@/server/painel/provedores';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
-import { textosDe } from '@/i18n/servidor';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosProvedores } from '@/i18n/provedores';
+import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
 import { BotaoConectar } from '../conectar';
 import { tituloDaTela } from '../../titulo';
 
 export const generateMetadata = tituloDaTela('providers');
 
-function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) {
+async function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) {
+  const [t, { daqui, num, tokens }, { ESTADO_DA_CONTA, ESTRATEGIA, TIPO_DE_PROVEDOR }] = await Promise.all([textosDe(textosDosProvedores), formatoDoPedido(), rotulosDoPedido()]);
   const requisicoes = p.contas.reduce((n, c) => n + c.requisicoes, 0);
   const usados = p.contas.reduce((n, c) => n + c.tokens, 0);
   const comCota = p.contas.filter((c) => c.cotas.length).slice(0, 3);
@@ -32,7 +33,7 @@ function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) 
         {p.autoRoute ? null : (
           <span className="badge badge--caution">
             <Icone nome="ban" />
-            Fora do automático
+            {t.lista.cartao.foraDoAutomatico}
           </span>
         )}
       </div>
@@ -47,17 +48,17 @@ function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) 
             ))}
           </div>
         ) : (
-          <p className="t-sm t-faint">Nenhuma conta: o provedor não atende.</p>
+          <p className="t-sm t-faint">{t.lista.cartao.semContas}</p>
         )}
         {comCota.length ? (
           <div className="stack-2">
             {comCota.map((c) => {
               const q = c.cotas[0]!;
-              return <Medidor key={c.id} rotulo={`${c.alias} · ${q.rotulo}`} usado={q.usadoPct} direita={q.renovaEm ? `renova ${daqui(q.renovaEm, agora)}` : undefined} />;
+              return <Medidor key={c.id} rotulo={`${c.alias} · ${q.rotulo}`} usado={q.usadoPct} direita={q.renovaEm ? t.lista.cartao.renova(daqui(q.renovaEm, agora)) : undefined} />;
             })}
           </div>
         ) : p.contas.length ? (
-          <p className="t-sm t-faint">Sem cota por janela: limitado por requisições por minuto.</p>
+          <p className="t-sm t-faint">{t.lista.cartao.semCota}</p>
         ) : null}
       </div>
       <div className="card__foot">
@@ -68,24 +69,22 @@ function CartaoDoProvedor({ p, agora }: { p: ResumoDoProvedor; agora: number }) 
         {p.sticky ? (
           <span className="chip">
             <Icone nome="link" />
-            Afinidade
+            {t.lista.cartao.afinidade}
           </span>
         ) : null}
-        <span className="push t-xs">
-          {num(requisicoes)} req · {tokens(usados)} tokens/24 h
-        </span>
+        <span className="push t-xs">{t.lista.cartao.consumo(num(requisicoes), tokens(usados))}</span>
       </div>
     </Link>
   );
 }
 
 export default async function Provedores() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t, c, { TIPO_DE_PROVEDOR }] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosProvedores), textosDe(textosComuns), rotulosDoPedido()]);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const podeEditar = pode(usuario.papel, 'roteamento.editar');
   const [provedores, catalogo] = await Promise.all([listarProvedores(agora), podeEditar ? catalogoParaConectar() : Promise.resolve([])]);
-  const tipos = Object.entries(TIPO_DE_PROVEDOR) as Array<[keyof typeof TIPO_DE_PROVEDOR, (typeof TIPO_DE_PROVEDOR)[string]]>;
+  const tipos = Object.entries(TIPO_DE_PROVEDOR);
 
   return (
     <div className="stack-6">
@@ -99,7 +98,7 @@ export default async function Provedores() {
             {tipos.map(([k, v]) => {
               const ps = provedores.filter((p) => p.tipo === k);
               const n = ps.reduce((s, p) => s + p.contas.length, 0);
-              return <Leitura key={k} rotulo={v.rotulo} valor={<>{n} <small>{n === 1 ? 'conta' : 'contas'}</small></>} meta={ps.map((p) => p.nome).join(', ') || 'nenhum provedor'} />;
+              return <Leitura key={k} rotulo={v.rotulo} valor={<>{n} <small>{n === 1 ? c.plural.conta[0] : c.plural.conta[1]}</small></>} meta={ps.map((p) => p.nome).join(', ') || t.lista.nenhumProvedor} />;
             })}
           </Leituras>
           {tipos.map(([k, v]) => {
@@ -121,7 +120,7 @@ export default async function Provedores() {
           })}
         </>
       ) : (
-        <Vazio icone="plug" titulo="Nenhum provedor conectado" texto={podeEditar ? 'Conecte o primeiro provedor para o roteador ter por onde mandar as requisições.' : 'Peça a quem administra a instância para conectar um provedor.'}>
+        <Vazio icone="plug" titulo={t.lista.vazio.titulo} texto={podeEditar ? t.lista.vazio.comPermissao : t.lista.vazio.semPermissao}>
           {podeEditar ? <BotaoConectar itens={catalogo} /> : null}
         </Vazio>
       )}
