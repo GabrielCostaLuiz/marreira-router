@@ -10,15 +10,15 @@ import { Selo, Vazio } from '@/components/pecas';
 import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
-import { plural } from '@/lib/formato';
-import { TIPO_DE_PROVEDOR } from '@/lib/rotulos';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosProvedores } from '@/i18n/provedores';
+import { rico } from '@/i18n/rico';
 import { seloDoProvedor } from '@/lib/selos';
 import type { ItemParaConectar } from '@/server/painel/provedores';
 import type { MetodoDeConexao, TipoDoProvedor } from '@/upstream/catalogo';
 import { acaoAdicionarConta, acaoConectarConta, acaoCriarProvedorCompativel } from './acoes';
 import { LoginDaConta } from './login';
-
-const ROTULO_DO_METODO: Partial<Record<MetodoDeConexao, string>> = { oauth: 'Entrar com a conta', chave: 'Chave de API' };
 
 /** Para quem a conta nova vai. */
 export type AlvoDaConta =
@@ -28,11 +28,7 @@ export type AlvoDaConta =
 
 const PADRAO_LOCAL = 'http://127.0.0.1:11434';
 
-const FORMATOS = [
-  { id: 'openai-chat', rotulo: 'OpenAI · chat/completions' },
-  { id: 'openai-responses', rotulo: 'OpenAI · responses' },
-  { id: 'anthropic', rotulo: 'Anthropic · messages' },
-] as const;
+const FORMATOS = ['openai-chat', 'openai-responses', 'anthropic'] as const;
 
 const lista = (texto: string, separador: RegExp) =>
   texto
@@ -46,6 +42,8 @@ function numeroOuNulo(texto: FormDataEntryValue | null): number | null {
 }
 
 export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; aoFechar: () => void }) {
+  const t = useTextos(textosDosProvedores);
+  const c = useTextos(textosComuns);
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [enviando, chamar] = useEnvio();
@@ -56,7 +54,8 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
   const compativel = alvo?.modo === 'compativel';
   const metodos = alvo && alvo.modo !== 'compativel' ? alvo.metodos : [];
   const metodo: MetodoDeConexao = compativel ? 'chave' : escolhido && metodos.includes(escolhido) ? escolhido : (metodos[0] ?? 'chave');
-  const prefixoMostrado = compativel ? prefixo || 'prefixo' : (alvo?.prefixo ?? '');
+  const prefixoMostrado = compativel ? prefixo || t.conectar.campos.prefixoPadrao : (alvo?.prefixo ?? '');
+  const rotuloDoMetodo: Partial<Record<MetodoDeConexao, string>> = t.conectar.metodo;
 
   function fechar() {
     // O diálogo fica montado depois de fechar, e os campos não controlados guardavam o que foi digitado: a próxima
@@ -72,12 +71,8 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
     fechar();
     mostrar({
       ok: true,
-      titulo: 'Conta conectada',
-      mensagem: (
-        <>
-          <code>{r.ref}</code> já entra na rota pela estratégia do provedor. Chaves com “todas as contas” dele passam a usá-la; as com contas escolhidas, não: para essas, edite o escopo.
-        </>
-      ),
+      titulo: t.conectar.conectada.titulo,
+      mensagem: rico(t.conectar.conectada.mensagem(r.ref)),
     });
     roteador.push(`/provedores/${r.provedorId}`);
     roteador.refresh();
@@ -116,20 +111,20 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
         : alvo.modo === 'catalogo'
           ? await acaoConectarConta(alvo.upstreamId, conta)
           : await acaoAdicionarConta(alvo.provedorId, conta));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível conectar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.conta.naoFoiPossivelConectar, mensagem: r.mensagem });
     conectada(r.dados);
   }
 
-  const titulo = !alvo ? '' : alvo.modo === 'compativel' ? 'Provedor compatível' : `Nova conta · ${alvo.nome}`;
+  const titulo = !alvo ? '' : alvo.modo === 'compativel' ? t.conectar.titulo.compativel : `${t.conectar.titulo.novaConta} · ${alvo.nome}`;
   const descricao = compativel
-    ? 'Um endpoint próprio que fala o formato da OpenAI ou da Anthropic (vLLM, LiteLLM, um gateway da empresa).'
+    ? t.conectar.descricao.compativel
     : metodo === 'servidor-local'
-      ? 'Aponte para o servidor local. Cada conta é uma máquina.'
+      ? t.conectar.descricao.servidorLocal
       : metodo === 'sem-credencial'
-        ? 'Este provedor não pede credencial.'
+        ? t.conectar.descricao.semCredencial
         : metodo === 'oauth'
-          ? 'Login pela conta da assinatura: sem copiar chave nenhuma.'
-        : 'A chave vai direto para o cofre cifrado. Depois, só os 4 últimos caracteres ficam visíveis.';
+          ? t.conectar.descricao.oauth
+        : t.conectar.descricao.chave;
 
   return (
     <Dialogo aberto={alvo !== null} aoFechar={fechar} rotuloId="dlg-conta">
@@ -140,17 +135,17 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
             <p>{descricao}</p>
           </div>
           {metodos.length > 1 ? (
-            <div className="seg" role="radiogroup" aria-label="Como conectar">
+            <div className="seg" role="radiogroup" aria-label={t.conectar.comoConectar}>
               {metodos.map((m) => (
                 <label key={m}>
                   <input type="radio" name="conta-metodo" checked={metodo === m} onChange={() => setEscolhido(m)} />
-                  {ROTULO_DO_METODO[m] ?? m}
+                  {rotuloDoMetodo[m] ?? m}
                 </label>
               ))}
             </div>
           ) : null}
         </div>
-        <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={fechar}>
+        <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={fechar}>
           <Icone nome="x" />
         </button>
       </header>
@@ -173,13 +168,13 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
                   <>
                     <div className="field">
                       <label htmlFor="c-nome">
-                        Nome do provedor <span className="field__req">*</span>
+                        {t.conectar.campos.nomeDoProvedor} <span className="field__req">*</span>
                       </label>
-                      <input className="input" id="c-nome" name="nome" required maxLength={60} placeholder="vLLM da empresa" />
+                      <input className="input" id="c-nome" name="nome" required maxLength={60} placeholder={t.conectar.campos.nomeDoProvedorExemplo} />
                     </div>
                     <div className="field">
                       <label htmlFor="c-prefixo">
-                        Prefixo <span className="field__req">*</span>
+                        {t.conectar.campos.prefixo} <span className="field__req">*</span>
                       </label>
                       <input
                         className="input input--mono"
@@ -187,40 +182,40 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
                         name="prefixo"
                         required
                         pattern="[a-z][a-z0-9\-]{1,15}"
-                        title="2 a 16 caracteres, começando por letra: letras minúsculas, números e hífen"
+                        title={t.conectar.campos.prefixoRegra}
                         autoComplete="off"
                         spellCheck={false}
                         value={prefixo}
                         onChange={(e) => setPrefixo(e.currentTarget.value)}
-                        placeholder="vllm"
+                        placeholder={t.conectar.campos.prefixoExemplo}
                       />
                       <span className="field__hint">
-                        O cliente chama <code>{prefixoMostrado}/modelo</code>.
+                        {t.conectar.campos.clienteChama} <code>{t.conectar.campos.chamada(prefixoMostrado)}</code>.
                       </span>
                     </div>
                     <div className="field">
-                      <label htmlFor="c-formato">Formato</label>
-                      <Seletor id="c-formato" name="formato" valorInicial="openai-chat" opcoes={FORMATOS.map((f) => ({ valor: f.id, rotulo: f.rotulo }))} />
+                      <label htmlFor="c-formato">{t.conectar.campos.formato}</label>
+                      <Seletor id="c-formato" name="formato" valorInicial="openai-chat" opcoes={FORMATOS.map((id) => ({ valor: id, rotulo: t.conectar.formatos[id] }))} />
                     </div>
                     <div className="field">
                       <label htmlFor="c-url">
-                        Endereço base <span className="field__req">*</span>
+                        {t.conectar.campos.enderecoBase} <span className="field__req">*</span>
                       </label>
-                      <input className="input input--mono" id="c-url" name="baseUrl" type="url" required placeholder="http://10.0.0.5:8000/v1" spellCheck={false} />
-                      <span className="field__hint">Sem o caminho final: o roteador acrescenta /chat/completions, /responses ou /messages.</span>
+                      <input className="input input--mono" id="c-url" name="baseUrl" type="url" required placeholder={t.conectar.campos.enderecoBaseExemplo} spellCheck={false} />
+                      <span className="field__hint">{t.conectar.campos.enderecoBaseDica}</span>
                     </div>
                     <div className="field span-2">
                       <label htmlFor="c-modelos">
-                        Modelos <span className="field__req">*</span>
+                        {t.conectar.campos.modelos} <span className="field__req">*</span>
                       </label>
-                      <textarea className="input input--mono" id="c-modelos" name="modelos" required rows={3} placeholder={'qwen3-coder-30b\nllama-4-scout'} spellCheck={false} />
-                      <span className="field__hint">Um por linha, como o endpoint os chama.</span>
+                      <textarea className="input input--mono" id="c-modelos" name="modelos" required rows={3} placeholder={t.conectar.campos.modelosExemplo} spellCheck={false} />
+                      <span className="field__hint">{t.conectar.campos.modelosDica}</span>
                     </div>
                   </>
                 ) : null}
                 <div className="field">
                   <label htmlFor="a-alias">
-                    Apelido da conta <span className="field__req">*</span>
+                    {t.conta.apelido} <span className="field__req">*</span>
                   </label>
                   <input
                     className="input input--mono"
@@ -228,32 +223,30 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
                     name="alias"
                     required
                     pattern="[a-z0-9][a-z0-9\-]{1,23}"
-                    title="2 a 24 caracteres: letras minúsculas, números e hífen"
+                    title={t.conta.apelidoRegra}
                     autoComplete="off"
                     spellCheck={false}
                     value={apelido}
                     onChange={(e) => setApelido(e.currentTarget.value)}
-                    placeholder="trabalho"
+                    placeholder={t.conectar.campos.apelidoExemplo}
                   />
                   <span className="field__hint">
-                    É o nome no seletor: <code>{`${prefixoMostrado}/modelo@${apelido || 'apelido'}`}</code>
+                    {t.conta.nomeNoSeletor}: <code>{t.conta.seletor(prefixoMostrado, apelido || t.conta.apelidoPadrao)}</code>
                   </span>
                 </div>
                 <div className="field">
-                  <label htmlFor="a-rotulo">Nome de exibição</label>
-                  <input className="input" id="a-rotulo" name="rotulo" maxLength={60} placeholder="Conta do trabalho" />
+                  <label htmlFor="a-rotulo">{t.conectar.campos.nomeDeExibicao}</label>
+                  <input className="input" id="a-rotulo" name="rotulo" maxLength={60} placeholder={t.conectar.campos.nomeDeExibicaoExemplo} />
                 </div>
                 <div className="field span-2">
-                  <label htmlFor="a-tags">Etiquetas</label>
-                  <input className="input input--mono" id="a-tags" name="etiquetas" placeholder="time, pesado" autoComplete="off" spellCheck={false} />
-                  <span className="field__hint">
-                    Separadas por vírgula. Chaves e seletores escolhem por etiqueta: <code>@tag:time</code>.
-                  </span>
+                  <label htmlFor="a-tags">{t.conectar.campos.etiquetas}</label>
+                  <input className="input input--mono" id="a-tags" name="etiquetas" placeholder={t.conectar.campos.etiquetasExemplo} autoComplete="off" spellCheck={false} />
+                  <span className="field__hint">{rico(t.conectar.campos.etiquetasDica)}</span>
                 </div>
                 {metodo === 'servidor-local' ? (
                   <div className="field span-2">
                     <label htmlFor="a-url">
-                      Endereço do servidor <span className="field__req">*</span>
+                      {t.conectar.campos.enderecoDoServidor} <span className="field__req">*</span>
                     </label>
                     <input className="input input--mono" id="a-url" name="url" type="url" required defaultValue={PADRAO_LOCAL} spellCheck={false} />
                   </div>
@@ -261,19 +254,17 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
                 {metodo === 'chave' ? (
                   <div className="field span-2">
                     <label htmlFor="a-chave">
-                      Chave de API {compativel ? null : <span className="field__req">*</span>}
+                      {t.conectar.campos.chave} {compativel ? null : <span className="field__req">*</span>}
                     </label>
-                    <input className="input input--mono" id="a-chave" name="chave" type="password" required={!compativel} minLength={8} autoComplete="off" spellCheck={false} placeholder="sk-…" />
-                    <span className="field__hint">
-                      {compativel ? 'Deixe em branco se o endpoint não pede chave. ' : ''}Guardada com AES-256-GCM; nunca volta para a tela.
-                    </span>
+                    <input className="input input--mono" id="a-chave" name="chave" type="password" required={!compativel} minLength={8} autoComplete="off" spellCheck={false} placeholder={t.conectar.campos.chaveExemplo} />
+                    <span className="field__hint">{t.conectar.campos.chaveDica(compativel)}</span>
                   </div>
                 ) : null}
                 {compativel || alvo?.tipo === 'apikey' ? (
                   <div className="field span-2">
-                    <label htmlFor="a-teto">Teto de gasto por mês (US$)</label>
-                    <input className="input" id="a-teto" name="teto" type="number" min={0} step="1" inputMode="decimal" placeholder="Sem teto" />
-                    <span className="field__hint">Ao atingir, a conta sai da rota até o mês virar.</span>
+                    <label htmlFor="a-teto">{t.conectar.campos.teto}</label>
+                    <input className="input" id="a-teto" name="teto" type="number" min={0} step="1" inputMode="decimal" placeholder={t.conectar.campos.tetoExemplo} />
+                    <span className="field__hint">{t.conectar.campos.tetoDica}</span>
                   </div>
                 ) : null}
               </div>
@@ -281,11 +272,11 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
           </div>
           <footer className="dlg__foot">
             <button type="button" className="btn" onClick={fechar}>
-              Cancelar
+              {c.cancelar}
             </button>
             <button type="submit" className="btn btn--primary" disabled={enviando}>
               <Icone nome="plus" />
-              {enviando ? 'Conectando…' : compativel ? 'Criar provedor' : 'Conectar conta'}
+              {enviando ? t.conectar.enviar.conectando : compativel ? t.conectar.enviar.criarProvedor : t.conectar.enviar.conectarConta}
             </button>
           </footer>
         </form>
@@ -294,11 +285,14 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
   );
 }
 
-const TIPOS: Array<[TipoDoProvedor | '', string]> = [['', 'Todos'], ...(Object.entries(TIPO_DE_PROVEDOR).map(([k, v]) => [k, v.rotulo]) as Array<[TipoDoProvedor, string]>)];
-
 function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaConectar[]; aberto: boolean; aoFechar: () => void; aoEscolher: (alvo: AlvoDaConta) => void }) {
+  const t = useTextos(textosDosProvedores);
+  const c = useTextos(textosComuns);
+  const { plural } = useFormato();
+  const { TIPO_DE_PROVEDOR } = useRotulos();
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<TipoDoProvedor | ''>('');
+  const TIPOS: Array<[TipoDoProvedor | '', string]> = [['', t.catalogo.todos], ...(Object.entries(TIPO_DE_PROVEDOR).map(([k, v]) => [k, v.rotulo]) as Array<[TipoDoProvedor, string]>)];
   const termo = busca.trim().toLowerCase();
   const visiveis = itens.filter((i) => (!tipo || i.tipo === tipo) && (!termo || `${i.nome} ${i.prefixo} ${i.upstreamId}`.toLowerCase().includes(termo)));
   // Quem conecta pelo painel vem primeiro; o que ainda não conecta fica no fim, com o motivo.
@@ -308,10 +302,10 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
     <Dialogo aberto={aberto} aoFechar={aoFechar} classe="dlg dlg--xl" rotuloId="dlg-catalogo">
       <header className="dlg__head">
         <div className="grow">
-          <h2 id="dlg-catalogo">Conectar provedor</h2>
-          <p>Escolha de onde vêm os modelos. Depois dá para conectar várias contas do mesmo provedor.</p>
+          <h2 id="dlg-catalogo">{t.catalogo.titulo}</h2>
+          <p>{t.catalogo.texto}</p>
         </div>
-        <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={aoFechar}>
+        <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={aoFechar}>
           <Icone nome="x" />
         </button>
       </header>
@@ -320,10 +314,10 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
           <div className="filters">
             <label className="input-affix grow">
               <Icone nome="search" />
-              <span className="sr-only">Buscar provedor</span>
-              <input className="input" value={busca} onChange={(e) => setBusca(e.currentTarget.value)} placeholder="Buscar provedor" />
+              <span className="sr-only">{t.catalogo.buscar}</span>
+              <input className="input" value={busca} onChange={(e) => setBusca(e.currentTarget.value)} placeholder={t.catalogo.buscar} />
             </label>
-            <div className="seg" role="radiogroup" aria-label="Tipo de provedor">
+            <div className="seg" role="radiogroup" aria-label={t.catalogo.tipo}>
               {TIPOS.map(([k, rotulo]) => (
                 <label key={k || 'todos'}>
                   <input type="radio" name="cat-tipo" checked={tipo === k} onChange={() => setTipo(k)} />
@@ -333,13 +327,13 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
             </div>
           </div>
           <div className="cat-item">
-            <Selo selo={{ sigla: '{ }', cor: '#a2b4b1', nome: 'Compatível' }} />
+            <Selo selo={{ sigla: '{ }', cor: '#a2b4b1', nome: t.catalogo.compativel.selo }} />
             <div className="grow">
-              <strong>Compatível com OpenAI ou Anthropic</strong>
-              <p>Endpoint próprio: vLLM, LiteLLM, um gateway da empresa.</p>
+              <strong>{t.catalogo.compativel.titulo}</strong>
+              <p>{t.catalogo.compativel.texto}</p>
             </div>
             <button type="button" className="btn btn--sm" onClick={() => aoEscolher({ modo: 'compativel' })}>
-              Configurar
+              {t.catalogo.compativel.configurar}
             </button>
           </div>
           <div className="catalog">
@@ -349,7 +343,7 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
                   {i.conectado?.contas ? (
                     <span className="cat-item__contas">
                       <Icone nome="check" />
-                      {plural(i.conectado.contas, 'conectada', 'conectadas')}
+                      {plural(i.conectado.contas, ...t.plural.conectada)}
                     </span>
                   ) : null}
                   <Selo selo={seloDoProvedor({ id: i.prefixo, nome: i.nome, cor: i.cor })} />
@@ -357,7 +351,7 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
                     <strong>{i.nome}</strong>
                     <p>
                       <code>{i.prefixo}/</code> · {TIPO_DE_PROVEDOR[i.tipo]?.rotulo ?? i.tipo}
-                      {i.modelos ? ` · ${plural(i.modelos, 'modelo', 'modelos')}` : i.repassaModelos ? ' · qualquer modelo pelo prefixo' : ''}
+                      {i.modelos ? ` · ${plural(i.modelos, ...c.plural.modelo)}` : i.repassaModelos ? ` · ${t.catalogo.qualquerModelo}` : ''}
                     </p>
                     {i.pendente ? <p className="t-xs t-faint">{i.pendente}</p> : null}
                   </div>
@@ -365,23 +359,23 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
                     type="button"
                     className={`btn btn--sm${i.conectado ? '' : ' btn--primary'}`}
                     disabled={Boolean(i.pendente)}
-                    title={i.conectado ? `Adicionar outra conta do ${i.nome}` : undefined}
-                    aria-label={i.conectado ? `Adicionar outra conta do ${i.nome}` : undefined}
+                    title={i.conectado ? t.catalogo.adicionarOutra(i.nome) : undefined}
+                    aria-label={i.conectado ? t.catalogo.adicionarOutra(i.nome) : undefined}
                     onClick={() => aoEscolher({ modo: 'catalogo', upstreamId: i.upstreamId, nome: i.nome, prefixo: i.prefixo, tipo: i.tipo, metodos: i.metodos, aviso: i.aviso, cor: i.cor })}
                   >
                     {i.conectado ? (
                       <>
                         <Icone nome="plus" />
-                        Conta
+                        {t.catalogo.conta}
                       </>
                     ) : (
-                      'Conectar'
+                      t.catalogo.conectar
                     )}
                   </button>
                 </div>
               ))
             ) : (
-              <Vazio icone="search" titulo="Nenhum provedor encontrado" texto="Para um endpoint próprio, use “Compatível com OpenAI ou Anthropic”." />
+              <Vazio icone="search" titulo={t.catalogo.vazio.titulo} texto={t.catalogo.vazio.texto} />
             )}
           </div>
         </div>
@@ -392,13 +386,14 @@ function Catalogo({ itens, aberto, aoFechar, aoEscolher }: { itens: ItemParaCone
 
 /** Botão "Conectar provedor" da lista: abre o catálogo e, escolhido o provedor, o diálogo da conta. */
 export function BotaoConectar({ itens }: { itens: ItemParaConectar[] }) {
+  const t = useTextos(textosDosProvedores);
   const [catalogo, setCatalogo] = useState(false);
   const [alvo, setAlvo] = useState<AlvoDaConta | null>(null);
   return (
     <>
       <button type="button" className="btn btn--primary" onClick={() => setCatalogo(true)}>
         <Icone nome="plus" />
-        Conectar provedor
+        {t.conectar.botao}
       </button>
       <Catalogo
         itens={itens}
@@ -417,12 +412,13 @@ export function BotaoConectar({ itens }: { itens: ItemParaConectar[] }) {
 
 /** "Adicionar conta" no detalhe de um provedor já conectado. */
 export function BotaoAdicionarConta({ alvo, pendente }: { alvo: Extract<AlvoDaConta, { modo: 'provedor' }>; pendente: string | null }) {
+  const t = useTextos(textosDosProvedores);
   const [aberto, setAberto] = useState(false);
   return (
     <>
       <button type="button" className="btn btn--primary" disabled={Boolean(pendente)} title={pendente ?? undefined} onClick={() => setAberto(true)}>
         <Icone nome="plus" />
-        Adicionar conta
+        {t.conectar.adicionarConta}
       </button>
       <DialogoDeConta alvo={aberto ? alvo : null} aoFechar={() => setAberto(false)} />
     </>

@@ -11,21 +11,18 @@ import { Vazio } from '@/components/pecas';
 import { tentar } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
-import { FRASE_DO_TESTE_DE_FALA, SEM_TESTE_DE_TRANSCRICAO } from '@/lib/conta-do-teste';
-import { ms, tokens } from '@/lib/formato';
+import { textosDoBuscador } from '@/i18n/buscador';
+import { useFormato, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import type { TextosDoBuscador } from '@/i18n/pt/buscador';
+import { textosDasRecusas } from '@/i18n/recusas';
+import { FRASE_DO_TESTE_DE_FALA } from '@/lib/conta-do-teste';
 import type { ModeloEncontrado, ModelosDoProvedor, SituacaoAoVivo, TesteDoModelo } from '@/server/painel/modelos-do-provedor';
 import { acaoAcrescentarModelo, acaoModelosDeTodos, acaoModelosDoProvedor, acaoTestarModelo } from './acoes';
 
 /** Quantas linhas o modal desenha de uma vez (OpenRouter passa de 300): a busca afina o resto. */
 const LIMITE_DE_LINHAS = 120;
 const ID_VALIDO = /^\S{1,160}$/;
-
-const ORIGEM: Record<ModeloEncontrado['origem'], string> = {
-  'ao-vivo': 'lista ao vivo',
-  catalogo: 'catálogo do motor',
-  ambos: 'ao vivo e no catálogo',
-  manual: 'acrescentado à mão',
-};
 
 const chaveDoTeste = (provedorId: string, modelo: string) => `${provedorId}/${modelo}`;
 
@@ -56,21 +53,28 @@ export function useTestesDeModelo() {
 }
 
 export function ResultadoDoTeste({ teste }: { teste: TesteDoModelo }) {
-  const conta = teste.conta ? ` · pela conta ${teste.conta}` : '';
+  const t = useTextos(textosDoBuscador);
+  const { ms } = useFormato();
+  const conta = teste.conta ? ` · ${t.teste.pelaConta(teste.conta)}` : '';
   return (
     <span className={`teste-modelo teste-modelo--${teste.ok ? 'ok' : 'falha'}`} role="status">
       <Icone nome={teste.ok ? 'check' : 'alert'} />
       <span>
         {teste.ok
-          ? `Respondeu em ${ms(teste.latenciaMs)}${conta}${teste.detalhe ? ` · ${teste.detalhe}` : ''}${teste.modeloServido ? ` · o provedor serviu ${teste.modeloServido}` : ''}`
+          ? `${t.teste.respondeu(ms(teste.latenciaMs))}${conta}${teste.detalhe ? ` · ${teste.detalhe}` : ''}${teste.modeloServido ? ` · ${t.teste.provedorServiu(teste.modeloServido)}` : ''}`
           : `${teste.status ? `${teste.status} · ` : ''}${teste.mensagem}${conta}`}
       </span>
     </span>
   );
 }
 
-/** Como cada serviço aparece na linha do modelo (só em provedor só de mídia). */
-export const ROTULO_DO_SERVICO = { fala: 'fala', transcricao: 'transcrição' } as const;
+/** O código de um serviço de mídia (só em provedor só de mídia): fala e transcrição. */
+export type ServicoDoModelo = keyof TextosDoBuscador['servico'];
+
+/** Como cada serviço aparece na linha do modelo, no idioma da tela. */
+export function useRotuloDoServico() {
+  return useTextos(textosDoBuscador).servico;
+}
 
 /**
  * Botão "Testar" de um modelo. Pequeno na linha da lista; normal (`grande`) ao lado de um campo, na altura dele. O que o
@@ -90,27 +94,30 @@ export function BotaoDeTestar({
   semConta?: boolean;
   desligado?: boolean;
   grande?: boolean;
-  servico?: keyof typeof ROTULO_DO_SERVICO | null;
+  servico?: ServicoDoModelo | null;
   aoTestar: () => void;
 }) {
+  const t = useTextos(textosDoBuscador);
+  // A mesma frase com que o servidor recusa o teste (fonte única: a recusa).
+  const semTesteDeTranscricao = useTextos(textosDasRecusas).semTesteDeTranscricao.mensagem;
   const dica = semConta
-    ? 'Conecte uma conta para testar'
+    ? t.testar.semConta
     : servico === 'transcricao'
-      ? SEM_TESTE_DE_TRANSCRICAO
+      ? semTesteDeTranscricao
       : servico === 'fala'
-        ? `Gera “${FRASE_DO_TESTE_DE_FALA}” com uma voz da conta (${FRASE_DO_TESTE_DE_FALA.length} caracteres do crédito)`
-        : 'Manda “ping” pedindo 1 token a este modelo';
+        ? t.testar.fala(FRASE_DO_TESTE_DE_FALA, FRASE_DO_TESTE_DE_FALA.length)
+        : t.testar.conversa;
   return (
     <button
       type="button"
       className={grande ? 'btn' : 'btn btn--sm'}
       onClick={aoTestar}
       disabled={testando || semConta || desligado || servico === 'transcricao'}
-      aria-label={`Testar ${modelo}`}
+      aria-label={t.testar.aria(modelo)}
       title={dica}
     >
       <Icone nome="play" />
-      {testando ? 'Testando…' : 'Testar'}
+      {testando ? t.testar.testando : t.testar.botao}
     </button>
   );
 }
@@ -120,57 +127,56 @@ export function SeletorDeConta({
   contas,
   valor,
   aoMudar,
-  rotulo = 'Testar pela conta',
+  rotulo,
 }: {
   id: string;
   contas: { id: string; ref: string; status: string }[];
   valor: string;
   aoMudar: (contaId: string) => void;
+  /** Sem dizer, "Testar pela conta". */
   rotulo?: string;
 }) {
+  const t = useTextos(textosDoBuscador);
+  /** O estado de uma conta que não está atendendo, entre parênteses; conta saudável sai só com o nome. */
+  const marca = (status: string) => (status === 'paused' ? t.conta.pausada : status === 'error' ? t.conta.comErro : status === 'cooldown' ? t.conta.emEspera : null);
   return (
     <div className="field">
-      <label htmlFor={id}>{rotulo}</label>
-      <Seletor id={id} valor={valor} aoMudar={aoMudar} opcoes={contas.map((c) => ({ valor: c.id, rotulo: `${c.ref}${c.status === 'paused' ? ' (pausada)' : c.status === 'error' ? ' (com erro)' : c.status === 'cooldown' ? ' (em espera)' : ''}` }))} />
+      <label htmlFor={id}>{rotulo ?? t.conta.testarPela}</label>
+      <Seletor id={id} valor={valor} aoMudar={aoMudar} opcoes={contas.map((c) => ({ valor: c.id, rotulo: marca(c.status) ? `${c.ref} (${marca(c.status)})` : c.ref }))} />
     </div>
   );
 }
 
 /** A situação da lista de um provedor. `sozinho` = é o único provedor na tela (aí o id digitado vira uma linha). */
-function textoAoVivo(s: SituacaoAoVivo, repassa: boolean, sozinho: boolean): string {
-  const qualquer = !repassa
-    ? ''
-    : sozinho
-      ? ' Aceita qualquer id: digite o id completo na busca para testar ou acrescentar.'
-      : ' Aceita qualquer id: escolha este provedor no filtro e digite o id completo.';
-  switch (s.tipo) {
-    case 'ok':
-      return `Ao vivo: ${s.total} modelo${s.total === 1 ? '' : 's'} pela conta ${s.conta}, somados ao catálogo do motor.${qualquer}`;
-    case 'falhou':
-      return `A lista ao vivo falhou pela conta ${s.conta} (${s.mensagem}). Mostrando o catálogo do motor.${qualquer}`;
-    case 'sem-lista':
-      return `Este provedor não publica a lista de modelos: mostrando o catálogo do motor.${qualquer}`;
-    case 'sem-conta':
-      return `Sem conta conectada: só o catálogo do motor, e o teste fica indisponível.${qualquer}`;
-  }
+function textoAoVivo(t: TextosDoBuscador, contarModelos: (n: number) => string, s: SituacaoAoVivo, repassa: boolean, sozinho: boolean): string {
+  const qualquer = !repassa ? '' : sozinho ? t.aoVivo.qualquerIdSozinho : t.aoVivo.qualquerIdComFiltro;
+  const base = ((): string => {
+    switch (s.tipo) {
+      case 'ok':
+        return t.aoVivo.ok(contarModelos(s.total), s.conta);
+      case 'falhou':
+        return t.aoVivo.falhou(s.conta, s.mensagem);
+      case 'sem-lista':
+        return t.aoVivo.semLista;
+      case 'sem-conta':
+        return t.aoVivo.semConta;
+    }
+  })();
+  return qualquer ? `${base} ${qualquer}` : base;
 }
 
 // ─── O modal ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 type Escopo = { tipo: 'provedor'; provedorId: string; nome: string } | { tipo: 'todos' };
 type Mostrar = 'todos' | 'novos' | 'servidos';
-const MOSTRAR: Array<[Mostrar, string]> = [
-  ['todos', 'Todos'],
-  ['novos', 'Não servidos'],
-  ['servidos', 'Servidos'],
-];
+const MOSTRAR: Mostrar[] = ['todos', 'novos', 'servidos'];
 
 /** Botão "Buscar modelos" + o modal. Abrir é o que carrega a lista (uma chamada por abertura). */
 export function BuscadorDeModelos({
   escopo,
   podeAcrescentar,
   aoAcrescentar,
-  rotulo = 'Buscar modelos',
+  rotulo,
   classeDoBotao = 'btn',
   contaInicial = null,
 }: {
@@ -178,11 +184,15 @@ export function BuscadorDeModelos({
   podeAcrescentar: boolean;
   /** Avisa quem abriu (o cartão do provedor põe o modelo na lista dele). */
   aoAcrescentar?: (provedorId: string, modelo: ModeloEncontrado) => void;
+  /** O texto do botão que abre o modal. Sem dizer, "Buscar modelos". */
   rotulo?: string;
   classeDoBotao?: string;
   /** Conta já escolhida por quem abriu (o seletor do cartão): o modal abre nela. */
   contaInicial?: string | null;
 }) {
+  const t = useTextos(textosDoBuscador);
+  const c = useTextos(textosComuns);
+  const { plural, tokens } = useFormato();
   const { avisar } = useResultado();
   const [aberto, setAberto] = useState(false);
   const [grupos, setGrupos] = useState<ModelosDoProvedor[] | null>(null);
@@ -249,7 +259,7 @@ export function BuscadorDeModelos({
       ),
     );
     aoAcrescentar?.(provedorId, { ...modelo, servido: true, removido: false });
-    avisar(r.dados.jaServido ? `${modelo.id} já estava servido.` : `${modelo.id} acrescentado: já vale para as próximas requisições.`);
+    avisar(r.dados.jaServido ? t.linha.jaServido(modelo.id) : t.linha.acrescentado(modelo.id));
   }
 
   const termo = busca.trim().toLowerCase();
@@ -270,8 +280,8 @@ export function BuscadorDeModelos({
     const teste = testes.resultado(g.provedorId, m.id);
     const chave = chaveDoTeste(g.provedorId, m.id);
     const detalhe = digitado
-      ? 'id digitado: teste antes de acrescentar'
-      : [m.nome, m.servico ? ROTULO_DO_SERVICO[m.servico] : null, m.contexto ? `${tokens(m.contexto)} de contexto` : null, ORIGEM[m.origem], m.removido ? 'removido deste provedor' : null]
+      ? t.linha.idDigitado
+      : [m.nome, m.servico ? t.servico[m.servico] : null, m.contexto ? t.linha.contexto(tokens(m.contexto)) : null, t.origem[m.origem], m.removido ? t.linha.removido : null]
           .filter(Boolean)
           .join(' · ');
     return (
@@ -286,12 +296,12 @@ export function BuscadorDeModelos({
           {m.servido ? (
             <span className="badge badge--go">
               <Icone nome="check" />
-              Servido
+              {t.linha.servido}
             </span>
           ) : podeAcrescentar ? (
-            <button type="button" className="btn btn--sm btn--primary" disabled={acrescentando[chave]} onClick={() => void acrescentar(g.provedorId, m)} aria-label={`Acrescentar ${m.id}`}>
+            <button type="button" className="btn btn--sm btn--primary" disabled={acrescentando[chave]} onClick={() => void acrescentar(g.provedorId, m)} aria-label={t.linha.acrescentarAria(m.id)}>
               <Icone nome="plus" />
-              {acrescentando[chave] ? 'Acrescentando…' : 'Acrescentar'}
+              {acrescentando[chave] ? t.linha.acrescentando : t.linha.acrescentar}
             </button>
           ) : null}
         </div>
@@ -299,21 +309,21 @@ export function BuscadorDeModelos({
     );
   }
 
-  const titulo = escopo.tipo === 'provedor' ? `Modelos de ${escopo.nome}` : 'Buscar modelos nos provedores';
+  const titulo = escopo.tipo === 'provedor' ? t.modal.titulo.provedor(escopo.nome) : t.modal.titulo.todos;
 
   return (
     <>
       <button type="button" className={classeDoBotao} onClick={abrir}>
         <Icone nome="search" />
-        {rotulo}
+        {rotulo ?? t.buscar}
       </button>
       <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} classe="dlg dlg--wide" rotuloId="dlg-buscar-modelos">
         <header className="dlg__head">
           <div className="grow">
             <h2 id="dlg-buscar-modelos">{titulo}</h2>
-            <p>O que o provedor lista agora, somado ao catálogo do motor. Testar manda “ping” pedindo 1 token pela conta escolhida.</p>
+            <p>{t.modal.texto}</p>
           </div>
-          <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={() => setAberto(false)}>
+          <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={() => setAberto(false)}>
             <Icone nome="x" />
           </button>
         </header>
@@ -322,30 +332,30 @@ export function BuscadorDeModelos({
             <div className="busca-modelos__campo">
               <label className="input-affix grow">
                 <Icone nome="search" />
-                <span className="sr-only">Buscar modelo</span>
+                <span className="sr-only">{t.modal.buscar}</span>
                 <input
                   className="input input--mono"
                   value={busca}
                   onChange={(e) => setBusca(e.currentTarget.value)}
-                  placeholder="id ou nome do modelo"
+                  placeholder={t.modal.exemploDeBusca}
                   autoComplete="off"
                   spellCheck={false}
                 />
               </label>
-              <button type="button" className="btn btn--ghost btn--icon" aria-label="Perguntar a lista ao provedor de novo" title="Perguntar a lista ao provedor de novo" onClick={atualizar} disabled={carregando}>
+              <button type="button" className="btn btn--ghost btn--icon" aria-label={t.modal.renovar} title={t.modal.renovar} onClick={atualizar} disabled={carregando}>
                 <Icone nome="refresh" />
               </button>
             </div>
             {escopo.tipo === 'todos' && grupos && grupos.length > 1 ? (
-              <Seletor rotulo="Provedor" valor={filtro} aoMudar={setFiltro} opcoes={[{ valor: '', rotulo: 'Todos os provedores' }, ...grupos.map((g) => ({ valor: g.provedorId, rotulo: g.nome }))]} />
+              <Seletor rotulo={t.modal.provedor} valor={filtro} aoMudar={setFiltro} opcoes={[{ valor: '', rotulo: t.modal.todosOsProvedores }, ...grupos.map((g) => ({ valor: g.provedorId, rotulo: g.nome }))]} />
             ) : null}
           </div>
           <div className="row row-wrap busca-modelos__opcoes">
-            <div className="seg" role="radiogroup" aria-label="Quais modelos mostrar">
-              {MOSTRAR.map(([k, r]) => (
+            <div className="seg" role="radiogroup" aria-label={t.modal.mostrar}>
+              {MOSTRAR.map((k) => (
                 <label key={k}>
                   <input type="radio" name="busca-mostrar" checked={mostrar === k} onChange={() => setMostrar(k)} />
-                  {r}
+                  {t.modal.recorte[k]}
                 </label>
               ))}
             </div>
@@ -357,7 +367,7 @@ export function BuscadorDeModelos({
           {carregando && !grupos ? (
             <div aria-busy="true">
               <span className="sr-only" role="status">
-                Perguntando a lista aos provedores…
+                {t.modal.carregando}
               </span>
               <ul className="busca-modelos">
               {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -372,10 +382,10 @@ export function BuscadorDeModelos({
               </ul>
             </div>
           ) : erro && !grupos ? (
-            <Vazio icone="alert" titulo="Não foi possível buscar os modelos" texto={erro}>
+            <Vazio icone="alert" titulo={t.modal.falhou} texto={erro}>
               <button type="button" className="btn" onClick={() => void carregarTudo()}>
                 <Icone nome="refresh" />
-                Tentar de novo
+                {c.tentarDeNovo}
               </button>
             </Vazio>
           ) : (
@@ -390,7 +400,7 @@ export function BuscadorDeModelos({
                           {g.nome} <code>{g.provedorId}/</code>
                         </h3>
                       ) : null}
-                      <p className="t-xs t-muted">{textoAoVivo(g.aoVivo, g.repassaModelos, g === unico)}</p>
+                      <p className="t-xs t-muted">{textoAoVivo(t, (n) => plural(n, ...c.plural.modelo), g.aoVivo, g.repassaModelos, g === unico)}</p>
                     </header>
                     {linhas.length || digitado ? (
                       <ul className="busca-modelos">
@@ -402,20 +412,16 @@ export function BuscadorDeModelos({
                 ) : null,
               )}
               {total === 0 && !desenhados.some((d) => d.digitado) ? (
-                <Vazio icone="search" titulo="Nenhum modelo encontrado" texto={!termo ? 'Nenhum modelo nesta lista.' : unico ? 'Confira o id: ele não tem espaço.' : 'Confira o id. Para um id que nenhuma lista tem, escolha o provedor no filtro e digite o id completo.'} />
+                <Vazio icone="search" titulo={t.modal.nenhum} texto={!termo ? t.modal.nenhumNaLista : unico ? t.modal.confiraOIdSemEspaco : t.modal.confiraOId} />
               ) : null}
-              {total > LIMITE_DE_LINHAS ? (
-                <p className="t-xs t-muted">
-                  Mostrando {LIMITE_DE_LINHAS} de {total}. Digite parte do id para afinar.
-                </p>
-              ) : null}
+              {total > LIMITE_DE_LINHAS ? <p className="t-xs t-muted">{t.modal.mostrando(LIMITE_DE_LINHAS, total)}</p> : null}
             </div>
           )}
         </div>
         <footer className="dlg__foot">
-          <span className="t-xs t-muted push">{podeAcrescentar ? 'Acrescentar grava na hora: o modelo entra na lista servida do provedor.' : 'Acrescentar pede o papel de quem edita o roteamento.'}</span>
+          <span className="t-xs t-muted push">{podeAcrescentar ? t.modal.rodapeDeQuemEdita : t.modal.rodapeDeQuemLe}</span>
           <button type="button" className="btn" onClick={() => setAberto(false)}>
-            Fechar
+            {c.fechar}
           </button>
         </footer>
       </Dialogo>

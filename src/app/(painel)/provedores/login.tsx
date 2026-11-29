@@ -10,6 +10,10 @@ import { Icone } from '@/components/icone';
 import { Estado } from '@/components/pecas';
 import { semResposta, tentar } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDosProvedores } from '@/i18n/provedores';
+import { rico } from '@/i18n/rico';
 import type { DestinoDoLogin, InicioDoLogin, LoginConcluido } from '@/server/painel/login-oauth';
 import { acaoCancelarLogin, acaoComecarLogin, acaoConcluirLogin, acaoConsultarLogin } from './acoes';
 
@@ -26,6 +30,8 @@ type Props = {
 };
 
 export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConcluir, aoCancelar }: Props) {
+  const t = useTextos(textosDosProvedores);
+  const c = useTextos(textosComuns);
   const { mostrar, conferir } = useResultado();
   const [inicio, setInicio] = useState<InicioDoLogin | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -72,7 +78,7 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
         relogio = setTimeout(consultar, intervaloMs);
         return;
       }
-      if (!r.ok) return falhar(r.titulo ?? 'O login não foi concluído', r.mensagem);
+      if (!r.ok) return falhar(r.titulo ?? t.login.naoConcluido, r.mensagem);
       semRespostaSeguidas = 0;
       if (r.dados.estado === 'pronto') return terminar(r.dados);
       relogio = setTimeout(consultar, intervaloMs);
@@ -93,7 +99,7 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
     setOcupado(true);
     const r = await tentar(() => acaoComecarLogin(upstreamId, destino));
     setOcupado(false);
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'O login não começou', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.login.naoComecou, mensagem: r.mensagem });
     emAndamento.current = r.dados.id;
     setInicio(r.dados);
     // Abre o login direto (o clique ainda vale como gesto do usuário na maioria dos navegadores); bloqueado, o link
@@ -110,8 +116,8 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
     setOcupado(false);
     if (!r.ok) {
       // Endereço sem código ou de outro login: o login continua de pé, dá para colar de novo. Código recusado: recomeça.
-      if (r.titulo === 'Código recusado' || r.titulo === 'Login não encontrado') return falhar(r.titulo, r.mensagem);
-      return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível conectar', mensagem: r.mensagem });
+      if (r.codigo === 'loginCodigoRecusado' || r.codigo === 'loginExpirado' || r.codigo === 'loginRetornoDesconhecido') return falhar(r.titulo ?? t.conta.naoFoiPossivelConectar, r.mensagem);
+      return mostrar({ ok: false, titulo: r.titulo ?? t.conta.naoFoiPossivelConectar, mensagem: r.mensagem });
     }
     terminar(r.dados);
   }
@@ -129,28 +135,24 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
                 </div>
               </div>
             ) : null}
-            <p className="t-muted">
-              {contaId
-                ? `Entre de novo na conta de ${nome}. O token novo substitui o anterior no cofre; o resto da conta (apelido, etiquetas, prioridade) fica como está.`
-                : `Entre na sua conta de ${nome}. O token vai direto para o cofre cifrado e o roteador o renova sozinho antes de vencer.`}
-            </p>
+            <p className="t-muted">{contaId ? t.login.entrarDeNovo(nome) : t.login.entrar(nome)}</p>
             {contaId ? null : (
               <div className="field">
-                <label htmlFor="l-alias">Apelido da conta</label>
+                <label htmlFor="l-alias">{t.conta.apelido}</label>
                 <input
                   className="input input--mono"
                   id="l-alias"
                   name="alias"
                   pattern="[a-z0-9][a-z0-9\-]{1,23}"
-                  title="2 a 24 caracteres: letras minúsculas, números e hífen"
+                  title={t.conta.apelidoRegra}
                   autoComplete="off"
                   spellCheck={false}
                   value={apelido}
                   onChange={(e) => setApelido(e.currentTarget.value)}
-                  placeholder="automático"
+                  placeholder={t.login.apelidoExemplo}
                 />
                 <span className="field__hint">
-                  Em branco, vem do e-mail da conta. É o nome no seletor: <code>{`${prefixo}/modelo@${apelido || 'apelido'}`}</code>
+                  {t.login.apelidoEmBranco} {t.conta.nomeNoSeletor}: <code>{t.conta.seletor(prefixo, apelido || t.conta.apelidoPadrao)}</code>
                 </span>
               </div>
             )}
@@ -158,11 +160,11 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
         </div>
         <footer className="dlg__foot">
           <button type="button" className="btn" onClick={aoCancelar}>
-            Cancelar
+            {c.cancelar}
           </button>
           <button type="submit" className="btn btn--primary" disabled={ocupado}>
             <Icone nome="key" />
-            {ocupado ? 'Começando…' : 'Entrar com a conta'}
+            {ocupado ? t.login.comecando : t.login.entrarComAConta}
           </button>
         </footer>
       </form>
@@ -177,35 +179,35 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
             <ol className="login-passos">
               <li>
                 <span>
-                  Abra <a className="link" href={inicio.url} target="_blank" rel="noopener noreferrer">{new URL(inicio.url).host}</a> e entre na sua conta de {nome}.
+                  {t.login.dispositivo.abra} <a className="link" href={inicio.url} target="_blank" rel="noopener noreferrer">{new URL(inicio.url).host}</a> {t.login.dispositivo.eEntre(nome)}
                 </span>
               </li>
               {inicio.codigo ? (
                 <li>
                   <div className="stack-2">
-                    <span>Digite este código quando o site pedir:</span>
+                    <span>{t.login.dispositivo.digiteOCodigo}</span>
                     <span className="login-codigo">
-                      <CopiaEmLinha texto={inicio.codigo} rotulo="Copiar o código" />
+                      <CopiaEmLinha texto={inicio.codigo} rotulo={t.login.dispositivo.copiarCodigo} />
                     </span>
                   </div>
                 </li>
               ) : null}
               <li>
-                <span>Autorize o acesso. Este painel percebe sozinho e conecta a conta.</span>
+                <span>{t.login.dispositivo.autorize}</span>
               </li>
             </ol>
             <Estado lamp="caution" pulsando>
-              Aguardando a confirmação no site do provedor…
+              {t.login.dispositivo.aguardando}
             </Estado>
           </div>
         </div>
         <footer className="dlg__foot">
           <button type="button" className="btn" onClick={aoCancelar}>
-            Cancelar
+            {c.cancelar}
           </button>
           <a className="btn btn--primary" href={inicio.url} target="_blank" rel="noopener noreferrer">
             <Icone nome="external" />
-            Abrir o site
+            {t.login.dispositivo.abrirSite}
           </a>
         </footer>
       </div>
@@ -219,34 +221,31 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
           <ol className="login-passos">
             <li>
               <span>
-                Entre na sua conta de {nome} na aba que abriu. Não abriu?{' '}
+                {t.login.navegador.entreNaAba(nome)}{' '}
                 <a className="link" href={inicio.url} target="_blank" rel="noopener noreferrer">
-                  Abrir o login
+                  {t.login.navegador.abrirLogin}
                 </a>
                 .
               </span>
             </li>
             {inicio.voltaSozinho ? (
               <li>
-                <span>Ao terminar, o navegador volta para este painel e a conta conecta sozinha.</span>
+                <span>{t.login.navegador.voltaSozinho}</span>
               </li>
             ) : (
               <li>
-                <span>
-                  Ao terminar, o navegador vai para um endereço que começa com <code>{inicio.retorno}</code> e <strong>não carrega</strong>. É o
-                  esperado: copie o endereço inteiro da barra e cole abaixo.
-                </span>
+                <span>{rico(t.login.navegador.colar(inicio.retorno))}</span>
               </li>
             )}
           </ol>
           {inicio.voltaSozinho ? (
             <Estado lamp="caution" pulsando>
-              Aguardando o login…
+              {t.login.navegador.aguardando}
             </Estado>
           ) : null}
           <div className="field">
             <label htmlFor="l-retorno">
-              Endereço de volta {inicio.voltaSozinho ? null : <span className="field__req">*</span>}
+              {t.login.navegador.enderecoDeVolta} {inicio.voltaSozinho ? null : <span className="field__req">*</span>}
             </label>
             <textarea
               className="input input--mono"
@@ -256,21 +255,19 @@ export function LoginDaConta({ upstreamId, nome, prefixo, contaId, aviso, aoConc
               rows={3}
               spellCheck={false}
               autoComplete="off"
-              placeholder={`${inicio.retorno}?code=…&state=…`}
+              placeholder={t.login.navegador.enderecoExemplo(inicio.retorno)}
             />
-            <span className="field__hint">
-              {inicio.voltaSozinho ? 'Só se o navegador não voltar sozinho. ' : ''}O código vale uma vez e expira em minutos.
-            </span>
+            <span className="field__hint">{t.login.navegador.dica(inicio.voltaSozinho)}</span>
           </div>
         </div>
       </div>
       <footer className="dlg__foot">
         <button type="button" className="btn" onClick={aoCancelar}>
-          Cancelar
+          {c.cancelar}
         </button>
         <button type="submit" className="btn btn--primary" disabled={ocupado}>
           <Icone nome="check" />
-          {ocupado ? 'Conectando…' : 'Conectar'}
+          {ocupado ? t.login.navegador.conectando : t.login.navegador.conectar}
         </button>
       </footer>
     </form>
