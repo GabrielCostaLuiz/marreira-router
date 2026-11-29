@@ -1,6 +1,8 @@
 // Regras no painel: condições sobre a requisição (cliente, modelo, formato, tokens, imagem, horário, chave, orçamento),
 // avaliadas em ordem ANTES do combo, com uma ação (trocar a rota, exigir capacidade/contexto, preferir contas). A forma
 // é a do motor (`src/engine/regras.ts`): o que o painel grava é exatamente o que o planejador lê.
+import { textosDoPainel } from '@/i18n/painel';
+import { idiomaDoPedido } from '@/i18n/servidor';
 import { z } from 'zod';
 import { esquemaCondicoes, esquemaAcao, type Acao, type Condicao } from '@/engine/regras';
 import { auditar } from '@/server/auditoria';
@@ -70,7 +72,7 @@ export async function moverRegra(id: string, direcao: -1 | 1, ator: Ator): Promi
   [nova[i], nova[j]] = [nova[j]!, nova[i]!];
   await db().$transaction(nova.map((rid, posicao) => db().rule.update({ where: { id: rid }, data: { position: posicao } })));
   invalidarFoto();
-  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'regra.movida', alvo: id, detalhe: `${a.name} ${direcao < 0 ? 'acima de' : 'abaixo de'} ${b.name}`, ip: ator.ip, antes: { posicao: i + 1 }, depois: { posicao: j + 1 } });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'regra.movida', alvo: id, detalhe: (t) => (direcao < 0 ? t.regra.acima(a.name, b.name) : t.regra.abaixo(a.name, b.name)), ip: ator.ip, antes: { posicao: i + 1 }, depois: { posicao: j + 1 } });
 }
 
 export async function excluirRegra(id: string, ator: Ator): Promise<void> {
@@ -85,21 +87,25 @@ export async function excluirRegra(id: string, ator: Ator): Promise<void> {
 
 export async function listarRegras(agora = Date.now()) {
   const desde = new Date(agora - 86_400_000);
+  const t = textosDoPainel[await idiomaDoPedido()];
   const [regras, aplicadas, chaves, combos, virtuais, provedores] = await Promise.all([
     db().rule.findMany({ orderBy: { position: 'asc' } }),
-    // Quantas requisições cada regra afetou em 24 h, pelo passo que o planejador grava no rastro ("Regra: <nome>",
-    // aplicada). Conta pelo nome atual: renomear recomeça a contagem.
-    db().$queryRaw<Array<{ titulo: string; n: bigint }>>`
-      SELECT e->>'titulo' AS titulo, count(DISTINCT r.id) AS n
+    // Quantas requisições cada regra afetou em 24 h, pelo `regraId` do passo que o planejador grava no rastro (o título
+    // muda de idioma e de nome). Rastro de antes do `regraId` só tem o título "Regra: <nome>": sai quando o registro
+    // dele vencer, e até lá conta pelo nome atual.
+    db().$queryRaw<Array<{ regra: string | null; titulo: string | null; n: bigint }>>`
+      SELECT e->>'regraId' AS regra, CASE WHEN e->>'regraId' IS NULL THEN e->>'titulo' END AS titulo, count(DISTINCT r.id) AS n
       FROM "RequestLog" r, jsonb_array_elements(r.trace) e
-      WHERE r.at >= ${desde} AND jsonb_typeof(r.trace) = 'array' AND e->>'tipo' = 'regra' AND e->>'estado' = 'info' AND e->>'titulo' LIKE 'Regra: %'
-      GROUP BY 1`,
+      WHERE r.at >= ${desde} AND jsonb_typeof(r.trace) = 'array' AND e->>'tipo' = 'regra' AND e->>'estado' = 'info'
+        AND (e->>'regraId' IS NOT NULL OR e->>'titulo' LIKE 'Regra: %')
+      GROUP BY 1, 2`,
     db().apiKey.findMany({ orderBy: [{ status: 'asc' }, { name: 'asc' }], select: { id: true, name: true, status: true } }),
     db().combo.findMany({ orderBy: { id: 'asc' }, select: { id: true } }),
     db().virtualModel.findMany({ orderBy: { id: 'asc' }, select: { id: true } }),
     db().provider.findMany({ select: { id: true, models: true } }),
   ]);
-  const vezes = new Map(aplicadas.map((a) => [a.titulo.slice('Regra: '.length), Number(a.n)]));
+  const vezes = (regra: { id: string; name: string }) =>
+    aplicadas.reduce((s, a) => s + (a.regra === regra.id || (a.regra === null && a.titulo === `Regra: ${regra.name}`) ? Number(a.n) : 0), 0);
   return {
     regras: regras.map((r) => {
       const condicoes = esquemaCondicoes.safeParse(r.conditions);
@@ -113,11 +119,11 @@ export async function listarRegras(agora = Date.now()) {
         valida: condicoes.success && acao.success,
         condicoes: condicoes.success ? condicoes.data : ([] as Condicao[]),
         acao: acao.success ? acao.data : null as Acao | null,
-        vezes24h: vezes.get(r.name) ?? 0,
+        vezes24h: vezes(r),
       };
     }),
     opcoes: {
-      chaves: chaves.map((k) => ({ id: k.id, nome: k.status === 'active' ? k.name : `${k.name} (revogada)` })),
+      chaves: chaves.map((k) => ({ id: k.id, nome: k.status === 'active' ? k.name : t.chaveRevogada(k.name) })),
       destinos: {
         combos: combos.map((c) => c.id),
         virtuais: virtuais.map((v) => v.id),

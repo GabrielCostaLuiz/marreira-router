@@ -54,6 +54,7 @@ describe('regras', () => {
   });
 
   it('conta as requisições que cada regra afetou em 24 h, pelo rastro', async () => {
+    // Rastro de antes do `regraId`: só o título, em português.
     const passo = (titulo: string, estado = 'info') => ({ tipo: 'regra', estado, titulo, detalhe: '' });
     const log = (id: string, trace: object[], horasAtras = 1) =>
       db().requestLog.create({ data: { id, at: new Date(Date.now() - horasAtras * 3_600_000), endpoint: '/v1/messages', requestedModel: 'x', stream: false, latencyMs: 1, status: 200, trace } });
@@ -68,6 +69,13 @@ describe('regras', () => {
       ['Contexto grande', 0],
     ]);
     expect(l.regras.every((r) => r.valida)).toBe(true);
+
+    // Rastro com `regraId`: vale o id, em qualquer idioma e mesmo com a regra renomeada. Os dois formatos se somam.
+    const id = l.regras[0]!.id;
+    await log('r5', [{ ...passo('Rule: an old name'), regraId: id }]);
+    await log('r6', [{ ...passo('Rule: an old name', 'skip'), regraId: id }]);
+    await log('r7', [{ ...passo('Regra: Noite no barato'), regraId: 'regra-excluida' }]);
+    expect((await listarRegras()).regras.map((r) => r.vezes24h)).toEqual([3, 1, 0]);
   });
 
   it('excluir some da fila do proxy', async () => {
