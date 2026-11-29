@@ -64,10 +64,21 @@ export const requisicoes = {
     modeloPedido: 'Modelo pedido',
     seletor: 'seletor',
     semUso: 'o provedor não relatou',
-    /** Os números já vêm formatados; `cache` é null quando não houve leitura de cache. */
-    tokens: (entrada: string, saida: string, cache: string | null) => `${entrada} de entrada${cache ? ` (${cache} do cache)` : ''} · ${saida} de saída`,
+    /** Os números já vêm formatados; `cache` (lido) e `gravado` são null quando não houve. */
+    tokens: (entrada: string, saida: string, cache: string | null, gravado: string | null) => {
+      const doCache = [cache && `${cache} do cache`, gravado && `${gravado} gravados no cache`].filter(Boolean).join(', ');
+      return `${entrada} de entrada${doCache ? ` (${doCache})` : ''} · ${saida} de saída`;
+    },
     estimado: 'estimado',
     semCusto: 'Sem custo por uso (assinatura, grátis ou local)',
+    compressao: 'Compressão',
+    /** `pct` já vem formatado: "27,3%". */
+    comprimiu: (perfil: string, antes: string, depois: string, pct: string) => `Perfil ${perfil.toLowerCase()}: ${antes} → ${depois} caracteres (${pct} a menos)`,
+    observou: (perfil: string, antes: string, depois: string, pct: string) => `Em observação, perfil ${perfil.toLowerCase()}: ${antes} → ${depois} caracteres (${pct} a menos). O pedido seguiu como veio.`,
+    nadaAEncolher: (perfil: string) => `Perfil ${perfil.toLowerCase()}: nada a encolher neste pedido`,
+    economizou: (tokens: string, usd: string | null) => `≈ ${tokens} tokens de entrada a menos${usd ? ` (${usd})` : ''}`,
+    economizaria: (tokens: string, usd: string | null) => `≈ ${tokens} tokens de entrada sairiam${usd ? ` (${usd})` : ''}`,
+    concisa: (nivel: string) => `resposta concisa ${nivel.toLowerCase()}`,
     /** `valor` já vem em dinheiro: "US$ 0,0123". */
     equivalente: (valor: string) => `equivalente por API: ${valor}`,
     tempo: 'Tempo',
@@ -107,6 +118,10 @@ export const requisicoes = {
       custo_usd: 'custo_usd',
       latencia_ms: 'latencia_ms',
       bloqueio: 'bloqueio',
+      tokens_escrita_cache: 'tokens_escrita_cache',
+      compressao: 'compressao',
+      tokens_economizados: 'tokens_economizados',
+      economizado_usd: 'economizado_usd',
     },
   },
 };

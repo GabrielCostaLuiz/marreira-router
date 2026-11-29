@@ -27,8 +27,8 @@ beforeAll(async () => {
   await db().quotaWindow.create({ data: { accountId: 'a1', label: 'Janela 5 h', usedPct: 92, resetsAt: new Date(AGORA + 2 * HORA) } });
   const log = (id: string, horasAtras: number, extra: object) =>
     db().requestLog.create({ data: { id, at: new Date(AGORA - horasAtras * HORA), endpoint: '/v1/messages', requestedModel: 'opus', stream: false, latencyMs: 1000, trace: [], status: 200, ...extra } });
-  await log('r1', 1, { servedAccountId: 'a1', inputTokens: 100, outputTokens: 10, cachedTokens: 50, costUsd: 0, equivUsd: 0.5 });
-  await log('r2', 2, { servedAccountId: 'o1', inputTokens: 100, outputTokens: 10, costUsd: 0.2, equivUsd: 0.2 });
+  await log('r1', 1, { servedAccountId: 'a1', inputTokens: 100, outputTokens: 10, cachedTokens: 50, cacheWriteTokens: 20, costUsd: 0, equivUsd: 0.5, savedTokens: 30, savedEquivUsd: 0.01, compression: { modo: 'aplicar', tokens: 30, usd: 0.01 } });
+  await log('r2', 2, { servedAccountId: 'o1', inputTokens: 100, outputTokens: 10, costUsd: 0.2, equivUsd: 0.2, compression: { modo: 'observar', tokens: 70, usd: 0.02 } });
   await log('r3', 3, { status: 403, blockReason: 'IP fora da lista' });
   // Falha de entrega também grava um código: conta contra o sucesso, não como bloqueio.
   await log('r4', 4, { status: 503, blockReason: 'sem_rota' });
@@ -47,6 +47,9 @@ describe('visão geral', () => {
     expect(r).toMatchObject({ total: 4, totalAnterior: 1, bloqueadas: 1, tokens: 220, custo: 0.2, equivalente: 0.7 });
     expect(r.sucesso).toBeCloseTo((2 / 3) * 100);
     expect(r.cachePct).toBe(25);
+    expect(r.cacheGravadoPct).toBe(10);
+    // O que foi poupado e o que o modo observar pouparia não se misturam.
+    expect(r.compressor).toEqual({ poupados: 30, poupadosUsd: 0.01, observados: 70, observadosUsd: 0.02 });
     expect(r.series.requisicoes).toHaveLength(24);
     expect(r.series.requisicoes.reduce((s, x) => s + x, 0)).toBe(4);
     expect(r.economia.find((e) => e.fonte === 'assinatura')?.valor).toBe(0.5);
