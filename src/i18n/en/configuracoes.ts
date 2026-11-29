@@ -173,4 +173,19 @@ export const configuracoes = {
     telemetria: 'Telemetry',
     telemetriaTexto: 'None. What leaves this machine are the calls to the providers you connected.',
   },
+
+  csv: {
+    naoEncontrado: 'Not found',
+    colunas: {
+      quando: 'timestamp',
+      quem: 'who',
+      acao: 'action',
+      o_que: 'what',
+      alvo: 'target',
+      detalhe: 'detail',
+      ip: 'ip',
+      antes: 'before',
+      depois: 'after',
+    },
+  },
 } satisfies TextosDasConfiguracoes;

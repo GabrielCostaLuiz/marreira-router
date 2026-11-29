@@ -1,4 +1,4 @@
-// Guard: toda ação que o servidor grava no registro de auditoria tem rótulo em pt-BR. Ação nova sem rótulo apareceria
+// Guard: toda ação que o servidor grava no registro de auditoria tem rótulo (o inglês é cobrado pelo tipo). Ação nova sem rótulo apareceria
 // na tela pelo código (`conta.algo`); este teste falha antes disso.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { PERMISSOES } from '@/server/auth/papeis';
 import { ASSUNTOS_DA_AUDITORIA, diferencas, rotuloDaAcao } from './auditoria-texto';
 
-const PREFIXOS = Object.values(ASSUNTOS_DA_AUDITORIA).flatMap((a) => a.prefixos.map((p) => p.slice(0, -1)));
+const PREFIXOS = Object.values(ASSUNTOS_DA_AUDITORIA).flatMap((prefixos) => prefixos.map((p) => p.slice(0, -1)));
 const escapar = (p: string) => p.replace(/[-.]/g, (c) => `\\${c}`);
 const ACAO = new RegExp("'((?:" + PREFIXOS.map(escapar).join('|') + ")\\.[a-z0-9-]+)'", 'g');
 
@@ -23,8 +23,14 @@ describe('rótulos da auditoria', () => {
     const acoes = new Set(arquivos(join(process.cwd(), 'src', 'server')).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(ACAO)].map((m) => m[1]!)));
     expect(acoes.size).toBeGreaterThan(40);
     // Nome de permissão tem o mesmo formato (`configuracoes.editar`) e não é ação.
-    const semRotulo = [...acoes].filter((a) => !(PERMISSOES as readonly string[]).includes(a) && rotuloDaAcao(a) === a);
+    const semRotulo = [...acoes].filter((a) => !(PERMISSOES as readonly string[]).includes(a) && rotuloDaAcao(a, 'pt-BR') === a);
     expect(semRotulo).toEqual([]);
+  });
+
+  it('o rótulo sai no idioma pedido; ação desconhecida sai pelo código', () => {
+    expect(rotuloDaAcao('conta.pausada', 'pt-BR')).toBe('Pausou uma conta');
+    expect(rotuloDaAcao('conta.pausada', 'en')).toBe('Paused an account');
+    for (const acao of ['conta.algo-novo', 'constructor']) expect(rotuloDaAcao(acao, 'en')).toBe(acao);
   });
 
   it('diferenças: só o que mudou, com valor ausente como travessão', () => {

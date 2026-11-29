@@ -185,6 +185,23 @@ export const configuracoes = {
     telemetria: 'Telemetria',
     telemetriaTexto: 'Nenhuma. O que sai desta máquina são as chamadas aos provedores que você conectou.',
   },
+
+  /** O CSV do registro de auditoria (`configuracoes/auditoria/csv/route.ts`). */
+  csv: {
+    naoEncontrado: 'Não encontrado',
+    /** O nome de cada coluna, por idioma. A chave é o identificador da coluna (o do pt-BR, que é o de hoje). */
+    colunas: {
+      quando: 'quando',
+      quem: 'quem',
+      acao: 'acao',
+      o_que: 'o_que',
+      alvo: 'alvo',
+      detalhe: 'detalhe',
+      ip: 'ip',
+      antes: 'antes',
+      depois: 'depois',
+    },
+  },
 };
 
 export type TextosDasConfiguracoes = typeof configuracoes;

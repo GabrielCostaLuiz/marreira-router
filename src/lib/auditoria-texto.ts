@@ -1,86 +1,24 @@
 // Como uma ação do registro de auditoria se lê no painel (fonte única: tabela da aba Auditoria e o CSV). O código da
-// ação (`conta.pausada`) fica no banco; ação nova sem rótulo aparece pelo código, nunca some.
-const ROTULOS: Record<string, string> = {
-  'instancia.criada': 'Criou a instância',
-  'login.ok': 'Entrou no painel',
-  'login.senha-ok': 'Acertou a senha (faltava o 2º fator)',
-  'login.falhou': 'Errou a senha',
-  'login.travado': 'Conta travada por tentativas',
-  'login.2fa-falhou': 'Errou o código do 2º fator',
-  'login.saiu': 'Saiu do painel',
-  '2fa.ligado': 'Ligou a verificação em duas etapas',
-  '2fa.desligado': 'Desligou a verificação em duas etapas',
-  '2fa.codigos-novos': 'Gerou códigos de recuperação novos',
-  'passkey.cadastrada': 'Cadastrou uma chave de acesso',
-  'passkey.removida': 'Removeu uma chave de acesso',
-  'equipe.convidou': 'Convidou para a equipe',
-  'equipe.convite-revogado': 'Revogou um convite',
-  'equipe.entrou': 'Entrou na equipe pelo convite',
-  'equipe.papel': 'Mudou o papel de alguém',
-  'equipe.removeu': 'Tirou alguém da equipe',
-  'provedor.criado': 'Criou um provedor compatível',
-  'provedor.conectado': 'Conectou um provedor',
-  'provedor.ajustado': 'Ajustou um provedor',
-  'provedor.modelo-acrescentado': 'Acrescentou um modelo a um provedor',
-  'provedor.modelo-removido': 'Removeu um modelo de um provedor',
-  'provedor.modelo-restaurado': 'Desfez a remoção de um modelo',
-  'catalogo.completado': 'Completou o catálogo de modelos',
-  'conta.conectada': 'Conectou uma conta',
-  'conta.importada': 'Importou uma conta',
-  'conta.editada': 'Editou uma conta',
-  'conta.credencial-trocada': 'Trocou a credencial de uma conta',
-  'conta.pausada': 'Pausou uma conta',
-  'conta.retomada': 'Retomou uma conta pausada',
-  'conta.liberada': 'Tirou uma conta da espera ou do erro',
-  'conta.prioridade': 'Mudou a prioridade de uma conta',
-  'conta.testada': 'Testou uma conta',
-  'conta.removida': 'Removeu uma conta',
-  'conta.voz-clonada': 'Clonou uma voz no ElevenLabs',
-  'conta.voz-criada': 'Criou uma voz por descrição no ElevenLabs',
-  'conta.voz-excluida': 'Apagou uma voz no ElevenLabs',
-  'chave.criada': 'Criou uma chave de API',
-  'chave.editada': 'Editou uma chave de API',
-  'chave.rotacionada': 'Trocou o valor de uma chave de API',
-  'chave.revogada': 'Revogou uma chave de API',
-  'combo.criado': 'Criou um combo',
-  'combo.duplicado': 'Duplicou um combo',
-  'combo.editado': 'Editou um combo',
-  'combo.renomeado': 'Renomeou um combo',
-  'combo.ligado': 'Ligou um combo',
-  'combo.desligado': 'Desligou um combo',
-  'combo.excluido': 'Excluiu um combo',
-  'pool.criado': 'Criou um pool',
-  'pool.editado': 'Editou um pool',
-  'pool.excluido': 'Excluiu um pool',
-  'modelo.editado': 'Editou um modelo do catálogo',
-  'modelo.testado': 'Testou um modelo por uma conta',
-  'modelo-virtual.criado': 'Criou um modelo virtual',
-  'modelo-virtual.editado': 'Editou um modelo virtual',
-  'modelo-virtual.excluido': 'Excluiu um modelo virtual',
-  'regra.criada': 'Criou uma regra',
-  'regra.editada': 'Editou uma regra',
-  'regra.movida': 'Mudou a ordem das regras',
-  'regra.ligada': 'Ligou uma regra',
-  'regra.desligada': 'Desligou uma regra',
-  'regra.excluida': 'Excluiu uma regra',
-  'configuracoes.gerais': 'Mudou as configurações gerais',
-  'configuracoes.padroes': 'Mudou os padrões de roteamento',
-  'importacao.9router': 'Importou do 9router',
-};
+// ação (`conta.pausada`) fica no banco, e o rótulo é do dicionário (`src/i18n/pt/auditoria.ts`), no idioma de quem olha;
+// ação sem rótulo aparece pelo código, nunca some.
+import { textosDaAuditoria } from '@/i18n/auditoria';
+import type { Idioma } from '@/i18n/idioma';
+import type { TextosDaAuditoria } from '@/i18n/pt/auditoria';
 
-export function rotuloDaAcao(acao: string): string {
-  return ROTULOS[acao] ?? acao;
+export function rotuloDaAcao(acao: string, idioma: Idioma): string {
+  const rotulos: Record<string, string> = textosDaAuditoria[idioma].acoes;
+  return Object.hasOwn(rotulos, acao) ? (rotulos[acao] as string) : acao;
 }
 
-/** Os assuntos do filtro, pelo prefixo da ação. */
+/** Os assuntos do filtro, pelo prefixo da ação (o nome de cada um é do dicionário). */
 export const ASSUNTOS_DA_AUDITORIA = {
-  contas: { rotulo: 'Contas e provedores', prefixos: ['conta.', 'provedor.', 'catalogo.'] },
-  chaves: { rotulo: 'Chaves de API', prefixos: ['chave.'] },
-  roteamento: { rotulo: 'Combos, pools, modelos e regras', prefixos: ['combo.', 'pool.', 'modelo.', 'modelo-virtual.', 'regra.'] },
-  acesso: { rotulo: 'Entrada no painel', prefixos: ['login.', '2fa.', 'passkey.'] },
-  equipe: { rotulo: 'Equipe', prefixos: ['equipe.'] },
-  sistema: { rotulo: 'Configurações e importação', prefixos: ['configuracoes.', 'importacao.', 'instancia.'] },
-} as const;
+  contas: ['conta.', 'provedor.', 'catalogo.'],
+  chaves: ['chave.'],
+  roteamento: ['combo.', 'pool.', 'modelo.', 'modelo-virtual.', 'regra.'],
+  acesso: ['login.', '2fa.', 'passkey.'],
+  equipe: ['equipe.'],
+  sistema: ['configuracoes.', 'importacao.', 'instancia.'],
+} satisfies Record<keyof TextosDaAuditoria['assuntos'], string[]>;
 export type AssuntoDaAuditoria = keyof typeof ASSUNTOS_DA_AUDITORIA;
 
 /** O que mudou entre o antes e o depois de uma ação: só as chaves de primeiro nível que diferem. */
