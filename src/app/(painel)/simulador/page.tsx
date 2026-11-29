@@ -8,6 +8,7 @@ import { Rastro } from '@/components/rastro';
 import { dinheiro, ms, num } from '@/lib/formato';
 import { ESTRATEGIA, motivoLegivel } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
+import { argumentoDeShell } from '@/lib/shell';
 import { linkPublico, urlDaConversaDeTeste, urlDoSimulador } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
@@ -22,14 +23,18 @@ export const metadata: Metadata = { title: 'Simulador de rota' };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-/** A chamada equivalente por `curl`, com o dry-run ligado (mesma resposta, em JSON, sem chamar provedor). */
+/**
+ * A chamada equivalente por `curl`, com o dry-run ligado (mesma resposta, em JSON, sem chamar provedor). Cliente,
+ * contas, sessão e modelo vêm da URL da simulação: vão por `argumentoDeShell`, senão um link montado por outra pessoa
+ * poria `$(…)` no comando que quem abriu copia e cola no terminal.
+ */
 function curlDa(s: Simulacao): string {
   const linhas = [`curl ${linkPublico('/v1/chat/completions')} \\`, '  -H "Authorization: Bearer $MR_KEY" \\'];
-  if (s.cliente) linhas.push(`  -H "User-Agent: ${s.cliente}" \\`);
-  if (s.contas) linhas.push(`  -H "X-MR-Accounts: ${s.contas}" \\`);
-  if (s.sessao) linhas.push(`  -H "X-MR-Session: ${s.sessao}" \\`);
+  if (s.cliente) linhas.push(`  -H ${argumentoDeShell(`User-Agent: ${s.cliente}`)} \\`);
+  if (s.contas) linhas.push(`  -H ${argumentoDeShell(`X-MR-Accounts: ${s.contas}`)} \\`);
+  if (s.sessao) linhas.push(`  -H ${argumentoDeShell(`X-MR-Session: ${s.sessao}`)} \\`);
   linhas.push('  -H "X-MR-Dry-Run: 1" \\');
-  linhas.push(`  -d '${JSON.stringify({ model: s.modelo, messages: [{ role: 'user', content: '…' }] })}'`);
+  linhas.push(`  -d ${argumentoDeShell(JSON.stringify({ model: s.modelo, messages: [{ role: 'user', content: '…' }] }))}`);
   return linhas.join('\n');
 }
 
