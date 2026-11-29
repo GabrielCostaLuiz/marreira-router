@@ -7,6 +7,8 @@ import {
   esquemaAlvosDoModeloVirtual,
   esquemaEstrategia,
   esquemaModelosDaChave,
+  esquemaOpcoesDoCombo,
+  esquemaPoliticaHerdavel,
   esquemaPortaoDeAvanco,
   esquemaTempoLimiteS,
   type Alvo,
@@ -47,6 +49,8 @@ export const esquemaFormularioDoCombo = z.object({
   descricao: z.string().trim().max(200, regra('ateCaracteres', { max: 200 })),
   ativo: z.boolean(),
   estagios: z.array(esquemaEstagioDoCombo).min(1, regra('comboSemEstagio')).max(MAX_ESTAGIOS, regra('estagiosDemais', { max: MAX_ESTAGIOS })),
+  /** Política de compressão dos pedidos deste combo (a da chave manda sobre ela). */
+  compressao: esquemaPoliticaHerdavel.prefault({}),
 });
 export type FormularioDoCombo = z.infer<typeof esquemaFormularioDoCombo>;
 
@@ -130,7 +134,10 @@ function dadosDosEstagios(dados: FormularioDoCombo) {
   }));
 }
 
-const resumo = (d: FormularioDoCombo) => ({ nome: d.nome, ativo: d.ativo, estagios: d.estagios.map((e) => `${e.modelo} → ${e.alvo.type}`) });
+const opcoes = (d: FormularioDoCombo) => esquemaOpcoesDoCombo.parse({ compressao: d.compressao });
+const compressaoDe = (gravadas: unknown) => esquemaOpcoesDoCombo.catch(esquemaOpcoesDoCombo.parse({})).parse(gravadas ?? {}).compressao;
+
+const resumo = (d: FormularioDoCombo) => ({ nome: d.nome, ativo: d.ativo, compressao: d.compressao, estagios: d.estagios.map((e) => `${e.modelo} → ${e.alvo.type}`) });
 
 function mudou(): void {
   invalidarFoto();
@@ -143,7 +150,7 @@ export async function criarCombo(dados: FormularioDoCombo, ator: Ator): Promise<
   const m = await mundo();
   await conferir(dados, null, m);
   await db().combo.create({
-    data: { id: dados.nome, description: dados.descricao, active: dados.ativo, kind: tipoDoCombo(dados.estagios, m), stages: { create: dadosDosEstagios(dados) } },
+    data: { id: dados.nome, description: dados.descricao, active: dados.ativo, kind: tipoDoCombo(dados.estagios, m), options: opcoes(dados), stages: { create: dadosDosEstagios(dados) } },
   });
   mudou();
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'combo.criado', alvo: dados.nome, detalhe: (t) => t.combo.estagios(dados.estagios.length), ip: ator.ip, depois: resumo(dados) });
@@ -178,7 +185,7 @@ export async function editarCombo(id: string, dados: FormularioDoCombo, ator: At
   const refs = renomeado ? await referencias(id) : { chaves: [], virtuais: [], regras: [] };
   await db().$transaction([
     // Renomear = trocar a chave primária; os estágios acompanham pelo ON UPDATE CASCADE.
-    db().combo.update({ where: { id }, data: { id: dados.nome, description: dados.descricao, active: dados.ativo, kind: tipoDoCombo(dados.estagios, m) } }),
+    db().combo.update({ where: { id }, data: { id: dados.nome, description: dados.descricao, active: dados.ativo, kind: tipoDoCombo(dados.estagios, m), options: opcoes(dados) } }),
     db().comboStage.deleteMany({ where: { comboId: dados.nome } }),
     db().comboStage.createMany({ data: dadosDosEstagios(dados).map((e) => ({ ...e, comboId: dados.nome })) }),
     ...refs.chaves.map((k) =>
@@ -195,6 +202,7 @@ export async function editarCombo(id: string, dados: FormularioDoCombo, ator: At
     nome: antes.id,
     descricao: antes.description,
     ativo: antes.active,
+    compressao: compressaoDe(antes.options),
     estagios: antes.stages.map((e) => ({ modelo: e.model, alvo: e.target as Alvo, estrategia: estrategiaDoBanco(e.strategy), avancaEm: e.advanceOn as EstagioDoCombo['avancaEm'], timeoutS: e.timeoutS, tentativas: e.tries, sticky: e.sticky })),
   };
   const citacoes = refs.chaves.length + refs.virtuais.length + refs.regras.length;
@@ -233,6 +241,7 @@ export async function duplicarCombo(id: string, ator: Ator): Promise<{ id: strin
       description: combo.description,
       kind: combo.kind,
       active: false,
+      options: combo.options as object,
       stages: { create: combo.stages.map(({ position, model, target, strategy, advanceOn, timeoutS, tries, sticky }) => ({ position, model, target: target as object, strategy, advanceOn, timeoutS, tries, sticky })) },
     },
   });
@@ -303,13 +312,13 @@ export type ComboNaLista = Awaited<ReturnType<typeof listarCombos>>[number];
 
 /** O que o construtor precisa para montar os estágios no navegador: pools, provedores com contas e modelos. */
 export async function dadosDoConstrutor(agora = Date.now()) {
-  const [pools, provedores, modelos, vivo] = await Promise.all([
+  const [pools, provedores, modelos, foto] = await Promise.all([
     db().pool.findMany({ orderBy: { name: 'asc' }, include: { members: { orderBy: { position: 'asc' } } } }),
     db().provider.findMany({ orderBy: { name: 'asc' }, include: { accounts: { orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] } } }),
     db().model.findMany({ orderBy: { id: 'asc' }, select: { id: true, name: true } }),
-    obterFoto().then((f) => estadoVivo().sobrepor(f.foto, agora)),
+    obterFoto(),
   ]);
-  const status = new Map(vivo.contas.map((c) => [c.id, c.status]));
+  const status = new Map(estadoVivo().sobrepor(foto.foto, agora).contas.map((c) => [c.id, c.status]));
   const nomes = new Map(modelos.map((x) => [x.id, x.name]));
   const todos = [...new Set([...modelos.map((x) => x.id), ...provedores.flatMap((p) => p.models.filter((x) => x !== '*'))])].sort();
   return {
@@ -321,6 +330,8 @@ export async function dadosDoConstrutor(agora = Date.now()) {
       contas: p.accounts.map((a) => ({ id: a.id, alias: a.alias, rotulo: a.label, status: status.get(a.id) ?? a.status })),
     })),
     modelos: todos.map((id) => ({ id, nome: nomes.get(id) ?? null })),
+    /** A política da instância, que é a base do que o combo herda. */
+    compressao: foto.configuracao.compressao,
   };
 }
 
@@ -334,6 +345,7 @@ export async function comboParaEditar(id: string) {
     nome: c.id,
     descricao: c.description,
     ativo: c.active,
+    compressao: compressaoDe(c.options),
     estagios: c.stages.map((e) => ({
       modelo: e.model,
       alvo: e.target as Alvo,
@@ -344,5 +356,5 @@ export async function comboParaEditar(id: string) {
       sticky: e.sticky,
     })),
   };
-  return { formulario, chaves: refs.chaves.map((k) => k.nome), destinoDe: [...refs.virtuais.map((v) => `modelo virtual ${v.id}`), ...refs.regras.map((r) => `regra "${r.nome}"`)] };
+  return { formulario, chaves: refs.chaves.map((k) => k.nome) };
 }

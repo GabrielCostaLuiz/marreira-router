@@ -4,7 +4,7 @@
 // valer na próxima requisição.
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaEscopoDaChave, esquemaEstrategia, esquemaTempoLimiteS, type Estrategia } from '@/engine/esquemas';
+import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfigDoProvedor, esquemaEscopoDaChave, esquemaEstrategia, esquemaPoliticaHerdavel, esquemaTempoLimiteS, type Estrategia } from '@/engine/esquemas';
 import { logDaArea } from '@/lib/log';
 import { auditar } from '@/server/auditoria';
 import { completarCatalogoSemFalhar } from '@/server/catalogo';
@@ -94,6 +94,8 @@ export const esquemaAjustesDoProvedor = z.object({
   retries: z.number().int().min(0, regra('entre', { min: 0, max: 5 })).max(5, regra('entre', { min: 0, max: 5 })),
   /** Vazio vale: o provedor deixa o automático e atende só pedido com o prefixo explícito (`openrouter/<modelo>`). */
   modelos: z.array(z.string().trim().min(1).max(160)).max(500),
+  /** Política de compressão do que vai às contas deste provedor. Ausente = fica como está. */
+  compressao: esquemaPoliticaHerdavel.optional(),
 });
 export type AjustesDoProvedor = z.infer<typeof esquemaAjustesDoProvedor>;
 
@@ -439,16 +441,18 @@ export async function removerConta(id: string, ator: Ator) {
   return { ref, chaves: chavesNovas.length, pools, combos: estagiosNovos.length + virtuaisNovos.length };
 }
 
+const compressaoDe = (config: unknown) => esquemaConfigDoProvedor.shape.compressao.parse((config as { compressao?: unknown } | null)?.compressao);
+
 export async function ajustarProvedor(id: string, dados: AjustesDoProvedor, ator: Ator) {
   const antes = await db().provider.findUnique({ where: { id } });
   if (!antes) throw new Recusa('provedorNaoExiste');
   const depois = await db().provider.update({
     where: { id },
-    data: { strategy: estrategiaParaOBanco(dados.estrategia), sticky: dados.sticky, autoRoute: dados.autoRoute, timeoutS: dados.timeoutS, retries: dados.retries, models: [...new Set(dados.modelos)] },
+    data: { strategy: estrategiaParaOBanco(dados.estrategia), sticky: dados.sticky, autoRoute: dados.autoRoute, timeoutS: dados.timeoutS, retries: dados.retries, models: [...new Set(dados.modelos)], ...(dados.compressao ? { config: { ...(antes.config as object), compressao: dados.compressao } } : {}) },
   });
   invalidarFoto();
   await completarCatalogoSemFalhar();
-  const resumo = (p: typeof antes) => ({ estrategia: estrategiaDoBanco(p.strategy), sticky: p.sticky, autoRoute: p.autoRoute, timeoutS: p.timeoutS, retries: p.retries, modelos: p.models });
+  const resumo = (p: typeof antes) => ({ estrategia: estrategiaDoBanco(p.strategy), sticky: p.sticky, autoRoute: p.autoRoute, timeoutS: p.timeoutS, retries: p.retries, modelos: p.models, compressao: compressaoDe(p.config) });
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'provedor.ajustado', alvo: antes.name, ip: ator.ip, antes: resumo(antes), depois: resumo(depois) });
 }
 
@@ -554,6 +558,9 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
     autoRoute: p.autoRoute,
     timeoutS: p.timeoutS,
     retries: p.retries,
+    /** Null = provedor só de mídia: o compressor não entra. */
+    compressao: item?.soMidia ? null : compressaoDe(p.config),
+    compressaoDaInstancia: (await obterFoto()).configuracao.compressao,
     modelos: disponiveis.map((m) => {
       const conhecido = catalogoDeModelos.get(m);
       return {

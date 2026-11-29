@@ -1,7 +1,8 @@
-// Esqueleto do formulário de chave (nova e editar escopo): os cinco cartões da coluna principal com os rótulos de
+// Esqueleto do formulário de chave (nova e editar escopo): os seis cartões da coluna principal com os rótulos de
 // verdade e o resumo "Alcance desta chave" ao lado. A lista de provedores vem do banco: linhas em osso.
 import type { ReactNode } from 'react';
 import { EsqueletoDeBotao, EsqueletoDeCampos, Osso } from '@/components/esqueleto';
+import { EsqueletoDaPoliticaDeCompressao } from '@/components/esqueleto-da-politica-de-compressao';
 import { textosDasChaves } from '@/i18n/chaves';
 import { textosComuns } from '@/i18n/comum';
 import { textosDe } from '@/i18n/servidor';
@@ -50,6 +51,7 @@ export async function EsqueletoDoFormularioDaChave() {
         <Cartao titulo={f.seguranca.titulo}>
           <EsqueletoDeCampos campos={[f.seguranca.expiraEm, { rotulo: f.seguranca.ips, area: true, dica: 1 }]} />
         </Cartao>
+        <EsqueletoDaPoliticaDeCompressao nivel="chave" />
       </div>
       <aside className="key-aside">
         <section className="card">

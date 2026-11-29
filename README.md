@@ -189,12 +189,29 @@ Todo `/v1/*` e `/v1beta/*` exige a chave do Marreira Router (`Authorization: Bea
 | `X-MR-Accounts` / `X-MR-Exclude` | pedido | contas a usar / tirar (mesmo efeito de `modelo@conta` e `@!conta`; exige a chave permitir) |
 | `X-MR-Strategy` | pedido | troca a estratégia de escolha (exige a chave permitir) |
 | `X-MR-Session` | pedido | qual conversa é esta (`repo-api#feat-42`): mantém a sessão na mesma conta (afinidade); sem ele, vale a sessão que o cliente já manda |
+| `X-MR-Compress: off` | pedido | desliga a compressão e a resposta concisa neste pedido (só desliga; ver "Economia de tokens") |
 | `X-MR-Dry-Run: 1` | pedido | devolve o plano (estágios, candidatas, excluídas com motivo) sem chamar provedor |
 | `X-MR-Explain: 1` | pedido | devolve o rastro da decisão em `X-MR-Trace` |
 | `X-MR-Request-Id` | resposta | id do registro da requisição |
 | `X-MR-Served` | resposta | conta e modelo que serviram (`cc@principal claude-opus-5-5`) |
 | `X-MR-Route` / `X-MR-Attempts` | resposta | combo e estágio (`dev-pesado#2`) / quantas tentativas |
 | `X-MR-Schema` | resposta | `nativo` em pedido com JSON schema: foi no campo de saída estruturada do provedor. Conta que não garante o schema fica fora da rota; se nenhuma garante, a resposta é 400 |
+
+## Economia de tokens
+
+O compressor troca **saída de ferramenta** (terminal, busca, JSON) por um texto menor antes de mandar o pedido, e mede
+quanto economizou. Nasce desligado. Os mesmos bytes saem em todo turno da conversa, então o cache de prompt do provedor
+continua valendo. Leitura de arquivo nunca é mexida: o agente edita a partir dela.
+
+| Escolha | Valores |
+|---|---|
+| Compressão | `desligado`, `observar` (calcula e grava, o pedido vai como veio), `aplicar` |
+| Perfil | `seguro` (nenhuma informação some), `equilibrado` (+ resumo de git diff, git log, grep, find e ls), `agressivo` (+ corte do meio de saída com 250 linhas ou mais) |
+| Resposta concisa | `desligada`, `leve`, `média`, `forte`: uma instrução a mais no system, reduz a saída |
+
+A base fica em **Endpoint → Economia de tokens**; provedor, combo e chave podem ter a própria, e a mais específica manda
+(chave > combo > provedor > instância). Comece em `observar` numa chave e veja na Visão geral quanto economizaria. O que
+aconteceu em cada pedido está na gaveta da requisição e no CSV.
 
 ## Etapas da fase 1
 

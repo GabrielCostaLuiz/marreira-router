@@ -66,6 +66,7 @@ export const auditoria = {
     'regra.excluida': 'Deleted a rule',
     'configuracoes.gerais': 'Changed the general settings',
     'configuracoes.padroes': 'Changed the routing defaults',
+    'configuracoes.compressao': 'Changed the token savings',
     'importacao.9router': 'Imported from 9router',
   },
 

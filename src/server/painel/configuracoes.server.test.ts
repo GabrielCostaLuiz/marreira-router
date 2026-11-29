@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/server/db';
 import { obterFoto } from '@/server/foto';
 import type { Ator } from './acao';
-import { dadosDasConfiguracoes, definirIdiomaDaInstancia, esquemaGeral, esquemaPadroes, salvarGeral, salvarPadroes } from './configuracoes';
+import { dadosDasConfiguracoes, definirIdiomaDaInstancia, esquemaGeral, esquemaPadroes, salvarCompressao, salvarGeral, salvarPadroes } from './configuracoes';
 
 const ator: Ator = { id: 'u1', nome: 'Paulo', email: 'p@x', papel: 'owner', ip: '127.0.0.1' } as Ator;
 
@@ -44,6 +44,16 @@ describe('configurações', () => {
     const linha = await db().settings.findUnique({ where: { id: 1 } });
     expect(linha?.data).toMatchObject({ prefs: { tz: 'America/Sao_Paulo', idioma: 'pt-BR' }, security: { retentionDays: 30 }, defaults: { backoffBaseS: 7, timeoutS: 120 } });
     expect((await obterFoto()).configuracao.prefs.idioma).toBe('pt-BR');
+  });
+
+  it('a economia de tokens grava à parte, e as outras gravações não a derrubam', async () => {
+    await salvarCompressao({ modo: 'observar', perfil: 'equilibrado', concisa: 'leve' }, ator);
+    await salvarGeral(esquemaGeral.parse({ idioma: 'pt-BR', fuso: 'America/Sao_Paulo', retencaoDias: 30, travaApos: 8 }), ator);
+    await salvarPadroes(esquemaPadroes.parse({ estrategia: 'quota', timeoutS: 120, esperaMaximaMin: 60, keepAliveS: 10 }), ator);
+    expect((await obterFoto()).configuracao.compressao).toEqual({ modo: 'observar', perfil: 'equilibrado', concisa: 'leve' });
+    const audit = await db().auditLog.findFirst({ where: { action: 'configuracoes.compressao' } });
+    expect(audit?.before).toMatchObject({ modo: 'desligado' });
+    expect(audit?.after).toMatchObject({ modo: 'observar', perfil: 'equilibrado' });
   });
 
   it('recusa fuso desconhecido e limites fora da régua', () => {

@@ -8,12 +8,14 @@ import { useState, type FormEvent } from 'react';
 import { Icone } from '@/components/icone';
 import { Interruptor } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
+import { PoliticaDeCompressao } from '@/components/politica-de-compressao';
 import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { opcoesDoMapa } from '@/components/seletor-lista';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
 import { textosComuns } from '@/i18n/comum';
+import { textosDaCompressao } from '@/i18n/compressao';
 import { textosDosProvedores } from '@/i18n/provedores';
 import { rico } from '@/i18n/rico';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
@@ -26,6 +28,7 @@ type ModeloDoCartao = DetalheDoProvedor['modelos'][number];
 export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheDoProvedor; podeEditar: boolean }) {
   const t = useTextos(textosDosProvedores).ajustes;
   const c = useTextos(textosComuns);
+  const economia = useTextos(textosDaCompressao);
   const { tokens } = useFormato();
   const { ESTRATEGIA } = useRotulos();
   const rotuloDoServico = useRotuloDoServico();
@@ -33,6 +36,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   const { mostrar, conferir, avisar } = useResultado();
   const [estrategia, setEstrategia] = useState(provedor.estrategia);
   const [modelos, setModelos] = useState(provedor.modelos);
+  const [compressao, setCompressao] = useState(provedor.compressao);
   const [novo, setNovo] = useState('');
   const [enviando, chamar] = useEnvio();
   const [acrescentando, setAcrescentando] = useState(false);
@@ -96,6 +100,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
       timeoutS: Number(fd.get('timeoutS')),
       retries: Number(fd.get('retries')),
       modelos: modelos.filter((m) => m.ligado).map((m) => m.id),
+      ...(compressao ? { compressao } : {}),
     }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
     mostrar({ ok: true, titulo: t.gravacao.salvos, mensagem: t.gravacao.resumo(ESTRATEGIA[estrategia].rotulo, ligados, String(fd.get('timeoutS')), provedor.nome) });
@@ -212,32 +217,48 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
           </div>
         </section>
 
-        <section className="card">
-          <div className="card__head">
-            <div className="card__title">
-              <h2>{t.resiliencia.titulo}</h2>
-              <p>{t.resiliencia.texto}</p>
-            </div>
-          </div>
-          <div className="card__body">
-            <div className="form-grid">
-              <div className="field">
-                <label htmlFor="p-timeout">
-                  {t.resiliencia.tempoLimite} <span className="field__req">*</span>
-                </label>
-                <input className="input" id="p-timeout" name="timeoutS" type="number" min={TEMPO_LIMITE_S.min} max={TEMPO_LIMITE_S.max} step={1} required defaultValue={provedor.timeoutS} />
-                <span className="field__hint">{t.resiliencia.tempoLimiteDica}</span>
-              </div>
-              <div className="field">
-                <label htmlFor="p-retries">
-                  {t.resiliencia.tentativas} <span className="field__req">*</span>
-                </label>
-                <input className="input" id="p-retries" name="retries" type="number" min={0} max={5} step={1} required defaultValue={provedor.retries} />
-                <span className="field__hint">{t.resiliencia.tentativasDica}</span>
+        <div className="stack">
+          <section className="card">
+            <div className="card__head">
+              <div className="card__title">
+                <h2>{t.resiliencia.titulo}</h2>
+                <p>{t.resiliencia.texto}</p>
               </div>
             </div>
-          </div>
-        </section>
+            <div className="card__body">
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="p-timeout">
+                    {t.resiliencia.tempoLimite} <span className="field__req">*</span>
+                  </label>
+                  <input className="input" id="p-timeout" name="timeoutS" type="number" min={TEMPO_LIMITE_S.min} max={TEMPO_LIMITE_S.max} step={1} required defaultValue={provedor.timeoutS} />
+                  <span className="field__hint">{t.resiliencia.tempoLimiteDica}</span>
+                </div>
+                <div className="field">
+                  <label htmlFor="p-retries">
+                    {t.resiliencia.tentativas} <span className="field__req">*</span>
+                  </label>
+                  <input className="input" id="p-retries" name="retries" type="number" min={0} max={5} step={1} required defaultValue={provedor.retries} />
+                  <span className="field__hint">{t.resiliencia.tentativasDica}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {compressao ? (
+            <section className="card">
+              <div className="card__head">
+                <div className="card__title">
+                  <h2>{economia.cartao.titulo}</h2>
+                  <p>{economia.cartao.provedor}</p>
+                </div>
+              </div>
+              <div className="card__body">
+                <PoliticaDeCompressao id="p-ec" nivel="provedor" valor={compressao} aoMudar={setCompressao} instancia={provedor.compressaoDaInstancia} desabilitado={!podeEditar} />
+              </div>
+            </section>
+          ) : null}
+        </div>
       </fieldset>
       {podeEditar ? (
         <div className="row row-wrap">

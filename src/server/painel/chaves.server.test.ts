@@ -8,7 +8,7 @@ import { db } from '@/server/db';
 import { invalidarFoto } from '@/server/foto';
 import { autenticar, esquecerChaves } from '@/server/proxy/chave';
 import type { Ator } from './acao';
-import { criarChave, editarChave, esquemaFormularioDaChave, listarChaves, revogarChave, rotacionarChave, type FormularioDaChave } from './chaves';
+import { criarChave, detalheDaChave, editarChave, esquemaFormularioDaChave, listarChaves, revogarChave, rotacionarChave, type FormularioDaChave } from './chaves';
 
 process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
 
@@ -78,6 +78,30 @@ describe('criar', () => {
     expect((await quemAutentica(padrao.valor))?.seguranca.elevenlabs).toBe('desligado');
     const geradora = await criarChave(formulario({ nome: 'Gera áudio', seguranca: esquemaSegurancaDaChave.parse({ elevenlabs: 'gerar' }) }), ATOR);
     expect((await quemAutentica(geradora.valor))?.seguranca.elevenlabs).toBe('gerar');
+  });
+
+  it('economia de tokens: herda por padrão; a política escolhida vale na chave', async () => {
+    const padrao = await criarChave(formulario(), ATOR);
+    expect((await quemAutentica(padrao.valor))?.seguranca.compressao).toEqual({ modo: 'herdar', perfil: 'herdar', concisa: 'herdar' });
+    const compressao = { modo: 'observar', perfil: 'agressivo', concisa: 'herdar' } as const;
+    const propria = await criarChave(formulario({ nome: 'Com política', seguranca: esquemaSegurancaDaChave.parse({ compressao }) }), ATOR);
+    expect((await quemAutentica(propria.valor))?.seguranca.compressao).toEqual(compressao);
+  });
+
+  it('a saída média separa os pedidos com e sem resposta concisa, e com poucos pedidos não diz nada', async () => {
+    const { id } = await criarChave(formulario(), ATOR);
+    const log = (n: number, extra: object) =>
+      db().requestLog.createMany({
+        data: Array.from({ length: n }, (_, i) => ({ id: `${id}-${JSON.stringify(extra).length}-${i}`, keyId: id, endpoint: '/v1/messages', requestedModel: 'opus', stream: false, latencyMs: 1, trace: [], status: 200, ...extra })),
+      });
+    await log(10, { outputTokens: 400 });
+    await log(4, { outputTokens: 100, compression: { modo: 'desligado', concisa: 'leve' } });
+    expect((await detalheDaChave(id))?.saidaMedia).toEqual({ concisa: null, normal: 400 });
+    await log(6, { outputTokens: 100, compression: { modo: 'desligado', concisa: 'media' } });
+    // Uso estimado não entra na média.
+    await log(20, { outputTokens: 9_000, usageEstimated: true });
+    expect((await detalheDaChave(id))?.saidaMedia).toEqual({ concisa: 100, normal: 400 });
+    await db().requestLog.deleteMany({ where: { keyId: id } });
   });
 
   it('recusa chave sem alcance, conta de outro provedor e IP inválido', async () => {

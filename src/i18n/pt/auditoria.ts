@@ -66,6 +66,7 @@ export const auditoria = {
     'regra.excluida': 'Excluiu uma regra',
     'configuracoes.gerais': 'Mudou as configurações gerais',
     'configuracoes.padroes': 'Mudou os padrões de roteamento',
+    'configuracoes.compressao': 'Mudou a economia de tokens',
     'importacao.9router': 'Importou do 9router',
   },
 

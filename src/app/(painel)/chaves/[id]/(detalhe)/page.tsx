@@ -13,6 +13,7 @@ import { detalheDaChave } from '@/server/painel/chaves';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
 import { textosDasChaves } from '@/i18n/chaves';
 import { textosComuns } from '@/i18n/comum';
+import { textosDaCompressao } from '@/i18n/compressao';
 import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
 import { BotoesDaChave } from '../../acoes-da-chave';
 import { rotuloDosModelos } from '../../rotulos';
@@ -21,7 +22,7 @@ import { tituloDoCabecalho } from '../../../titulo';
 export const generateMetadata = tituloDoCabecalho('chave');
 
 export default async function DetalheDaChave({ params }: { params: Promise<{ id: string }> }) {
-  const [cabecalhos, t, c, formato, { ESTADO_DA_CONTA, motivoLegivel }] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasChaves), textosDe(textosComuns), formatoDoPedido(), rotulosDoPedido()]);
+  const [cabecalhos, t, c, economia, formato, { ESTADO_DA_CONTA, motivoLegivel }] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasChaves), textosDe(textosComuns), textosDe(textosDaCompressao), formatoDoPedido(), rotulosDoPedido()]);
   const { daqui, dinheiro, duracao, ha, noFuso, num, plural, tokens } = formato;
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
@@ -106,6 +107,21 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
             <dl className="kv kv--compact">
               <dt>{t.detalhe.alcance.modelos}</dt>
               <dd>{rotuloDosModelos(k.modelos, t, c, plural)}</dd>
+              {k.seguranca.compressao.modo !== 'herdar' ? (
+                <>
+                  <dt>{economia.campos.modo}</dt>
+                  <dd>
+                    {economia.modo[k.seguranca.compressao.modo]}
+                    {k.seguranca.compressao.perfil !== 'herdar' ? ` · ${economia.perfil[k.seguranca.compressao.perfil]}` : ''}
+                  </dd>
+                </>
+              ) : null}
+              {detalhe.saidaMedia.concisa !== null ? (
+                <>
+                  <dt>{economia.media.rotulo}</dt>
+                  <dd>{detalhe.saidaMedia.normal !== null ? economia.media.comESem(num(detalhe.saidaMedia.concisa), num(detalhe.saidaMedia.normal)) : economia.media.so(num(detalhe.saidaMedia.concisa))}</dd>
+                </>
+              ) : null}
             </dl>
           </Cartao>
           {recentes && (

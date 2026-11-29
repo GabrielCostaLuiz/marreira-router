@@ -1,5 +1,6 @@
-// Esqueleto do detalhe do provedor: cabeçalho com selo, a tabela de contas (8 colunas) e os três cartões de ajustes.
+// Esqueleto do detalhe do provedor: cabeçalho com selo, a tabela de contas (8 colunas) e os quatro cartões de ajustes.
 import { EsqueletoDeBotao, EsqueletoDeCampos, EsqueletoDeLinhas, EsqueletoDeTabela, Osso, TelaCarregando } from '@/components/esqueleto';
+import { EsqueletoDaPoliticaDeCompressao } from '@/components/esqueleto-da-politica-de-compressao';
 import { textosDasContas } from '@/i18n/contas';
 import { textosDosProvedores } from '@/i18n/provedores';
 import { textosDe } from '@/i18n/servidor';
@@ -105,19 +106,22 @@ export default async function CarregandoProvedor() {
             </div>
           </div>
         </section>
-        <section className="card">
-          <div className="card__head">
-            <div className="card__title">
-              <h2>{t.ajustes.resiliencia.titulo}</h2>
-              <p>{t.ajustes.resiliencia.texto}</p>
+        <div className="stack">
+          <section className="card">
+            <div className="card__head">
+              <div className="card__title">
+                <h2>{t.ajustes.resiliencia.titulo}</h2>
+                <p>{t.ajustes.resiliencia.texto}</p>
+              </div>
             </div>
-          </div>
-          <div className="card__body">
-            <div className="form-grid">
-              <EsqueletoDeCampos campos={[{ rotulo: t.ajustes.resiliencia.tempoLimite, dica: 1 }, { rotulo: t.ajustes.resiliencia.tentativas, dica: 3 }]} />
+            <div className="card__body">
+              <div className="form-grid">
+                <EsqueletoDeCampos campos={[{ rotulo: t.ajustes.resiliencia.tempoLimite, dica: 1 }, { rotulo: t.ajustes.resiliencia.tentativas, dica: 3 }]} />
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+          <EsqueletoDaPoliticaDeCompressao nivel="provedor" />
+        </div>
       </div>
     </TelaCarregando>
   );

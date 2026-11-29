@@ -207,6 +207,8 @@ export async function dadosDoFormulario() {
     ),
     /** A instância tem ElevenLabs: o formulário mostra o nível da API nativa dele. */
     elevenlabs: provedores.some((p) => p.upstreamId === 'elevenlabs'),
+    /** A política da instância, que é a base do que a chave herda. */
+    compressao: (await obterFoto()).configuracao.compressao,
     pools: pools.map((p) => ({ id: p.id, nome: p.name, membros: p.members.map((m) => m.accountId) })),
     combos: combos.map((c) => ({ id: c.id, descricao: c.description })),
     modelos: modelos.map((m) => m.id),
@@ -265,19 +267,28 @@ export async function listarChaves(agora = Date.now()) {
 }
 export type ChaveNaLista = Awaited<ReturnType<typeof listarChaves>>[number];
 
+/** Com menos pedidos que isto, a média de saída não diz nada. */
+const MINIMO_PARA_MEDIA = 10;
+
 /** `comRequisicoes`: só quem tem `requisicoes.ver` lê as últimas requisições (modelo, conta, status), como na tela delas. */
 export async function detalheDaChave(id: string, agora = Date.now(), { comRequisicoes = true }: { comRequisicoes?: boolean } = {}) {
   const lista = await listarChaves(agora);
   const chave = lista.find((k) => k.id === id);
   if (!chave) return null;
   const desde = new Date(agora - DIA);
-  const [uso, recentes, { contas, provedores }] = await Promise.all([
+  const [uso, recentes, { contas, provedores }, medias] = await Promise.all([
     db().requestLog.aggregate({ where: { keyId: id, at: { gte: desde } }, _count: true, _sum: { inputTokens: true, outputTokens: true } }),
     comRequisicoes
       ? db().requestLog.findMany({ where: { keyId: id }, orderBy: { at: 'desc' }, take: 8, select: { id: true, at: true, requestedModel: true, servedAccountId: true, servedModel: true, status: true, blockReason: true } })
       : null,
     contasEPools(),
+    // Saída média com e sem a resposta concisa (só pedido servido e com uso relatado).
+    db().$queryRaw<Array<{ concisa: boolean; media: number | null; n: bigint }>>`
+      SELECT coalesce(compression->>'concisa', 'desligada') <> 'desligada' AS concisa, avg("outputTokens")::float8 AS media, count(*) AS n
+      FROM "RequestLog" WHERE "keyId" = ${id} AND status BETWEEN 200 AND 299 AND "outputTokens" > 0 AND NOT "usageEstimated"
+      GROUP BY 1`,
   ]);
+  const media = (concisa: boolean) => medias.find((m) => m.concisa === concisa && Number(m.n) >= MINIMO_PARA_MEDIA)?.media ?? null;
   const alcance = alcanceDoEscopo(chave.escopo, contas, (await obterFoto()).foto.pools);
   const ref = (contaId: string | null) => {
     const conta = contas.find((c) => c.id === contaId);
@@ -288,6 +299,8 @@ export async function detalheDaChave(id: string, agora = Date.now(), { comRequis
     requisicoes24h: uso._count,
     tokens24h: (uso._sum.inputTokens ?? 0) + (uso._sum.outputTokens ?? 0),
     recentes: recentes?.map((r) => ({ ...r, conta: ref(r.servedAccountId) })) ?? null,
+    /** Null = poucos pedidos para dizer alguma coisa. */
+    saidaMedia: { concisa: media(true), normal: media(false) },
     alcance: provedores
       .map((p) => ({ id: p.id, nome: p.nome, contas: contas.filter((c) => c.provedorId === p.id && alcance.has(c.id)).map((c) => ({ id: c.id, alias: c.alias, rotulo: c.rotulo, status: c.status })), total: contas.filter((c) => c.provedorId === p.id).length }))
       .filter((p) => p.contas.length),
