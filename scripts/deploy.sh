@@ -10,7 +10,7 @@
 #      deploy para aqui e a versão anterior continua atendendo;
 #   5. app nova no ar e health check em /api/health (exige 200).
 #
-# Sem queda quando a app atende pelo Traefik da rede edge (docker-compose.edge.yml no MR_COMPOSE_EXTRA, o servidor): antes
+# Sem queda quando a app atende pelo Traefik da rede edge (docker-compose.edge.yml no MR_COMPOSE_EXTRA): antes
 # do passo 5 a versão nova sobe como `ponte`, com o mesmo nome na rede, e o Traefik passa a mandar para as duas. A app
 # antiga sai (termina os streams em curso; conexão nova cai na ponte), a nova sobe no lugar dela, e só então a ponte
 # sai. Sem o edge (proxy reverso pela porta do host), o passo 5 troca direto, com a queda de alguns segundos.
@@ -99,7 +99,7 @@ for _ in $(seq 1 45); do
     usuarios="$(dc exec -T postgres psql -U mrouter -d mrouter -At -c 'SELECT count(*) FROM "User"' 2>/dev/null || echo '?')"
     if [[ "$usuarios" == 0 ]]; then
       # O link pronto (com o token no #fragmento) sai do log da app; se ainda não saiu, o comando para buscá-lo.
-      link="$(dc logs --no-log-prefix app 2>/dev/null | grep -o 'https://[^ ]*/primeiro-acesso#token=[A-Za-z0-9_-]*' | tail -1 || true)"
+      link="$(dc logs --no-log-prefix app 2>/dev/null | grep -oE 'https?://[^ ]*/primeiro-acesso#token=[A-Za-z0-9_-]*' | tail -1 || true)"
       echo "Instância nova, sem proprietário. Abra o link de primeiro acesso (o token já vai nele):"
       echo "  ${link:-(ainda não está no log: cd $APP_DIR && docker compose -f docker-compose.prod.yml --env-file $ENV_FILE logs app | grep 'primeiro acesso')}"
       echo "  Vale até criar o proprietário; um reinício da app gera outro."

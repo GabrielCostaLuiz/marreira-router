@@ -395,14 +395,14 @@ describe('criar e clonar vozes no painel', () => {
   it('clona: as amostras vão em multipart à conta escolhida, com auditoria das amostras e do consentimento', async () => {
     const r = await clonarVoz(
       'el',
-      { contaId: 'voz', nome: 'Minha voz', descricao: 'voz do Paulo', removerRuido: true, autorizado: true, arquivos: [audio('um.mp3'), audio('dois.wav', '')] },
+      { contaId: 'voz', nome: 'Minha voz', descricao: 'voz da locução', removerRuido: true, autorizado: true, arquivos: [audio('um.mp3'), audio('dois.wav', '')] },
       dono,
     );
     expect(r).toEqual({ vozId: 'voz-clonada', nome: 'Minha voz', precisaVerificar: false });
     expect(caminhos()).toEqual(['POST /v1/voices/add']);
     const enviado = chamadas[0]!.corpo as FormData;
     expect(enviado.get('name')).toBe('Minha voz');
-    expect(enviado.get('description')).toBe('voz do Paulo');
+    expect(enviado.get('description')).toBe('voz da locução');
     expect(enviado.get('remove_background_noise')).toBe('true');
     expect(enviado.getAll('files').map((f) => (f as File).name)).toEqual(['um.mp3', 'dois.wav']);
     const auditoria = await db().auditLog.findFirstOrThrow({ where: { action: 'conta.voz-clonada' } });

@@ -140,7 +140,7 @@ describe('entrar com senha', () => {
   it('rotas do better-auth sem tela não existem: ninguém troca o próprio nome (forjaria a auditoria) nem a senha por fora', async () => {
     await criarDono();
     const cookie = cookieDe(await entrar(SENHA, '10.9.9.2'));
-    expect((await postar('/update-user', { name: 'Paulo Marreira' }, cookie)).status).toBe(404);
+    expect((await postar('/update-user', { name: 'Outro Nome' }, cookie)).status).toBe(404);
     expect((await postar('/change-password', { currentPassword: SENHA, newPassword: 'curta-mas-12', revokeOtherSessions: false }, cookie)).status).toBe(404);
     expect((await db().user.findUniqueOrThrow({ where: { email: EMAIL } })).name).toBe('Dono');
     expect((await auth().handler(new Request('http://localhost:20140/api/auth/get-session', { headers: cabecalhos({ cookie }) }))).status).toBe(200);
