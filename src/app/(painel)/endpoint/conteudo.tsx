@@ -1,40 +1,45 @@
-// Conteúdo da tela Endpoint: todo fixo (rotas, sintaxe e cabeçalhos vêm de `src/lib/api-publica.ts`), então a página e
-// o esqueleto dela mostram o mesmo, sem osso: a tela aparece inteira no clique.
+// Conteúdo da tela Endpoint: todo fixo (rotas, sintaxe e cabeçalhos vêm de `src/lib/api-publica.ts`, no idioma de quem
+// pediu), então a página e o esqueleto dela mostram o mesmo, sem osso: a tela aparece inteira no clique.
 import Link from 'next/link';
 import { CopiaEmLinha } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { Lampada } from '@/components/pecas';
-import { CABECALHOS_DA_API, ROTAS_DA_API, SINTAXE_DO_SELETOR } from '@/lib/api-publica';
+import { textosDaCasca } from '@/i18n/casca';
+import { textosDoEndpoint } from '@/i18n/endpoint';
+import { rico } from '@/i18n/rico';
+import { idiomaDoPedido, textosDe } from '@/i18n/servidor';
+import { cabecalhosDaApi, rotasDaApi, sintaxeDoSeletor } from '@/lib/api-publica';
 import { linkPublico } from '@/lib/url';
 
-export function ConteudoDoEndpoint() {
+export async function ConteudoDoEndpoint() {
+  const [idioma, t, casca] = await Promise.all([idiomaDoPedido(), textosDe(textosDoEndpoint), textosDe(textosDaCasca)]);
   const v1 = linkPublico('/v1');
   return (
     <>
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Endereço da API</h2>
-              <p>O mesmo para todos os formatos; o caminho diz qual é. Toda rota /v1 e /v1beta exige uma chave.</p>
+              <h2>{t.endereco.titulo}</h2>
+              <p>{t.endereco.texto}</p>
             </div>
             <span className="status">
               <Lampada tipo="go" pulsando />
-              Atendendo
+              {t.endereco.atendendo}
             </span>
           </div>
           <div className="card__body stack-4">
-            <CopiaEmLinha texto={v1} rotulo="Copiar endereço" />
+            <CopiaEmLinha texto={v1} rotulo={t.endereco.copiar} />
             <div className="table-wrap">
               <table className="table table--routes">
                 <thead>
                   <tr>
-                    <th>Método</th>
-                    <th>Rota</th>
-                    <th>Formato</th>
+                    <th>{t.endereco.metodo}</th>
+                    <th>{t.endereco.rota}</th>
+                    <th>{t.endereco.formato}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ROTAS_DA_API.map((r) => (
+                  {rotasDaApi(idioma).map((r) => (
                     <tr key={r.caminho}>
                       <td>
                         <span className="badge">{r.metodo}</span>
@@ -52,9 +57,9 @@ export function ConteudoDoEndpoint() {
               </table>
             </div>
             <p className="t-sm t-muted">
-              A chave vai em <code>Authorization: Bearer mr_live_…</code> ou <code>x-api-key</code>. Pedido sem <code>stream</code> responde JSON. Para apontar uma ferramenta de código sem mexer na configuração dela, use{' '}
+              {rico(t.endereco.chave)}{' '}
               <Link className="link" href="/integracoes">
-                Integrações
+                {casca.telas.integrations}
               </Link>
               .
             </p>
@@ -64,13 +69,13 @@ export function ConteudoDoEndpoint() {
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Escolher contas pela requisição</h2>
-              <p>Só em chaves com &quot;deixar o cliente escolher contas&quot;; nas outras, o pedido é recusado (403).</p>
+              <h2>{t.seletor.titulo}</h2>
+              <p>{t.seletor.texto}</p>
             </div>
           </div>
           <div className="card__body">
             <dl className="syntax">
-              {SINTAXE_DO_SELETOR.map((s) => (
+              {sintaxeDoSeletor(idioma).map((s) => (
                 <div key={s.exemplo}>
                   <dt>
                     <code>{s.exemplo}</code>
@@ -84,21 +89,21 @@ export function ConteudoDoEndpoint() {
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Cabeçalhos X-MR</h2>
-              <p>Nunca seguem ao provedor.</p>
+              <h2>{t.cabecalhos.titulo}</h2>
+              <p>{t.cabecalhos.texto}</p>
             </div>
           </div>
           <div className="card__body card__body--flush table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Cabeçalho</th>
-                  <th>Sentido</th>
-                  <th>O que faz</th>
+                  <th>{t.cabecalhos.cabecalho}</th>
+                  <th>{t.cabecalhos.sentido}</th>
+                  <th>{t.cabecalhos.oQueFaz}</th>
                 </tr>
               </thead>
               <tbody>
-                {CABECALHOS_DA_API.map((c) => (
+                {cabecalhosDaApi(idioma).map((c) => (
                   <tr key={c.nome}>
                     <td>
                       <span className="cell-main">
@@ -107,7 +112,7 @@ export function ConteudoDoEndpoint() {
                       </span>
                     </td>
                     <td>
-                      <span className={`badge${c.sentido === 'resposta' ? ' badge--info' : ''}`}>{c.sentido}</span>
+                      <span className={`badge${c.sentido === 'resposta' ? ' badge--info' : ''}`}>{c.sentidoTexto}</span>
                     </td>
                     <td className="t-sm">{c.efeito}</td>
                   </tr>
@@ -120,13 +125,13 @@ export function ConteudoDoEndpoint() {
         <div className="callout">
           <Icone nome="flask" />
           <div className="callout__body">
-            <strong>Quer ver por onde um pedido iria?</strong>
+            <strong>{t.simulador.titulo}</strong>
             <span>
-              O{' '}
+              {t.simulador.antes}{' '}
               <Link className="link" href="/simulador">
-                Simulador de rota
+                {t.simulador.link}
               </Link>{' '}
-              mostra o plano sem chamar provedor, o mesmo que o cabeçalho X-MR-Dry-Run devolve.
+              {t.simulador.depois}
             </span>
           </div>
         </div>

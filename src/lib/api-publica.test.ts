@@ -3,7 +3,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CABECALHOS_DA_API, ROTAS_DA_API } from './api-publica';
+import { cabecalhosDaApi, rotasDaApi } from './api-publica';
+
+const ROTAS_DA_API = rotasDaApi('pt-BR');
+const CABECALHOS_DA_API = cabecalhosDaApi('pt-BR');
 
 const RAIZ = join(__dirname, '..');
 

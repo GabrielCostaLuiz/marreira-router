@@ -29,9 +29,6 @@ const AINDA_EM_PT_BR: string[] = [
   'app/(painel)/(inicio)/esqueleto-da-visao-geral.tsx',
   'app/(painel)/(inicio)/mapa-cartao.tsx',
   'app/(painel)/(inicio)/page.tsx',
-  'app/(painel)/endpoint/conteudo.tsx',
-  'app/(painel)/integracoes/moldura.tsx',
-  'app/(painel)/integracoes/perfil.tsx',
   'app/(painel)/requisicoes/filtros.tsx',
   'app/(painel)/requisicoes/gaveta.tsx',
   'app/(painel)/requisicoes/loading.tsx',
@@ -43,8 +40,6 @@ const AINDA_EM_PT_BR: string[] = [
   'app/(painel)/simulador/formulario.tsx',
   'app/(painel)/simulador/loading.tsx',
   'app/(painel)/simulador/page.tsx',
-  'app/(publico)/layout.tsx',
-  'app/(publico)/skill/page.tsx',
 ];
 
 /** Não é texto para traduzir: marca, nome de tecla, formato de exemplo. */

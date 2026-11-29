@@ -6,6 +6,7 @@ import { exigirPermissao } from '@/server/auth/sessao';
 import { db } from '@/server/db';
 import { obterFoto } from '@/server/foto';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDasIntegracoes } from '@/i18n/integracoes';
 import { textosDe } from '@/i18n/servidor';
 import { GruposDeFerramentas, LinkDaSkill } from './moldura';
 import { CartaoDaFerramenta } from './perfil';
@@ -15,7 +16,7 @@ import type { FontesDeModelo } from '@/components/seletor-lista';
 export const generateMetadata = tituloDaTela('integrations');
 
 export default async function Integracoes() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasIntegracoes)]);
   await exigirPermissao('painel.ver');
   const [{ foto }, linhas, doPedido] = await Promise.all([
     obterFoto(),
@@ -35,8 +36,8 @@ export default async function Integracoes() {
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina {...cabecalhos.integracoes} acoes={<LinkDaSkill />} />
-      <GruposDeFerramentas cartao={(f) => <CartaoDaFerramenta key={f.id} ferramenta={f} chaves={chaves} modelos={modelos} origem={origem} sistemaPadrao={sistema} />} />
+      <CabecalhoDaPagina {...cabecalhos.integracoes} acoes={<LinkDaSkill texto={t.skill} />} />
+      <GruposDeFerramentas titulos={t.grupos} cartao={(f) => <CartaoDaFerramenta key={f.id} ferramenta={f} chaves={chaves} modelos={modelos} origem={origem} sistemaPadrao={sistema} />} />
     </div>
   );
 }
