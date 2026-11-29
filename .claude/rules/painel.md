@@ -66,6 +66,13 @@ classes do protótipo.
 - **Toda escrita responde num modal; confirmação destrutiva é o nosso `Dialogo`.** O guard
   `src/components/padrao-de-modais.test.ts` reprova `confirm(`/`alert(`/`prompt(` e `<dialog>`/`showModal` fora do
   `Dialogo`.
+- **Valor do evento se lê NA HORA, numa constante** (29/11/2026): `ev.currentTarget` vira `null` assim que o handler
+  retorna. Lido dentro da função entregue a um `setState` (o React a executa no render quando já há atualização
+  pendente) ou depois de um `await`, quebra: era o crash do construtor de combo ao trocar a estratégia depois do
+  modelo. O guard `src/components/evento-lido-tarde.test.ts` reprova as duas formas pelo AST.
+- **Fronteira de erro** (29/11/2026): `src/app/(painel)/error.tsx` mostra o cartão de erro DENTRO da casca e manda o
+  erro do navegador ao log pelo `erro-da-tela.ts` (só com sessão); `not-found.tsx` do painel e o da raiz, `error.tsx`
+  e `global-error.tsx` da raiz cobrem o resto. No Next 16.3+ a prop é `retry` (o `reset` só limpa, sem buscar de novo).
 - **`.card` não tem respiro próprio**: o conteúdo vai em `card__head` + `card__body`. Linha com botões leva
   `row-wrap` (sem ele, "Desligar" estourou 70 px a 360 px de largura).
 - **`views.css` carrega DEPOIS do `marreira.css`** (o layout do painel o importa): regra nossa que corrige uma classe do
