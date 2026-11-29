@@ -1,62 +1,70 @@
 // Fonte única das áreas e telas do painel (a `MR.routes` + `MR.nav` do protótipo): trilho, menu da área, migalhas e
 // paleta Ctrl+K leem daqui, e nenhum caminho do painel é escrito à mão em outro lugar (use `caminhoDa`). Só entra o
 // que é da fase 1; revenda (F2), uso e alertas (F3) e nuvem (F4) chegam com as fases deles.
+//
+// Aqui fica a ESTRUTURA (id, caminho, ícone, permissão). O nome de cada área e de cada tela mora no dicionário
+// (`src/i18n/pt/casca.ts`, em `areas` e `telas`), que é tipado pelos ids daqui: tela nova sem nome não compila.
 import type { NomeDoIcone } from '@/components/icone';
 import type { Permissao } from '@/server/auth/papeis';
 
-export type Tela = { id: string; rotulo: string; caminho: string; icone: NomeDoIcone; permissao: Permissao };
-export type Area = { grupo: string; curto: string; icone: NomeDoIcone; descricao: string; telas: Tela[] };
+type Forma = ReadonlyArray<{ id: string; icone: NomeDoIcone; telas: ReadonlyArray<{ id: string; caminho: string; icone: NomeDoIcone; permissao?: Permissao }> }>;
 
 // Toda tela daqui tem página própria; endereço que não é de nenhuma cai em `[...tela]`, que responde 404 na casca.
-const tela = (id: string, rotulo: string, caminho: string, icone: NomeDoIcone, permissao: Permissao = 'painel.ver'): Tela => ({ id, rotulo, caminho, icone, permissao });
-
-export const AREAS: Area[] = [
+const ESTRUTURA = [
   {
-    grupo: 'Operação',
-    curto: 'Operação',
+    id: 'operacao',
     icone: 'grid',
-    descricao: 'O tráfego agora e por onde ele passa',
-    telas: [tela('overview', 'Visão geral', '/', 'grid'), tela('requests', 'Requisições', '/requisicoes', 'list', 'requisicoes.ver'), tela('simulator', 'Simulador de rota', '/simulador', 'flask')],
-  },
-  {
-    grupo: 'Roteamento',
-    curto: 'Rotas',
-    icone: 'workflow',
-    descricao: 'Contas, combos e as regras de escolha',
     telas: [
-      tela('providers', 'Provedores e contas', '/provedores', 'plug'),
-      tela('pools', 'Pools de contas', '/pools', 'layers'),
-      tela('combos', 'Combos', '/combos', 'workflow'),
-      tela('models', 'Modelos', '/modelos', 'box'),
-      tela('rules', 'Regras', '/regras', 'split'),
+      { id: 'overview', caminho: '/', icone: 'grid' },
+      { id: 'requests', caminho: '/requisicoes', icone: 'list', permissao: 'requisicoes.ver' },
+      { id: 'simulator', caminho: '/simulador', icone: 'flask' },
     ],
   },
   {
-    grupo: 'Acesso',
-    curto: 'Acesso',
+    id: 'roteamento',
+    icone: 'workflow',
+    telas: [
+      { id: 'providers', caminho: '/provedores', icone: 'plug' },
+      { id: 'pools', caminho: '/pools', icone: 'layers' },
+      { id: 'combos', caminho: '/combos', icone: 'workflow' },
+      { id: 'models', caminho: '/modelos', icone: 'box' },
+      { id: 'rules', caminho: '/regras', icone: 'split' },
+    ],
+  },
+  {
+    id: 'acesso',
     icone: 'key',
-    descricao: 'Quem pode usar o roteador e como',
-    telas: [tela('keys', 'Chaves de API', '/chaves', 'key'), tela('integrations', 'Integrações', '/integracoes', 'terminal'), tela('endpoint', 'Endpoint', '/endpoint', 'globe')],
+    telas: [
+      { id: 'keys', caminho: '/chaves', icone: 'key' },
+      { id: 'integrations', caminho: '/integracoes', icone: 'terminal' },
+      { id: 'endpoint', caminho: '/endpoint', icone: 'globe' },
+    ],
   },
   {
-    grupo: 'Observação',
-    curto: 'Saúde',
+    id: 'observacao',
     icone: 'activity',
-    descricao: 'Circuitos, esperas e o estado de cada conta',
-    telas: [tela('health', 'Saúde', '/saude', 'activity')],
+    telas: [{ id: 'health', caminho: '/saude', icone: 'activity' }],
   },
   {
-    grupo: 'Sistema',
-    curto: 'Sistema',
+    id: 'sistema',
     icone: 'settings',
-    descricao: 'Segurança e preferências',
-    telas: [tela('security', 'Segurança da conta', '/seguranca', 'shield'), tela('settings', 'Configurações', '/configuracoes', 'settings', 'configuracoes.editar')],
+    telas: [
+      { id: 'security', caminho: '/seguranca', icone: 'shield' },
+      { id: 'settings', caminho: '/configuracoes', icone: 'settings', permissao: 'configuracoes.editar' },
+    ],
   },
-];
+] as const satisfies Forma;
+
+export type IdDaArea = (typeof ESTRUTURA)[number]['id'];
+export type IdDaTela = (typeof ESTRUTURA)[number]['telas'][number]['id'];
+export type Tela = { id: IdDaTela; caminho: string; icone: NomeDoIcone; permissao: Permissao };
+export type Area = { id: IdDaArea; icone: NomeDoIcone; telas: Tela[] };
+
+export const AREAS: Area[] = ESTRUTURA.map((a) => ({ id: a.id, icone: a.icone, telas: a.telas.map((t): Tela => ({ id: t.id, caminho: t.caminho, icone: t.icone, permissao: 'permissao' in t ? t.permissao : 'painel.ver' })) }));
 
 export const TELAS = AREAS.flatMap((a) => a.telas);
 
-export function caminhoDa(id: string): string {
+export function caminhoDa(id: IdDaTela): string {
   const t = TELAS.find((x) => x.id === id);
   if (!t) throw new Error(`tela desconhecida: ${id}`);
   return t.caminho;

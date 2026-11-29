@@ -1,14 +1,13 @@
 // Os 5 papéis do painel e o que cada um pode (fonte: `registry.roles` do protótipo). Fonte única: telas, ações do
 // servidor e menu perguntam aqui; ninguém compara `role === 'admin'` solto.
 import type { Papel } from '@/generated/prisma/client';
+import { papeis } from '@/i18n/pt/papeis';
 
-export const PAPEIS: Record<Papel, { rotulo: string; descricao: string }> = {
-  owner: { rotulo: 'Proprietário', descricao: 'Tudo, inclusive cofre, equipe e exclusão da instância.' },
-  admin: { rotulo: 'Administrador', descricao: 'Provedores, combos, chaves e configurações. Sem acesso ao cofre.' },
-  finance: { rotulo: 'Financeiro', descricao: 'Revenda e cobrança: clientes, preços, planos e faturas. Não mexe em roteamento nem no cofre.' },
-  operator: { rotulo: 'Operador', descricao: 'Pausa contas, reinicia circuitos, vê requisições. Não cria chaves.' },
-  viewer: { rotulo: 'Leitor', descricao: 'Só consulta painéis e uso, sem ver conteúdo de requisições.' },
-};
+/**
+ * Nome e descrição em pt-BR, para o que ainda não foi traduzido e para o que é gravado (auditoria). A tela usa o
+ * dicionário (`textosDosPapeis`, de `src/i18n/papeis.ts`), no idioma de quem olha.
+ */
+export const PAPEIS: Record<Papel, { rotulo: string; descricao: string }> = papeis;
 
 export const PERMISSOES = [
   'painel.ver',
