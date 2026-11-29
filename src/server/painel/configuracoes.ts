@@ -2,7 +2,7 @@
 // em `Settings.data` (forma em `esquemaConfiguracao`, do motor); gravar mescla só a parte editada, audita antes/depois e
 // invalida a foto do proxy (o executor lê os padrões dela). Só aparece aqui o que tem efeito de verdade.
 import { z } from 'zod';
-import { esquemaConfiguracao, esquemaEstrategia, type Configuracao } from '@/engine/esquemas';
+import { esquemaConfiguracao, esquemaEstrategia, esquemaTempoLimiteS, type Configuracao } from '@/engine/esquemas';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 import { invalidarFoto } from '@/server/foto';
@@ -27,7 +27,7 @@ export type Geral = z.infer<typeof esquemaGeral>;
 
 export const esquemaPadroes = z.object({
   estrategia: esquemaEstrategia,
-  timeoutS: z.number().int().min(5, 'tempo limite entre 5 e 1800 s').max(1800, 'tempo limite entre 5 e 1800 s'),
+  timeoutS: esquemaTempoLimiteS,
   esperaMaximaMin: z.number().int().min(1, 'espera máxima entre 1 e 10080 min').max(10_080, 'espera máxima entre 1 e 10080 min'),
   keepAliveS: z.number().int().min(5, 'keep-alive entre 5 e 120 s').max(120, 'keep-alive entre 5 e 120 s'),
 });

@@ -9,6 +9,7 @@ import { Icone } from '@/components/icone';
 import { Interruptor } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { TEMPO_LIMITE_S } from '@/engine/limites';
 import { contaPadraoDoTeste } from '@/lib/conta-do-teste';
 import { tokens } from '@/lib/formato';
 import { ESTRATEGIA } from '@/lib/rotulos';
@@ -224,7 +225,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                 <label htmlFor="p-timeout">
                   Tempo limite (s) <span className="field__req">*</span>
                 </label>
-                <input className="input" id="p-timeout" name="timeoutS" type="number" min={5} max={600} step={1} required defaultValue={provedor.timeoutS} />
+                <input className="input" id="p-timeout" name="timeoutS" type="number" min={TEMPO_LIMITE_S.min} max={TEMPO_LIMITE_S.max} step={1} required defaultValue={provedor.timeoutS} />
                 <span className="field__hint">Até a resposta começar a chegar.</span>
               </div>
               <div className="field">
