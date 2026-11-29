@@ -4,11 +4,14 @@
 import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { CodigosDeRecuperacao, ConfirmarAutenticador } from '@/components/autenticador';
-import { Lampada } from '@/components/pecas';
 import { semResposta, tentar, useEnvio } from '@/components/envio';
+import { Lampada } from '@/components/pecas';
 import { useResultado, type Resultado } from '@/components/resultado';
+import { useTextos } from '@/i18n/cliente';
+import { textosDoLogin } from '@/i18n/login';
+import { rico } from '@/i18n/rico';
 import { authCliente } from '@/lib/auth-cliente';
-import { NIVEIS, nivelDaSenha, problemaDaSenha, TAMANHO_MINIMO } from '@/lib/senha';
+import { LAMPADA_DO_NIVEL, nivelDaSenha, problemaDaSenha, TAMANHO_MINIMO } from '@/lib/senha';
 import { tokenDoFragmento } from '@/lib/url';
 import { criarInstancia } from './acoes';
 
@@ -26,20 +29,22 @@ function esquecerTokenDoLink() {
 }
 
 export function MedidorDeSenha({ senha, email }: { senha: string; email: string }) {
+  const t = useTextos(textosDoLogin).senha;
   const nivel = nivelDaSenha(senha, email);
-  const n = NIVEIS[nivel] ?? NIVEIS[0];
   return (
     <div className="pw-meter" aria-live="polite">
       <span className="pw-meter__bar">
-        <i style={{ width: senha ? `${(nivel + 1) * 20}%` : 0, background: `var(--${n.lampada})` }} />
+        <i style={{ width: senha ? `${(nivel + 1) * 20}%` : 0, background: `var(--${LAMPADA_DO_NIVEL[nivel] ?? LAMPADA_DO_NIVEL[0]})` }} />
       </span>
-      <span className="t-xs">{senha ? n.rotulo : `Mínimo de ${TAMANHO_MINIMO} caracteres`}</span>
+      <span className="t-xs">{senha ? (t.niveis[nivel] ?? t.niveis[0]) : t.minimo}</span>
     </div>
   );
 }
 
 export function FormularioDePrimeiroAcesso() {
   const { mostrar, conferir } = useResultado();
+  const textos = useTextos(textosDoLogin);
+  const t = textos.primeiroAcesso;
   const roteador = useRouter();
   const irParaOPainel = () => {
     roteador.replace('/');
@@ -56,22 +61,23 @@ export function FormularioDePrimeiroAcesso() {
     e.preventDefault();
     const form = e.currentTarget;
     const campoSenha = form.elements.namedItem('password') as HTMLInputElement;
-    campoSenha.setCustomValidity(problemaDaSenha(campoSenha.value, email) ?? '');
+    const problema = problemaDaSenha(campoSenha.value, email);
+    campoSenha.setCustomValidity(problema ? textos.recusas[problema] : '');
     if (!conferir(form)) return;
     const dados = new FormData(form);
     // Três chamadas em sequência (criar, abrir a sessão, gerar o autenticador): a primeira que não der certo devolve o
     // que mostrar, e o botão volta ao normal em qualquer saída, inclusive se o servidor não responder.
     const r = await chamar(async (): Promise<Resultado | Protecao> => {
       const desfecho = await criarInstancia({ token: String(dados.get('token')), nome: String(dados.get('name')), email: String(dados.get('email')), senha: String(dados.get('password')) });
-      if (!desfecho.ok) return { ok: false, titulo: 'Não foi possível criar a instância', mensagem: desfecho.mensagem };
+      if (!desfecho.ok) return { ok: false, titulo: t.naoCriou, mensagem: desfecho.mensagem };
       // Abre a sessão pela API (não pela ação do servidor: ver acoes.ts) e gera o segredo e os 10 códigos. O 2FA só
       // liga quando o primeiro código for confirmado.
       const senhaDigitada = String(dados.get('password'));
       const entrada = await authCliente.signIn.email({ email: String(dados.get('email')).trim().toLowerCase(), password: senhaDigitada });
-      if (entrada.error) return { ok: false, titulo: 'Conta criada, mas a sessão não abriu', mensagem: 'Entre pela tela de entrada com o e-mail e a senha que você acabou de criar.' };
+      if (entrada.error) return { ok: false, titulo: textos.protecao.semSessao, mensagem: t.semSessaoTexto };
       const { data, error } = await authCliente.twoFactor.enable({ password: senhaDigitada });
       if (error || !data || !('totpURI' in data)) {
-        return { ok: false, titulo: 'Conta criada; falta a verificação em duas etapas', mensagem: 'Não consegui gerar o autenticador agora. Entre no painel e ligue em Segurança da conta.', botao: 'Entendi' };
+        return { ok: false, titulo: textos.protecao.semAutenticador, mensagem: textos.protecao.semAutenticadorTexto, botao: textos.protecao.entendi };
       }
       return { totpURI: data.totpURI, codigos: data.backupCodes };
     });
@@ -87,81 +93,49 @@ export function FormularioDePrimeiroAcesso() {
       return false;
     }
     if (r.error) {
-      mostrar({ ok: false, titulo: 'Código incorreto', mensagem: 'Confira o relógio do celular: o código muda a cada 30 segundos.' });
+      mostrar({ ok: false, titulo: textos.codigo.incorreto, mensagem: textos.codigo.incorretoTexto });
       return false;
     }
     irParaOPainel();
     return true;
   }
 
-  if (passo === 'codigos' && protecao) {
-    return (
-      <>
-        <header className="auth__head">
-          <span className="t-label">Quase lá</span>
-          <h2>Guarde os códigos de recuperação</h2>
-          <p>Se você perder o celular do autenticador, cada código entra uma vez. Eles não aparecem de novo.</p>
-        </header>
-        <CodigosDeRecuperacao codigos={protecao.codigos} aoContinuar={() => setPasso('autenticador')} />
-      </>
-    );
-  }
-
-  if (passo === 'autenticador' && protecao) {
-    return (
-      <>
-        <header className="auth__head">
-          <span className="t-label">Último passo</span>
-          <h2>App autenticador</h2>
-          <p>Leia o QR com o app (Google Authenticator, 1Password, Aegis…) e digite o código que ele mostrar.</p>
-        </header>
-        <ConfirmarAutenticador totpURI={protecao.totpURI} aoConfirmar={confirmar} rotuloDoBotao="Ativar e entrar no painel" />
-        <p className="auth__switch">
-          <button type="button" className="link" onClick={irParaOPainel}>
-            Fazer depois
-          </button>{' '}
-          (dá para ligar em Segurança da conta)
-        </p>
-      </>
-    );
-  }
+  if (passo !== 'conta' && protecao) return <PassosDeProtecao passo={passo} protecao={protecao} aoAvancar={() => setPasso('autenticador')} aoConfirmar={confirmar} aoPular={irParaOPainel} />;
 
   return (
     <>
       <header className="auth__head">
-        <span className="t-label">Primeira execução</span>
-        <h2>Criar a conta do proprietário</h2>
-        <p>Não existe senha padrão: a primeira conta é sua.</p>
+        <span className="t-label">{t.sobretitulo}</span>
+        <h2>{t.titulo}</h2>
+        <p>{t.texto}</p>
       </header>
       <form className="form" noValidate onSubmit={criar}>
         {tokenDoLink ? (
           <p className="setup-token">
             <Lampada tipo="go" />
-            <span>Token de primeiro acesso veio no link.</span>
+            <span>{t.tokenNoLink}</span>
             <input type="hidden" name="token" value={tokenDoLink} />
             <button type="button" className="link" onClick={esquecerTokenDoLink}>
-              Digitar outro
+              {t.digitarOutro}
             </button>
           </p>
         ) : (
           <div className="field">
-            <label htmlFor="s-token">Token de primeiro acesso</label>
+            <label htmlFor="s-token">{t.token}</label>
             <input className="input input--mono" id="s-token" name="token" required autoComplete="off" spellCheck={false} />
-            <span className="field__hint">
-              Prova que você tem acesso ao servidor. Sai pronto, num link, no fim do deploy e no log da app.
-            </span>
+            <span className="field__hint">{t.tokenDica}</span>
           </div>
         )}
         <div className="field">
-          <label htmlFor="s-name">Seu nome</label>
+          <label htmlFor="s-name">{t.nome}</label>
           <input className="input" id="s-name" name="name" required minLength={2} autoComplete="name" />
         </div>
         <div className="field">
-          <label htmlFor="s-email">E-mail</label>
+          <label htmlFor="s-email">{t.email}</label>
           <input className="input" id="s-email" name="email" type="email" required autoComplete="email" onChange={(e) => setEmail(e.currentTarget.value)} />
         </div>
         <div className="field">
-          <label htmlFor="s-pass">Senha do painel</label>
+          <label htmlFor="s-pass">{t.senha}</label>
           <input
             className="input"
             id="s-pass"
@@ -181,16 +155,59 @@ export function FormularioDePrimeiroAcesso() {
           {enviando ? (
             <>
               <span className="spinner" aria-hidden="true" />
-              Criando…
+              {t.criando}
             </>
           ) : (
-            'Criar conta e continuar'
+            t.criar
           )}
         </button>
-        <p className="field__hint">
-          Depois: códigos de recuperação e app autenticador. Guarde uma cópia da <code>MR_MASTER_KEY</code> fora do servidor: sem ela, o cofre não abre.
-        </p>
+        <p className="field__hint">{rico(t.depois)}</p>
       </form>
+    </>
+  );
+}
+
+/** Os dois passos depois de criar a conta, iguais no primeiro acesso e no convite: guardar os códigos e ligar o app. */
+export function PassosDeProtecao({
+  passo,
+  protecao,
+  aoAvancar,
+  aoConfirmar,
+  aoPular,
+}: {
+  passo: 'codigos' | 'autenticador';
+  protecao: Protecao;
+  aoAvancar: () => void;
+  aoConfirmar: (codigo: string) => Promise<boolean>;
+  aoPular: () => void;
+}) {
+  const t = useTextos(textosDoLogin).protecao;
+  if (passo === 'codigos') {
+    return (
+      <>
+        <header className="auth__head">
+          <span className="t-label">{t.quaseLa}</span>
+          <h2>{t.guarde}</h2>
+          <p>{t.guardeTexto}</p>
+        </header>
+        <CodigosDeRecuperacao codigos={protecao.codigos} aoContinuar={aoAvancar} />
+      </>
+    );
+  }
+  return (
+    <>
+      <header className="auth__head">
+        <span className="t-label">{t.ultimoPasso}</span>
+        <h2>{t.app}</h2>
+        <p>{t.appTexto}</p>
+      </header>
+      <ConfirmarAutenticador totpURI={protecao.totpURI} aoConfirmar={aoConfirmar} rotuloDoBotao={t.ativar} />
+      <p className="auth__switch">
+        <button type="button" className="link" onClick={aoPular}>
+          {t.depois}
+        </button>{' '}
+        {t.depoisTexto}
+      </p>
     </>
   );
 }

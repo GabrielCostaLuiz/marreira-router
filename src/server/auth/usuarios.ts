@@ -3,12 +3,25 @@
 // better-auth, então o login dele confere sem adaptação.
 import { randomUUID } from 'node:crypto';
 import type { Papel } from '@/generated/prisma/client';
+import { login, type CodigoDeRecusa } from '@/i18n/pt/login';
 import { problemaDaSenha } from '@/lib/senha';
 import { db } from '@/server/db';
 import { auth } from './index';
 
-export class DadoRecusado extends Error {}
+/**
+ * Dado que a pessoa mandou e o servidor recusa. Leva o CÓDIGO do motivo: a ação monta o texto no idioma de quem pediu
+ * (`recusas`, em `src/i18n/pt/login.ts`). `message` fica em pt-BR, para o log e para quem roda um script.
+ */
+export class DadoRecusado extends Error {
+  constructor(
+    readonly codigo: CodigoDeRecusa,
+    mensagem: string = recusas[codigo],
+  ) {
+    super(mensagem);
+  }
+}
 
+const { recusas } = login;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type NovoUsuario = { nome: string; email: string; senha: string; papel: Papel };
@@ -21,9 +34,14 @@ export type NovoUsuario = { nome: string; email: string; senha: string; papel: P
 export function validarNovoUsuario(u: NovoUsuario, opcoes: { semReguaDeForca?: boolean } = {}): NovoUsuario {
   const nome = u.nome.trim();
   const email = u.email.trim().toLowerCase();
-  if (nome.length < 2) throw new DadoRecusado('Informe o nome.');
-  if (!EMAIL.test(email)) throw new DadoRecusado('Informe um e-mail válido.');
-  const problema = opcoes.semReguaDeForca ? (u.senha.length < 8 ? 'Use pelo menos 8 caracteres.' : null) : problemaDaSenha(u.senha, email);
+  if (nome.length < 2) throw new DadoRecusado('nome');
+  if (!EMAIL.test(email)) throw new DadoRecusado('email');
+  if (opcoes.semReguaDeForca) {
+    // Só o seed de desenvolvimento passa por aqui: a mensagem é para quem roda o script.
+    if (u.senha.length < 8) throw new DadoRecusado('senhaCurta', 'Use pelo menos 8 caracteres.');
+    return { ...u, nome, email };
+  }
+  const problema = problemaDaSenha(u.senha, email);
   if (problema) throw new DadoRecusado(problema);
   return { ...u, nome, email };
 }
@@ -43,7 +61,7 @@ export async function criarUsuarioComSenha(
   const id = randomUUID();
   await db().$transaction(async (tx) => {
     if (dentroDe) await dentroDe(tx);
-    if (await tx.user.findUnique({ where: { email: u.email }, select: { id: true } })) throw new DadoRecusado('Já existe um usuário com este e-mail.');
+    if (await tx.user.findUnique({ where: { email: u.email }, select: { id: true } })) throw new DadoRecusado('emailEmUso');
     await tx.user.create({ data: { id, name: u.nome, email: u.email, emailVerified: true, role: u.papel } });
     await tx.authAccount.create({ data: { id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: hash } });
   });

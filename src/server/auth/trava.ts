@@ -3,16 +3,14 @@
 // entrando, para que alguém errando de propósito não tranque o dono do lado de fora.
 import { APIError } from 'better-auth/api';
 import { esquemaConfiguracao } from '@/engine/esquemas';
+import { textosDoLogin } from '@/i18n/login';
+import { formatoDoPedido, textosDe } from '@/i18n/servidor';
 import { logDaArea } from '@/lib/log';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
 
 const log = logDaArea('login');
 export const MINUTOS_DE_TRAVA = 15;
-
-function hora(d: Date, fuso: string): string {
-  return new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, hour: '2-digit', minute: '2-digit' }).format(d);
-}
 
 async function configuracao() {
   const linha = await db().settings.findUnique({ where: { id: 1 } });
@@ -25,10 +23,9 @@ export async function conferirTravaAntesDoLogin(email: string, agora = new Date(
   const usuario = await db().user.findUnique({ where: { email: normalizar(email) }, select: { lockedUntil: true } });
   if (usuario?.lockedUntil && usuario.lockedUntil > agora) {
     const { prefs } = await configuracao();
-    throw new APIError('FORBIDDEN', {
-      code: 'CONTA_TRAVADA',
-      message: `Conta travada por senhas erradas até ${hora(usuario.lockedUntil, prefs.tz)}. Entre com a chave de acesso ou espere.`,
-    });
+    // No idioma de quem está tentando entrar, com a hora no fuso da instância.
+    const [t, formato] = await Promise.all([textosDe(textosDoLogin), formatoDoPedido()]);
+    throw new APIError('FORBIDDEN', { code: 'CONTA_TRAVADA', message: t.contaTravadaAte(formato.noFuso(prefs.tz).hm(usuario.lockedUntil)) });
   }
 }
 

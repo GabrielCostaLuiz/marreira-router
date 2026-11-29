@@ -47,11 +47,11 @@ function tokenConfere(informado: string): boolean {
 }
 
 export async function criarProprietario(dados: { token: string; nome: string; email: string; senha: string; ip?: string | null }): Promise<{ id: string }> {
-  if (!tokenConfere(dados.token)) throw new DadoRecusado('Token de primeiro acesso inválido. Se a app reiniciou, ele mudou: pegue o link novo no fim do deploy ou no log da app.');
+  if (!tokenConfere(dados.token)) throw new DadoRecusado('tokenInvalido');
   const criado = await criarUsuarioComSenha({ nome: dados.nome, email: dados.email, senha: dados.senha, papel: 'owner' }, async (tx) => {
     // Trava da transação: dois envios ao mesmo tempo não criam dois proprietários.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7311)`;
-    if ((await tx.user.count()) > 0) throw new DadoRecusado('Esta instância já foi configurada. Entre com a sua conta.');
+    if ((await tx.user.count()) > 0) throw new DadoRecusado('jaConfigurada');
   });
   global.__mrTokenDePrimeiroAcesso = null;
   await auditar({ atorId: criado.id, atorNome: dados.nome.trim(), acao: 'instancia.criada', alvo: dados.email.trim().toLowerCase(), detalhe: 'proprietário criado no primeiro acesso', ip: dados.ip ?? null });

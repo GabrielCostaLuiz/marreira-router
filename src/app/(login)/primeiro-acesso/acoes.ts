@@ -3,7 +3,8 @@
 // API de login: se esta ação gravasse o cookie, o Next renderizaria a página de novo, ela veria que já existe usuário
 // e redirecionaria, e o fluxo perderia os passos seguintes (códigos de recuperação e autenticador). Visto na tela.
 import { headers } from 'next/headers';
-import { idiomaDoPedido } from '@/i18n/servidor';
+import { textosDoLogin } from '@/i18n/login';
+import { idiomaDoPedido, textosDe } from '@/i18n/servidor';
 import { logDaArea } from '@/lib/log';
 import { criarProprietario } from '@/server/auth/primeiro-acesso';
 import { DadoRecusado } from '@/server/auth/usuarios';
@@ -26,8 +27,10 @@ export async function criarInstancia(dados: { token: string; nome: string; email
     }
     return { ok: true };
   } catch (erro) {
-    if (erro instanceof DadoRecusado) return { ok: false, mensagem: erro.message };
+    // O motivo volta no idioma de quem pediu (o `message` do erro é sempre pt-BR, para o log).
+    const { recusas } = await textosDe(textosDoLogin);
+    if (erro instanceof DadoRecusado) return { ok: false, mensagem: recusas[erro.codigo] };
     log.error({ erro: (erro as Error).message }, 'falha ao criar o proprietário');
-    return { ok: false, mensagem: 'Falha interna ao criar a conta. Veja o log do servidor.' };
+    return { ok: false, mensagem: recusas.falhaNoPrimeiroAcesso };
   }
 }

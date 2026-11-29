@@ -3,9 +3,11 @@
 // pelo CLIENTE depois, como no primeiro acesso: o cookie gravado numa ação faria o Next renderizar a página de novo, e o
 // convite, já usado, sumiria antes dos passos de proteção.
 import { headers } from 'next/headers';
+import { textosDoLogin } from '@/i18n/login';
+import { textosDosPapeis } from '@/i18n/papeis';
+import { textosDe } from '@/i18n/servidor';
 import { logDaArea } from '@/lib/log';
 import { DadoRecusado } from '@/server/auth/usuarios';
-import { PAPEIS } from '@/server/auth/papeis';
 import { aceitarConvite, conviteDoToken } from '@/server/painel/equipe';
 import { ipDoCliente, saltosDeProxy } from '@/server/proxy/pedido-http';
 
@@ -18,7 +20,9 @@ export type ConviteLido = { nome: string; email: string; papel: string; descrica
 /** O convite do link (`/convite#token=…`): o token vem do fragmento, que só o navegador lê. `null` = não vale mais. */
 export async function acaoLerConvite(token: string): Promise<ConviteLido | null> {
   const convite = await conviteDoToken(String(token));
-  return convite ? { nome: convite.nome, email: convite.email, papel: PAPEIS[convite.papel].rotulo, descricaoDoPapel: PAPEIS[convite.papel].descricao } : null;
+  if (!convite) return null;
+  const papel = (await textosDe(textosDosPapeis))[convite.papel];
+  return { nome: convite.nome, email: convite.email, papel: papel.rotulo, descricaoDoPapel: papel.descricao };
 }
 
 export async function acaoAceitarConvite(token: string, senha: string): Promise<Desfecho> {
@@ -26,8 +30,9 @@ export async function acaoAceitarConvite(token: string, senha: string): Promise<
     const r = await aceitarConvite({ token: String(token), senha: String(senha), ip: ipDoCliente(await headers(), saltosDeProxy()) });
     return { ok: true, email: r.email };
   } catch (erro) {
-    if (erro instanceof DadoRecusado) return { ok: false, mensagem: erro.message };
+    const { recusas } = await textosDe(textosDoLogin);
+    if (erro instanceof DadoRecusado) return { ok: false, mensagem: recusas[erro.codigo] };
     log.error({ erro: (erro as Error).message }, 'falha ao aceitar convite');
-    return { ok: false, mensagem: 'Falha interna ao criar a conta. Tente de novo em instantes.' };
+    return { ok: false, mensagem: recusas.falhaNoConvite };
   }
 }
