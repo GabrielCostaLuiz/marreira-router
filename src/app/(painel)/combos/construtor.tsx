@@ -13,10 +13,11 @@ import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
 import { opcoesDoMapa, type FontesDeModelo } from '@/components/seletor-lista';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
-import { plural } from '@/lib/formato';
-import { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } from '@/lib/rotulos';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
-import { useTextos } from '@/i18n/cliente';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
+import { textosDosCombos } from '@/i18n/combos';
+import { textosComuns } from '@/i18n/comum';
+import { rico } from '@/i18n/rico';
 import { seloDoProvedor } from '@/lib/selos';
 import type { DadosDoConstrutor, EstagioDoCombo, FormularioDoCombo } from '@/server/painel/combos';
 import { acaoCriarCombo, acaoEditarCombo, acaoExcluirCombo } from './acoes';
@@ -25,13 +26,8 @@ import { leitorDoConstrutor, type Ajuste, type Alvo } from './alvo';
 /** `ajuste`: o alvo que mudou sozinho ao trocar o modelo, para a linha avisar. Só da tela: não vai ao servidor. */
 type Estagio = EstagioDoCombo & { chave: number; ajuste?: Ajuste | null };
 
-const ALVOS: Array<[Alvo['type'], string]> = [
-  ['pool', 'Pool'],
-  ['accounts', 'Contas escolhidas'],
-  ['provider', 'Provedor inteiro'],
-];
+const TIPOS_DE_ALVO: Array<Alvo['type']> = ['pool', 'accounts', 'provider'];
 const ATENDENDO = new Set(['ok', 'warn']);
-const PORTOES = Object.keys(PORTAO) as Array<keyof typeof PORTAO>;
 
 export function ConstrutorDeCombo({
   dados,
@@ -45,6 +41,11 @@ export function ConstrutorDeCombo({
   podeEditar: boolean;
 }) {
   const cabecalhos = useTextos(textosDosCabecalhos);
+  const t = useTextos(textosDosCombos);
+  const c = useTextos(textosComuns);
+  const { plural } = useFormato();
+  const { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } = useRotulos();
+  const PORTOES = Object.keys(PORTAO) as Array<keyof typeof PORTAO>;
   const roteador = useRouter();
   const { mostrar, conferir, confirmar, avisar } = useResultado();
   const [nome, setNome] = useState(inicial?.nome ?? '');
@@ -114,11 +115,13 @@ export function ConstrutorDeCombo({
   }
 
   function avisoDoAjuste({ de, para }: Ajuste, modelo: string) {
-    const origem = de.type === 'pool' ? `O pool ${leitor.pool(de.id)?.nome ?? de.id} não tem conta que sirva` : de.type === 'provider' ? `O provedor ${leitor.provedor(de.id)?.nome ?? de.id} não serve` : 'As contas escolhidas não servem';
-    const destino = para.type === 'pool' ? `o pool ${leitor.pool(para.id)?.nome ?? para.id}` : para.type === 'provider' ? `o provedor ${leitor.provedor(para.id)?.nome ?? para.id}` : `as contas de ${contas.get(para.ids[0] ?? '')?.provedorNome ?? 'quem serve'}`;
+    const a = t.alvo.ajuste;
+    const origem = de.type === 'pool' ? a.origemPool(leitor.pool(de.id)?.nome ?? de.id) : de.type === 'provider' ? a.origemProvedor(leitor.provedor(de.id)?.nome ?? de.id) : a.origemContas;
+    const destino = para.type === 'pool' ? a.destinoPool(leitor.pool(para.id)?.nome ?? para.id) : para.type === 'provider' ? a.destinoProvedor(leitor.provedor(para.id)?.nome ?? para.id) : a.destinoContas(contas.get(para.ids[0] ?? '')?.provedorNome ?? a.quemServe);
     return (
       <>
-        {origem} <code>{modelo}</code>: o estágio passou para {destino}. Troque se preferir outro.
+        {origem} <code>{modelo}</code>
+        {a.depois(destino)}
       </>
     );
   }
@@ -143,23 +146,18 @@ export function ConstrutorDeCombo({
     if (sem.length) {
       return mostrar({
         ok: false,
-        titulo: 'Há estágio sem conta válida',
-        mensagem: `${sem.length === 1 ? 'O estágio' : 'Os estágios'} ${sem.map((x) => x.i + 1).join(', ')} não ${sem.length === 1 ? 'tem' : 'têm'} nenhuma conta que sirva o modelo escolhido. Troque o modelo ou o alvo.`,
-        itens: sem.map((x) => ({ rotulo: `Estágio ${x.i + 1} · ${x.e.modelo}`, elemento: document.getElementById(`modelo-${x.e.chave}`) ?? undefined })),
+        titulo: t.gravacao.semContaValida,
+        mensagem: t.gravacao.semContaValidaTexto(sem.length, sem.map((x) => x.i + 1).join(', ')),
+        itens: sem.map((x) => ({ rotulo: `${t.estagio.titulo(x.i + 1)} · ${x.e.modelo}`, elemento: document.getElementById(`modelo-${x.e.chave}`) ?? undefined })),
       });
     }
     const corpo: FormularioDoCombo = { nome: nome.trim(), descricao: descricao.trim(), ativo, estagios: estagios.map((e) => ({ modelo: e.modelo, alvo: e.alvo, estrategia: e.estrategia, avancaEm: e.avancaEm, timeoutS: e.timeoutS, tentativas: e.tentativas, sticky: e.sticky })) };
     const r = await chamar(async () => inicial ? await acaoEditarCombo(inicial.nome, corpo) : await acaoCriarCombo(corpo));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
     mostrar({
       ok: true,
-      titulo: inicial ? 'Combo salvo' : 'Combo criado',
-      mensagem: (
-        <>
-          <code>{r.dados.id}</code> tem {plural(estagios.length, 'estágio', 'estágios')}.{' '}
-          {inicial ? 'As próximas requisições já seguem a linha nova.' : 'Libere-o nas chaves que devem usá-lo (Modelos e combos, na tela da chave).'}
-        </>
-      ),
+      titulo: inicial ? t.gravacao.salvo : t.gravacao.criado,
+      mensagem: rico((inicial ? t.gravacao.resumoSalvo : t.gravacao.resumoCriado)(r.dados.id, plural(estagios.length, ...c.plural.estagio))),
     });
     if (!inicial || r.dados.id !== inicial.nome) roteador.replace(`/combos/${encodeURIComponent(r.dados.id)}`);
     roteador.refresh();
@@ -168,37 +166,35 @@ export function ConstrutorDeCombo({
   async function excluir() {
     if (!inicial) return;
     const sim = await confirmar({
-      titulo: `Excluir o combo ${inicial.nome}?`,
-      mensagem: chavesQueUsam.length
-        ? `Ele está liberado em ${plural(chavesQueUsam.length, 'chave', 'chaves')} (${chavesQueUsam.join(', ')}). Elas deixam de enxergá-lo, e chamadas a ele passam a receber 404.`
-        : 'Chamadas a ele passam a receber 404. Não dá para desfazer.',
-      rotulo: 'Excluir combo',
+      titulo: t.exclusao.pergunta(inicial.nome),
+      mensagem: chavesQueUsam.length ? t.exclusao.emChaves(plural(chavesQueUsam.length, ...c.plural.chave), chavesQueUsam.join(', ')) : t.exclusao.semChaves,
+      rotulo: t.exclusao.botao,
       perigo: true,
       digitar: inicial.nome,
     });
     if (!sim) return;
     const r = await tentar(() => acaoExcluirCombo(inicial.nome));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível excluir', mensagem: r.mensagem });
-    avisar(`Combo ${inicial.nome} excluído`);
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelExcluir, mensagem: r.mensagem });
+    avisar(t.exclusao.excluido(inicial.nome));
     roteador.push('/combos');
   }
 
   if (!dados.provedores.length) {
-    return <Vazio icone="plug" titulo="Nenhum provedor conectado" texto="Um estágio precisa de contas que sirvam o modelo. Conecte um provedor antes de montar o combo." />;
+    return <Vazio icone="plug" titulo={t.semProvedor.titulo} texto={t.semProvedor.texto} />;
   }
 
-  const nomeMostrado = nome.trim() || 'nome-do-combo';
+  const nomeMostrado = nome.trim() || t.comoChamar.nomeEmBranco;
 
   return (
     <div className="stack-6">
       <CabecalhoDaPagina
         {...cabecalhos.combo}
-        titulo={inicial ? `Combo ${inicial.nome}` : cabecalhos.combo.titulo}
+        titulo={inicial ? t.titulo(inicial.nome) : cabecalhos.combo.titulo}
         acoes={
           podeEditar ? (
             <button className="btn btn--primary" form="combo-form" type="submit" disabled={enviando}>
               <Icone nome="check" />
-              {enviando ? 'Salvando…' : 'Salvar combo'}
+              {enviando ? c.salvando : t.salvar}
             </button>
           ) : undefined
         }
@@ -208,14 +204,14 @@ export function ConstrutorDeCombo({
           <section className="card">
             <div className="card__head">
               <div className="card__title">
-                <h2>Linha de estágios</h2>
-                <p>O roteador percorre na ordem e para no primeiro que responder.</p>
+                <h2>{t.linhaDeEstagios.titulo}</h2>
+                <p>{t.linhaDeEstagios.texto}</p>
               </div>
             </div>
             <div className="card__body">
               <div className="line-entry">
                 <span className="line-entry__dot" aria-hidden="true" />
-                <span className="t-label">Pedido chega</span>
+                <span className="t-label">{t.linhaDeEstagios.pedidoChega}</span>
                 <code>{`"model": "${nomeMostrado}"`}</code>
               </div>
               <ol className="stages">
@@ -229,24 +225,24 @@ export function ConstrutorDeCombo({
                       </span>
                       <div className="stage__card">
                         <div className="stage__head">
-                          <span className="t-label">Estágio {i + 1}</span>
+                          <span className="t-label">{t.estagio.titulo(i + 1)}</span>
                           <div className="stage__tools">
-                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Subir o estágio ${i + 1}`} disabled={i === 0} onClick={() => mover(i, -1)}>
+                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.estagio.subir(i + 1)} disabled={i === 0} onClick={() => mover(i, -1)}>
                               <Icone nome="chevron-up" />
                             </button>
-                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Descer o estágio ${i + 1}`} disabled={i === estagios.length - 1} onClick={() => mover(i, 1)}>
+                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.estagio.descer(i + 1)} disabled={i === estagios.length - 1} onClick={() => mover(i, 1)}>
                               <Icone nome="chevron-down" />
                             </button>
                             <button
                               type="button"
                               className="btn btn--ghost btn--icon btn--sm"
-                              aria-label={`Duplicar o estágio ${i + 1}`}
+                              aria-label={t.estagio.duplicar(i + 1)}
                               disabled={estagios.length >= 8}
                               onClick={() => duplicar(e, i)}
                             >
                               <Icone nome="copy" />
                             </button>
-                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Remover o estágio ${i + 1}`} disabled={estagios.length === 1} onClick={() => setEstagios((atual) => atual.filter((x) => x.chave !== e.chave))}>
+                            <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.estagio.remover(i + 1)} disabled={estagios.length === 1} onClick={() => setEstagios((atual) => atual.filter((x) => x.chave !== e.chave))}>
                               <Icone nome="trash" />
                             </button>
                           </div>
@@ -254,23 +250,23 @@ export function ConstrutorDeCombo({
                         <div className="form">
                           <div className="field">
                             <label htmlFor={`modelo-${e.chave}`}>
-                              Modelo <span className="field__req">*</span>
+                              {t.estagio.modelo} <span className="field__req">*</span>
                             </label>
                             <SeletorDeModelo id={`modelo-${e.chave}`} obrigatorio valor={e.modelo} aoMudar={(modelo) => mudar(e.chave, (x) => trocarModelo(x, modelo))} fontes={fontesDeModelo} />
                           </div>
                           <fieldset className="field">
-                            <legend className="field__label">Contas que atendem</legend>
-                            <div className="seg" role="radiogroup" aria-label={`Alvo do estágio ${i + 1}`}>
-                              {ALVOS.map(([tipo, rotulo]) => (
+                            <legend className="field__label">{t.estagio.contasQueAtendem}</legend>
+                            <div className="seg" role="radiogroup" aria-label={t.estagio.alvoDoEstagio(i + 1)}>
+                              {TIPOS_DE_ALVO.map((tipo) => (
                                 <label key={tipo}>
                                   <input type="radio" name={`alvo-${e.chave}`} checked={e.alvo.type === tipo} disabled={tipo === 'pool' && !dados.pools.length} onChange={() => mudar(e.chave, (x) => trocarTipoDoAlvo(x, tipo))} />
-                                  {rotulo}
+                                  {t.alvo.tipo[tipo]}
                                 </label>
                               ))}
                             </div>
                             {e.alvo.type === 'pool' ? (
                               <Seletor
-                                rotulo="Pool"
+                                rotulo={t.alvo.pool}
                                 valor={e.alvo.id}
                                 aoMudar={(id) => trocarAlvo(e.chave, { type: 'pool', id })}
                                 opcoes={dados.pools.map((p) => {
@@ -278,21 +274,21 @@ export function ConstrutorDeCombo({
                                   return {
                                     valor: p.id,
                                     rotulo: p.nome,
-                                    descricao: e.modelo ? `${servindo} de ${plural(p.membros.length, 'conta', 'contas')} ${servindo === 1 ? 'serve' : 'servem'} este modelo` : plural(p.membros.length, 'conta', 'contas'),
-                                    indisponivel: p.membros.length === 0 ? 'pool sem contas' : Boolean(e.modelo) && servindo === 0 && 'nenhuma conta serve este modelo',
+                                    descricao: e.modelo ? t.alvo.servem(servindo, plural(p.membros.length, ...c.plural.conta)) : plural(p.membros.length, ...c.plural.conta),
+                                    indisponivel: p.membros.length === 0 ? t.alvo.poolSemContas : Boolean(e.modelo) && servindo === 0 && t.alvo.nenhumaServe,
                                   };
                                 })}
                               />
                             ) : e.alvo.type === 'provider' ? (
                               <Seletor
-                                rotulo="Provedor"
+                                rotulo={t.alvo.provedor}
                                 valor={e.alvo.id}
                                 aoMudar={(id) => trocarAlvo(e.chave, { type: 'provider', id })}
                                 opcoes={dados.provedores.map((p) => ({
                                   valor: p.id,
                                   rotulo: p.nome,
-                                  descricao: plural(p.contas.length, 'conta', 'contas'),
-                                  indisponivel: Boolean(e.modelo) && !serve(p.id, e.modelo) ? 'não serve este modelo' : p.contas.length === 0 && 'sem conta conectada',
+                                  descricao: plural(p.contas.length, ...c.plural.conta),
+                                  indisponivel: Boolean(e.modelo) && !serve(p.id, e.modelo) ? t.alvo.naoServe : p.contas.length === 0 && t.alvo.semContaConectada,
                                 }))}
                               />
                             ) : (
@@ -327,7 +323,7 @@ export function ConstrutorDeCombo({
                                     </div>
                                   ))
                                 ) : (
-                                  <p className="t-sm t-faint">{e.modelo ? 'Nenhum provedor conectado serve este modelo.' : 'Escolha o modelo para ver as contas que o servem.'}</p>
+                                  <p className="t-sm t-faint">{e.modelo ? t.alvo.nenhumProvedorServe : t.alvo.escolhaOModelo}</p>
                                 )}
                               </div>
                             )}
@@ -343,16 +339,16 @@ export function ConstrutorDeCombo({
                           <details className="stage-detail stage-ajustes">
                             <summary>
                               <span className="stage-ajustes__titulo">
-                                <span className="t-label">Ajustes do estágio</span>
+                                <span className="t-label">{t.ajustes.titulo}</span>
                                 <span className="t-sm t-muted">
-                                  {ESTRATEGIA[e.estrategia].rotulo} · {e.timeoutS} s · {plural(e.tentativas, 'tentativa', 'tentativas')} · {e.sticky ? 'afinidade ligada' : 'sem afinidade'}
+                                  {ESTRATEGIA[e.estrategia].rotulo} · {e.timeoutS} s · {plural(e.tentativas, ...c.plural.tentativa)} · {e.sticky ? t.ajustes.afinidadeLigada : t.ajustes.semAfinidade}
                                 </span>
                               </span>
                               <Icone nome="chevron-down" />
                             </summary>
                             <div className="stage-ajustes__corpo form-grid">
                               <div className="field span-2">
-                                <label htmlFor={`estrategia-${e.chave}`}>Estratégia entre as contas</label>
+                                <label htmlFor={`estrategia-${e.chave}`}>{t.ajustes.estrategia}</label>
                                 <Seletor
                                   id={`estrategia-${e.chave}`}
                                   valor={e.estrategia}
@@ -365,7 +361,7 @@ export function ConstrutorDeCombo({
                               </div>
                               <div className="field">
                                 <label htmlFor={`timeout-${e.chave}`}>
-                                  Tempo limite (s) <span className="field__req">*</span>
+                                  {t.ajustes.tempoLimite} <span className="field__req">*</span>
                                 </label>
                                 <input
                                   className="input"
@@ -384,7 +380,7 @@ export function ConstrutorDeCombo({
                               </div>
                               <div className="field">
                                 <label htmlFor={`tentativas-${e.chave}`}>
-                                  Tentativas no estágio <span className="field__req">*</span>
+                                  {t.ajustes.tentativas} <span className="field__req">*</span>
                                 </label>
                                 <input
                                   className="input"
@@ -402,7 +398,7 @@ export function ConstrutorDeCombo({
                                 />
                               </div>
                               <div className="span-2">
-                                <Interruptor nome={`sticky-${e.chave}`} ligado={e.sticky} rotulo="Afinidade de sessão neste estágio" dica="Mantém a conversa na mesma conta enquanto ela responder." aoMudar={(v) => mudar(e.chave, (x) => ({ ...x, sticky: v }))} />
+                                <Interruptor nome={`sticky-${e.chave}`} ligado={e.sticky} rotulo={t.ajustes.afinidade} dica={t.ajustes.afinidadeDica} aoMudar={(v) => mudar(e.chave, (x) => ({ ...x, sticky: v }))} />
                               </div>
                             </div>
                           </details>
@@ -422,17 +418,17 @@ export function ConstrutorDeCombo({
                           ) : e.modelo ? (
                             <span className="badge badge--stop">
                               <Icone nome="alert" />
-                              Nenhuma conta válida neste estágio
+                              {t.estagio.nenhumaContaValida}
                             </span>
                           ) : (
                             // Estágio recém-criado: ainda não é erro, só falta o modelo.
-                            <span className="t-sm t-faint">Escolha o modelo para ver as contas que atendem.</span>
+                            <span className="t-sm t-faint">{t.estagio.escolhaOModelo}</span>
                           )}
                         </div>
                       </div>
                       {i < estagios.length - 1 ? (
                         <fieldset className="stage__gate">
-                          <legend className="t-label">Passa para o estágio {i + 2} quando</legend>
+                          <legend className="t-label">{t.estagio.passaPara(i + 2)}</legend>
                           <div className="chip-list">
                             {PORTOES.map((k) => (
                               <label key={k} className="check check--chip">
@@ -456,15 +452,15 @@ export function ConstrutorDeCombo({
               </ol>
               <button type="button" className="btn add-stage" onClick={adicionar} disabled={estagios.length >= 8}>
                 <Icone nome="plus" />
-                Adicionar estágio
+                {t.linhaDeEstagios.adicionar}
               </button>
               <div className="line-end">
                 <span className="line-end__dot" aria-hidden="true">
                   <Icone nome="x" />
                 </span>
                 <div>
-                  <strong>Sem saída</strong>
-                  <p className="t-sm t-muted">Se todos os estágios esgotarem, o cliente recebe 503 com o motivo de cada conta e o horário em que a primeira volta.</p>
+                  <strong>{t.linhaDeEstagios.semSaida}</strong>
+                  <p className="t-sm t-muted">{t.linhaDeEstagios.semSaidaTexto}</p>
                 </div>
               </div>
             </div>
@@ -474,44 +470,42 @@ export function ConstrutorDeCombo({
             <section className="card">
               <div className="card__head">
                 <div className="card__title">
-                  <h2>Identificação</h2>
+                  <h2>{t.identificacao.titulo}</h2>
                 </div>
               </div>
               <div className="card__body">
                 <div className="form">
                   <div className="field">
                     <label htmlFor="c-nome">
-                      Nome <span className="field__req">*</span>
+                      {c.nome} <span className="field__req">*</span>
                     </label>
                     <input
                       className="input input--mono"
                       id="c-nome"
                       required
                       pattern="[a-z0-9][a-z0-9\-]{1,39}"
-                      title="2 a 40 caracteres: letras minúsculas, números e hífen"
+                      title={t.identificacao.nomeRegra}
                       value={nome}
                       onChange={(ev) => setNome(ev.currentTarget.value)}
-                      placeholder="dev-pesado"
+                      placeholder={t.identificacao.nomeExemplo}
                       autoComplete="off"
                       spellCheck={false}
                     />
-                    <span className="field__hint">
-                      É o que o cliente manda no campo <code>model</code>.{inicial ? ' Renomear atualiza as chaves, os modelos virtuais e as regras que o citam.' : ''}
-                    </span>
+                    <span className="field__hint">{rico(t.identificacao.nomeDica(Boolean(inicial)))}</span>
                   </div>
                   <div className="field">
-                    <label htmlFor="c-desc">Descrição</label>
-                    <textarea className="textarea" id="c-desc" rows={3} maxLength={200} value={descricao} onChange={(ev) => setDescricao(ev.currentTarget.value)} placeholder="Para que serve" />
+                    <label htmlFor="c-desc">{c.descricao}</label>
+                    <textarea className="textarea" id="c-desc" rows={3} maxLength={200} value={descricao} onChange={(ev) => setDescricao(ev.currentTarget.value)} placeholder={t.identificacao.descricaoExemplo} />
                   </div>
-                  <Interruptor nome="ativo" ligado={ativo} rotulo="Combo ativo" dica="Desligado, chamadas a ele recebem 503." aoMudar={setAtivo} />
+                  <Interruptor nome="ativo" ligado={ativo} rotulo={t.identificacao.ativo} dica={t.identificacao.ativoDica} aoMudar={setAtivo} />
                 </div>
               </div>
             </section>
             <section className="card">
               <div className="card__head">
                 <div className="card__title">
-                  <h2>Prévia agora</h2>
-                  <p>Quantas contas de cada estágio estão atendendo neste momento.</p>
+                  <h2>{t.previa.titulo}</h2>
+                  <p>{t.previa.texto}</p>
                 </div>
               </div>
               <div className="card__body">
@@ -521,14 +515,12 @@ export function ConstrutorDeCombo({
                     const ok = vivas.filter((id) => ATENDENDO.has(contas.get(id)!.status)).length;
                     return (
                       <li key={e.chave}>
-                        <span className="t-label">Estágio {i + 1}</span>
+                        <span className="t-label">{t.estagio.titulo(i + 1)}</span>
                         <span className="t-mono">{e.modelo || '—'}</span>
                         {e.modelo ? (
-                          <span className={`t-sm ${ok ? 't-go' : 't-stop'}`}>
-                            {ok} de {plural(vivas.length, 'conta atendendo agora', 'contas atendendo agora')}
-                          </span>
+                          <span className={`t-sm ${ok ? 't-go' : 't-stop'}`}>{t.previa.atendendo(ok, vivas.length)}</span>
                         ) : (
-                          <span className="t-sm t-faint">sem modelo ainda</span>
+                          <span className="t-sm t-faint">{t.previa.semModelo}</span>
                         )}
                       </li>
                     );
@@ -539,20 +531,21 @@ export function ConstrutorDeCombo({
             <section className="card">
               <div className="card__head">
                 <div className="card__title">
-                  <h2>Como chamar</h2>
+                  <h2>{t.comoChamar.titulo}</h2>
                 </div>
               </div>
               <div className="card__body">
-                <BlocoDeCodigo titulo="Corpo da requisição" codigo={`{\n  "model": "${nomeMostrado}",\n  "messages": [ … ]\n}`} />
+                <BlocoDeCodigo titulo={t.comoChamar.corpo} codigo={t.comoChamar.corpoDeExemplo(nomeMostrado)} />
                 <p className="t-xs t-faint">
-                  Para escolher contas dentro do combo: <code>{nomeMostrado}@tag:time</code>, se a chave permitir seletor.
+                  {t.comoChamar.escolherContas} <code>{nomeMostrado}@tag:{t.comoChamar.etiquetaDeExemplo}</code>
+                  {t.comoChamar.seAChavePermitir}
                 </p>
               </div>
             </section>
             {inicial && podeEditar ? (
               <button type="button" className="btn btn--danger" onClick={() => void excluir()}>
                 <Icone nome="trash" />
-                Excluir combo
+                {t.exclusao.botao}
               </button>
             ) : null}
           </aside>

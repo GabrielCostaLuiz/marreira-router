@@ -2,10 +2,12 @@
 // prévia e "Como chamar". Os títulos são os de verdade; o estágio, que depende dos provedores, é um bloco.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeCampos, Osso, TelaCarregando } from '@/components/esqueleto';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDosCombos } from '@/i18n/combos';
+import { textosComuns } from '@/i18n/comum';
 import { textosDe } from '@/i18n/servidor';
 
 export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t, c] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosCombos), textosDe(textosComuns)]);
   return (
     <TelaCarregando>
       <EsqueletoDeCabecalho {...cabecalhos.combo} titulo={novo ? cabecalhos.combo.titulo : undefined} acoes={<EsqueletoDeBotao largura={158} />} />
@@ -13,14 +15,14 @@ export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Linha de estágios</h2>
-              <p>O roteador percorre na ordem e para no primeiro que responder.</p>
+              <h2>{t.linhaDeEstagios.titulo}</h2>
+              <p>{t.linhaDeEstagios.texto}</p>
             </div>
           </div>
           <div className="card__body">
             <div className="line-entry">
               <Osso largura={22} altura={22} redondo />
-              <span className="t-label">Pedido chega</span>
+              <span className="t-label">{t.linhaDeEstagios.pedidoChega}</span>
               <Osso largura="16ch" />
             </div>
             {/* A altura do estágio recém-criado (modelo, contas e os ajustes recolhidos), medida na tela. */}
@@ -29,7 +31,7 @@ export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
             <div className="line-end">
               <Osso largura={22} altura={22} redondo />
               <div>
-                <strong>Sem saída</strong>
+                <strong>{t.linhaDeEstagios.semSaida}</strong>
                 <p className="t-sm t-muted">
                   <Osso largura="90%" />
                 </p>
@@ -41,12 +43,12 @@ export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
           <section className="card">
             <div className="card__head">
               <div className="card__title">
-                <h2>Identificação</h2>
+                <h2>{t.identificacao.titulo}</h2>
               </div>
             </div>
             <div className="card__body">
               <div className="form">
-                <EsqueletoDeCampos campos={[{ rotulo: 'Nome', dica: 1 }, { rotulo: 'Descrição', area: true }]} />
+                <EsqueletoDeCampos campos={[{ rotulo: c.nome, dica: 1 }, { rotulo: c.descricao, area: true }]} />
                 <Osso largura="70%" altura={28} />
               </div>
             </div>
@@ -54,8 +56,8 @@ export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
           <section className="card">
             <div className="card__head">
               <div className="card__title">
-                <h2>Prévia agora</h2>
-                <p>Quantas contas de cada estágio estão atendendo neste momento.</p>
+                <h2>{t.previa.titulo}</h2>
+                <p>{t.previa.texto}</p>
               </div>
             </div>
             <div className="card__body">
@@ -65,7 +67,7 @@ export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
           <section className="card">
             <div className="card__head">
               <div className="card__title">
-                <h2>Como chamar</h2>
+                <h2>{t.comoChamar.titulo}</h2>
               </div>
             </div>
             <div className="card__body">

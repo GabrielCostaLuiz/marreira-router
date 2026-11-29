@@ -1,11 +1,13 @@
 // Esqueleto de Combos: os três tipos (fixos, de verdade) e a tabela com o trilho de estágios em cada linha.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeTabela, Osso, TelaCarregando } from '@/components/esqueleto';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDosCombos } from '@/i18n/combos';
 import { textosDe } from '@/i18n/servidor';
 import { TiposDeCombo } from '../tipos';
 
 export default async function CarregandoCombos() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDosCombos)]);
+  const colunas = t.lista.colunas;
   return (
     <TelaCarregando>
       <EsqueletoDeCabecalho {...cabecalhos.combos} acoes={<EsqueletoDeBotao largura={150} />} />
@@ -15,7 +17,7 @@ export default async function CarregandoCombos() {
           <EsqueletoDeTabela
             semEnvelope
             linhas={4}
-            colunas={['Combo', 'Estágios', { rotulo: 'Req. 24 h', num: true }, { rotulo: 'Desvios', num: true }, 'Ativo', { rotulo: '', acoes: true }]}
+            colunas={[colunas.combo, colunas.estagios, { rotulo: colunas.requisicoes, num: true }, { rotulo: colunas.desvios, num: true }, colunas.ativo, { rotulo: '', acoes: true }]}
             celula={(c) =>
               c === 0 ? (
                 <span className="cell-main">
