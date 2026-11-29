@@ -256,7 +256,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     endpoint,
     tokensDeEntrada,
     temImagem: temImagem(corpo),
-    // Paulo, 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
+    // Decidido em 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
     garanteSchema: pedeSchema ? (p) => comoChegaOSchema(p.upstreamId, formato) === 'nativo' : null,
     servico: nativo
       ? { nome: nativo.nomeDoServico, serve: (p) => p.upstreamId === nativo.upstreamId }

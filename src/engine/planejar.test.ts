@@ -135,7 +135,7 @@ describe('capacidade e contexto (o 9router trocava calado)', () => {
     expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
   });
 
-  describe('pedido com JSON schema (decisão do Paulo, 26/11/2026: conta que não garante fica fora)', () => {
+  describe('pedido com JSON schema (decidido em 26/11/2026: conta que não garante fica fora)', () => {
     const soClaudeECodex = (p: { id: string }) => p.id === 'cc' || p.id === 'cx';
 
     it('o estágio de quem não garante fica sem candidata, com o motivo; os outros seguem', () => {

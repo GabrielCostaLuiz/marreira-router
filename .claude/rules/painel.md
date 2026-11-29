@@ -113,7 +113,7 @@ classes do protótipo.
 - **`views.css` carrega DEPOIS do `marreira.css`** (o layout do painel o importa): regra nossa que corrige uma classe do
   protótipo precisa de especificidade maior (`.dlg .cond-row`), senão perde o empate em silêncio.
 - **Navegação instantânea (27/11/2026).** Sem `loading.tsx`, o Next não pré-carrega página dinâmica e o clique ficava parado
-  até o servidor responder (0,4 a 0,9 s até o horus). Agora: toda tela tem `loading.tsx` ao lado do `page.tsx`, e
+  até o servidor responder (0,4 a 0,9 s até a produção). Agora: toda tela tem `loading.tsx` ao lado do `page.tsx`, e
   **nenhum `loading.tsx` embrulha outra página** (o de uma pasta vale para as subpastas e mostrava o esqueleto errado
   antes de o pré-carregamento terminar): página com subpáginas mora num grupo de rota (`(inicio)`, `(lista)`,
   `(detalhe)`). O guard `src/app/(painel)/esqueletos.test.ts` cobra as duas regras. Trocar só a busca (`?aba=`) não

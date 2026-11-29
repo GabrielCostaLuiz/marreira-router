@@ -23,11 +23,19 @@ test-results/
 !.env.example
 !.env.prod.example
 
+# chave, certificado e credencial de ferramenta nunca entram
+*.pem
+*.key
+*.p12
+.npmrc
+
 # dados locais do roteador (pasta de dados do motor, backups, dumps)
 data/
 backups/
 .deploy.lock
 *.dump
+*.sqlite
+*.sqlite-*
 
 # sistema e editor
 .DS_Store
@@ -37,6 +45,7 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 
-# Claude Code: configuração local da máquina
+# configuração e notas locais da máquina (dados do servidor de quem usa)
 .claude/settings.local.json
 .claude/worktrees/
+.claude/rules/*-local.md

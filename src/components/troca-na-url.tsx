@@ -1,6 +1,6 @@
 'use client';
 // Navegação que só muda a BUSCA da URL (?aba=, ?periodo=, ?provedor=): a página é a mesma, então o Next não mostra o
-// loading.tsx, e o clique ficava parado até o servidor responder (meio segundo até o horus). Aqui o alvo acende na
+// loading.tsx, e o clique ficava parado até o servidor responder (meio segundo até um servidor distante). Aqui o alvo acende na
 // hora e o corpo vira o esqueleto do destino enquanto a resposta não chega; quando ela chega, entra o conteúdo novo.
 //
 //   <TrocaNaUrl ativo={aba}>
