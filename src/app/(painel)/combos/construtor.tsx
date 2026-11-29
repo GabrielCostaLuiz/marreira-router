@@ -72,6 +72,8 @@ export function ConstrutorDeCombo({
 
   const mudar = (chave: number, mudanca: (e: Estagio) => Estagio) => setEstagios((atual) => atual.map((e) => (e.chave === chave ? mudanca(e) : e)));
 
+  // `mudanca` roda DEPOIS do evento (o React a guarda e executa no render quando já há atualização pendente): tudo que
+  // vem do evento (`ev.currentTarget.value`) precisa ser lido antes, numa constante. Lido lá dentro, é `null`.
   function trocarModelo(e: Estagio, modelo: string): Estagio {
     // Provedor que não serve o modelo novo: passa para o primeiro que serve (como o protótipo).
     if (e.alvo.type === 'provider' && modelo && !serve(e.alvo.id, modelo)) {
@@ -254,7 +256,15 @@ export function ConstrutorDeCombo({
                           </div>
                           <div className="field">
                             <label htmlFor={`estrategia-${e.chave}`}>Estratégia entre as contas</label>
-                            <select className="select" id={`estrategia-${e.chave}`} value={e.estrategia} onChange={(ev) => mudar(e.chave, (x) => ({ ...x, estrategia: ev.currentTarget.value as EstagioDoCombo['estrategia'] }))}>
+                            <select
+                              className="select"
+                              id={`estrategia-${e.chave}`}
+                              value={e.estrategia}
+                              onChange={(ev) => {
+                                const estrategia = ev.currentTarget.value as EstagioDoCombo['estrategia'];
+                                mudar(e.chave, (x) => ({ ...x, estrategia }));
+                              }}
+                            >
                               {(Object.keys(ESTRATEGIA) as Array<keyof typeof ESTRATEGIA>).map((k) => (
                                 <option key={k} value={k}>
                                   {ESTRATEGIA[k].rotulo}
@@ -273,7 +283,15 @@ export function ConstrutorDeCombo({
                               ))}
                             </div>
                             {e.alvo.type === 'pool' ? (
-                              <select className="select" aria-label="Pool" value={e.alvo.id} onChange={(ev) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'pool', id: ev.currentTarget.value } }))}>
+                              <select
+                                className="select"
+                                aria-label="Pool"
+                                value={e.alvo.id}
+                                onChange={(ev) => {
+                                  const id = ev.currentTarget.value;
+                                  mudar(e.chave, (x) => ({ ...x, alvo: { type: 'pool', id } }));
+                                }}
+                              >
                                 {dados.pools.map((p) => (
                                   <option key={p.id} value={p.id}>
                                     {p.nome} ({p.membros.length})
@@ -281,7 +299,15 @@ export function ConstrutorDeCombo({
                                 ))}
                               </select>
                             ) : e.alvo.type === 'provider' ? (
-                              <select className="select" aria-label="Provedor" value={e.alvo.id} onChange={(ev) => mudar(e.chave, (x) => ({ ...x, alvo: { type: 'provider', id: ev.currentTarget.value } }))}>
+                              <select
+                                className="select"
+                                aria-label="Provedor"
+                                value={e.alvo.id}
+                                onChange={(ev) => {
+                                  const id = ev.currentTarget.value;
+                                  mudar(e.chave, (x) => ({ ...x, alvo: { type: 'provider', id } }));
+                                }}
+                              >
                                 {dados.provedores.map((p) => {
                                   const ok = !e.modelo || serve(p.id, e.modelo);
                                   return (
