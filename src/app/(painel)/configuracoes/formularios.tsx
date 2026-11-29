@@ -10,23 +10,28 @@ import { Seletor } from '@/components/seletor';
 import { opcoesDoMapa, opcoesSimples } from '@/components/seletor-lista';
 import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
+import { useRotulos, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDasConfiguracoes } from '@/i18n/configuracoes';
 import { IDIOMAS, NOME_DO_IDIOMA } from '@/i18n/idioma';
-import { ESTRATEGIA } from '@/lib/rotulos';
 import type { Geral, Padroes } from '@/server/painel/configuracoes';
 import { acaoSalvarGeral, acaoSalvarPadroes } from './acoes';
 
 function Rodape({ enviando, rotulo }: { enviando: boolean; rotulo: string }) {
+  const c = useTextos(textosComuns);
   return (
     <div className="card__foot card__foot--actions">
       <button type="submit" className="btn btn--primary" disabled={enviando}>
         <Icone nome="check" />
-        {enviando ? 'Salvando…' : rotulo}
+        {enviando ? c.salvando : rotulo}
       </button>
     </div>
   );
 }
 
 export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasil: string[]; todos: string[] } }) {
+  const t = useTextos(textosDasConfiguracoes).geral;
+  const c = useTextos(textosComuns);
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [enviando, chamar] = useEnvio();
@@ -37,8 +42,8 @@ export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasi
     const fd = new FormData(e.currentTarget);
     const dados = { idioma: String(fd.get('idioma')), fuso: String(fd.get('fuso')), retencaoDias: Number(fd.get('retencaoDias')), travaApos: Number(fd.get('travaApos')) };
     const r = await chamar(async () => await acaoSalvarGeral(dados));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
-    mostrar({ ok: true, titulo: 'Configurações salvas', mensagem: `Datas no fuso ${dados.fuso}, registro de requisições guardado por ${dados.retencaoDias} dias e conta travada depois de ${dados.travaApos} senhas erradas seguidas.` });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
+    mostrar({ ok: true, titulo: t.salvas, mensagem: t.resumo(dados.fuso, dados.retencaoDias, dados.travaApos) });
     roteador.refresh();
   }
 
@@ -46,22 +51,22 @@ export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasi
     <form className="card" noValidate onSubmit={salvar}>
       <header className="card__head">
         <div className="card__title">
-          <h2>Geral</h2>
-          <p>Valem para a instância inteira, para todo mundo da equipe.</p>
+          <h2>{t.titulo}</h2>
+          <p>{t.texto}</p>
         </div>
       </header>
       <div className="card__body">
         <div className="form-grid">
           <div className="field">
             <label htmlFor="g-idioma">
-              Idioma da instância <span className="field__req">*</span>
+              {t.idioma} <span className="field__req">*</span>
             </label>
             <Seletor id="g-idioma" name="idioma" obrigatorio valorInicial={geral.idioma} opcoes={IDIOMAS.map((i) => ({ valor: i, rotulo: NOME_DO_IDIOMA[i] }))} />
-            <span className="field__hint">Vale para quem chega sem idioma escolhido e para o que é escrito sem ninguém olhando (rastro, auditoria, erros da API). Cada pessoa troca o próprio no menu da conta.</span>
+            <span className="field__hint">{t.idiomaDica}</span>
           </div>
           <div className="field">
             <label htmlFor="g-fuso">
-              Fuso horário <span className="field__req">*</span>
+              {t.fuso} <span className="field__req">*</span>
             </label>
             <Seletor
               id="g-fuso"
@@ -69,34 +74,37 @@ export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasi
               obrigatorio
               valorInicial={geral.fuso}
               opcoes={[
-                { grupo: 'Brasil', opcoes: opcoesSimples(fusos.brasil) },
-                { grupo: 'Outros', opcoes: opcoesSimples(fusos.todos) },
+                { grupo: t.grupoBrasil, opcoes: opcoesSimples(fusos.brasil) },
+                { grupo: t.grupoOutros, opcoes: opcoesSimples(fusos.todos) },
               ]}
             />
-            <span className="field__hint">Datas do painel, faixa de horário das regras e virada do orçamento do dia.</span>
+            <span className="field__hint">{t.fusoDica}</span>
           </div>
           <div className="field">
             <label htmlFor="g-retencao">
-              Guardar o registro de requisições por (dias) <span className="field__req">*</span>
+              {t.retencao} <span className="field__req">*</span>
             </label>
             <input className="input" id="g-retencao" name="retencaoDias" type="number" required min={7} max={365} step={1} defaultValue={geral.retencaoDias} />
-            <span className="field__hint">Entre 7 e 365. O que passar disso é apagado de hora em hora; o uso diário, que alimenta os orçamentos, fica.</span>
+            <span className="field__hint">{t.retencaoDica}</span>
           </div>
           <div className="field">
             <label htmlFor="g-trava">
-              Travar a conta do painel depois de (senhas erradas) <span className="field__req">*</span>
+              {t.trava} <span className="field__req">*</span>
             </label>
             <input className="input" id="g-trava" name="travaApos" type="number" required min={3} max={20} step={1} defaultValue={geral.travaApos} />
-            <span className="field__hint">Entre 3 e 20 seguidas. A conta trava por 15 minutos; a chave de acesso (passkey) continua entrando.</span>
+            <span className="field__hint">{t.travaDica}</span>
           </div>
         </div>
       </div>
-      <Rodape enviando={enviando} rotulo="Salvar" />
+      <Rodape enviando={enviando} rotulo={c.salvar} />
     </form>
   );
 }
 
 export function FormularioPadroes({ padroes }: { padroes: Padroes }) {
+  const t = useTextos(textosDasConfiguracoes).padroes;
+  const c = useTextos(textosComuns);
+  const { ESTRATEGIA } = useRotulos();
   const roteador = useRouter();
   const { mostrar, conferir } = useResultado();
   const [enviando, chamar] = useEnvio();
@@ -108,8 +116,8 @@ export function FormularioPadroes({ padroes }: { padroes: Padroes }) {
     const fd = new FormData(e.currentTarget);
     const dados = { estrategia, timeoutS: Number(fd.get('timeoutS')), esperaMaximaMin: Number(fd.get('esperaMaximaMin')), keepAliveS: Number(fd.get('keepAliveS')) };
     const r = await chamar(async () => await acaoSalvarPadroes(dados));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
-    mostrar({ ok: true, titulo: 'Padrões salvos', mensagem: `Estratégia padrão: ${ESTRATEGIA[estrategia].rotulo.toLowerCase()}, tempo limite de ${dados.timeoutS} s. Provedores e estágios com configuração própria não mudam. Valem a partir da próxima requisição.` });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
+    mostrar({ ok: true, titulo: t.salvos, mensagem: t.resumo(ESTRATEGIA[estrategia].rotulo.toLowerCase(), dados.timeoutS) });
     roteador.refresh();
   }
 
@@ -117,43 +125,41 @@ export function FormularioPadroes({ padroes }: { padroes: Padroes }) {
     <form className="card" noValidate onSubmit={salvar}>
       <header className="card__head">
         <div className="card__title">
-          <h2>Padrões de roteamento</h2>
-          <p>Valem para provedores e estágios que não definem os próprios.</p>
+          <h2>{t.titulo}</h2>
+          <p>{t.texto}</p>
         </div>
       </header>
       <div className="card__body">
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="r-estrategia">Estratégia padrão</label>
+            <label htmlFor="r-estrategia">{t.estrategia}</label>
             <Seletor id="r-estrategia" valor={estrategia} aoMudar={(v) => setEstrategia(v as Estrategia)} opcoes={opcoesDoMapa(ESTRATEGIA, ESTRATEGIAS)} />
             <span className="field__hint">{ESTRATEGIA[estrategia].descricao}</span>
           </div>
           <div className="field">
             <label htmlFor="r-timeout">
-              Tempo limite (s) <span className="field__req">*</span>
+              {t.tempoLimite} <span className="field__req">*</span>
             </label>
             <input className="input" id="r-timeout" name="timeoutS" type="number" required min={TEMPO_LIMITE_S.min} max={TEMPO_LIMITE_S.max} step={1} defaultValue={padroes.timeoutS} />
-            <span className="field__hint">
-              Entre {TEMPO_LIMITE_S.min} e {TEMPO_LIMITE_S.max}. Sem resposta nesse prazo, a tentativa conta como falha e o pedido segue.
-            </span>
+            <span className="field__hint">{t.tempoLimiteDica(TEMPO_LIMITE_S.min, TEMPO_LIMITE_S.max)}</span>
           </div>
           <div className="field">
             <label htmlFor="r-espera">
-              Espera máxima de uma conta (min) <span className="field__req">*</span>
+              {t.espera} <span className="field__req">*</span>
             </label>
             <input className="input" id="r-espera" name="esperaMaximaMin" type="number" required min={1} max={10080} step={1} defaultValue={padroes.esperaMaximaMin} />
-            <span className="field__hint">Teto da pausa de uma conta depois de um limite (429) ou de um acesso negado (403), mesmo quando o provedor anuncia uma volta mais distante. Até 7 dias (10080).</span>
+            <span className="field__hint">{t.esperaDica}</span>
           </div>
           <div className="field">
             <label htmlFor="r-keepalive">
-              Sinal de vida no stream (s) <span className="field__req">*</span>
+              {t.sinalDeVida} <span className="field__req">*</span>
             </label>
             <input className="input" id="r-keepalive" name="keepAliveS" type="number" required min={5} max={120} step={1} defaultValue={padroes.keepAliveS} />
-            <span className="field__hint">Entre 5 e 120. Evita que o cliente derrube um raciocínio longo por silêncio (o Claude Code desiste em 180 s).</span>
+            <span className="field__hint">{t.sinalDeVidaDica}</span>
           </div>
         </div>
       </div>
-      <Rodape enviando={enviando} rotulo="Salvar padrões" />
+      <Rodape enviando={enviando} rotulo={t.salvar} />
     </form>
   );
 }

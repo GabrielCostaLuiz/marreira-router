@@ -7,18 +7,23 @@ import { useState, type FormEvent } from 'react';
 import { CopiaEmLinha } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { useResultado } from '@/components/resultado';
-import { plural } from '@/lib/formato';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDasConfiguracoes } from '@/i18n/configuracoes';
+import { rico } from '@/i18n/rico';
 import type { PreviaDaImportacao, ResultadoDaImportacao } from '@/server/importar/nove-router';
 
 type Desfecho<T> = { ok: true; dados: T } | { ok: false; titulo?: string; mensagem: string };
 
-const SITUACAO: Record<PreviaDaImportacao['contas'][number]['situacao'], { rotulo: string; classe: string }> = {
-  importar: { rotulo: 'Vai entrar', classe: 'badge badge--go' },
-  'ja-existe': { rotulo: 'Já existe', classe: 'badge' },
-  'sem-provedor': { rotulo: 'Fica de fora', classe: 'badge badge--caution' },
+/** A classe de cada situação; o NOME dela vem do dicionário (`previa.situacao`). */
+const SITUACAO: Record<PreviaDaImportacao['contas'][number]['situacao'], string> = {
+  importar: 'badge badge--go',
+  'ja-existe': 'badge',
+  'sem-provedor': 'badge badge--caution',
 };
 
-async function enviar<T>(arquivo: File, etapa: 'previa' | 'aplicar', escolha?: object): Promise<Desfecho<T>> {
+/** `semResposta` é a falha de quem não teve resposta do servidor, já no idioma da tela. */
+async function enviar<T>(arquivo: File, etapa: 'previa' | 'aplicar', semResposta: { titulo: string; mensagem: string }, escolha?: object): Promise<Desfecho<T>> {
   const fd = new FormData();
   fd.set('arquivo', arquivo);
   fd.set('etapa', etapa);
@@ -27,11 +32,15 @@ async function enviar<T>(arquivo: File, etapa: 'previa' | 'aplicar', escolha?: o
     const r = await fetch('/api/painel/importar-9router', { method: 'POST', body: fd, headers: { 'x-mr-painel': '1' } });
     return (await r.json()) as Desfecho<T>;
   } catch {
-    return { ok: false, titulo: 'Sem resposta do servidor', mensagem: 'Confira a conexão e tente de novo.' };
+    return { ok: false, ...semResposta };
   }
 }
 
 export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean }) {
+  const t = useTextos(textosDasConfiguracoes).importar;
+  const c = useTextos(textosComuns);
+  const { plural } = useFormato();
+  const { TIPO_DE_PROVEDOR } = useRotulos();
   const roteador = useRouter();
   const { mostrar, conferir, confirmar } = useResultado();
   const [arquivo, setArquivo] = useState<File | null>(null);
@@ -46,9 +55,9 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
     e.preventDefault();
     if (!conferir(e.currentTarget) || !arquivo) return;
     setLendo(true);
-    const r = await enviar<{ etapa: 'previa'; previa: PreviaDaImportacao }>(arquivo, 'previa');
+    const r = await enviar<{ etapa: 'previa'; previa: PreviaDaImportacao }>(arquivo, 'previa', t.semResposta);
     setLendo(false);
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não deu para ler o arquivo', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.naoLeu, mensagem: r.mensagem });
     setPrevia(r.dados.previa);
     setMarcadas(new Set(r.dados.previa.contas.filter((c) => c.situacao === 'importar').map((c) => c.origemId)));
     setCombos(r.dados.previa.combos.some((c) => c.situacao === 'importar'));
@@ -58,34 +67,37 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
     if (!arquivo || !previa) return;
     const n = marcadas.size;
     const sim = await confirmar({
-      titulo: `Importar ${plural(n, 'conta', 'contas')}?`,
-      mensagem: `As credenciais vão cifradas para o cofre e nenhum provedor é chamado agora.${combos ? ' Os combos marcados entram junto.' : ''} Para desfazer, exclua as contas em Provedores.`,
-      rotulo: 'Importar',
+      titulo: t.confirmacao.pergunta(plural(n, ...c.plural.conta)),
+      mensagem: t.confirmacao.consequencia(combos),
+      rotulo: t.confirmacao.rotulo,
     });
     if (!sim) return;
     setImportando(true);
-    const r = await enviar<{ etapa: 'aplicar'; resultado: ResultadoDaImportacao }>(arquivo, 'aplicar', { contas: [...marcadas], combos, gerarChave: gerarChave && podeCriarChave });
+    const r = await enviar<{ etapa: 'aplicar'; resultado: ResultadoDaImportacao }>(arquivo, 'aplicar', t.semResposta, { contas: [...marcadas], combos, gerarChave: gerarChave && podeCriarChave });
     setImportando(false);
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível importar', mensagem: r.mensagem });
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.naoFoi, mensagem: r.mensagem });
     const res = r.dados.resultado;
     setPrevia(null);
     setArquivo(null);
     mostrar({
       ok: true,
-      titulo: 'Importação concluída',
+      titulo: t.concluida.titulo,
       mensagem: (
         <div className="stack-3">
           <p>
-            {plural(res.contas.length, 'conta importada', 'contas importadas')}
-            {res.provedoresNovos.length ? `, ${plural(res.provedoresNovos.length, 'provedor novo', 'provedores novos')} (${res.provedoresNovos.map((p) => `${p}/`).join(', ')})` : ''}
-            {res.combos.length ? ` e ${plural(res.combos.length, 'combo', 'combos')} (${res.combos.join(', ')})` : ''}. As contas levam a etiqueta “importada”.
+            {t.concluida.resumo(
+              plural(res.contas.length, ...t.contaImportada),
+              res.provedoresNovos.length ? `${plural(res.provedoresNovos.length, ...t.provedorNovo)} (${res.provedoresNovos.map((p) => `${p}/`).join(', ')})` : null,
+              res.combos.length ? `${plural(res.combos.length, ...c.plural.combo)} (${res.combos.join(', ')})` : null,
+            )}
           </p>
           {res.chave ? (
             <>
               <p>
-                Chave nova <strong>{res.chave.nome}</strong>, mostrada só agora:
+                {t.concluida.chaveNovaAntes} <strong>{res.chave.nome}</strong>
+                {t.concluida.chaveNovaDepois}
               </p>
-              <CopiaEmLinha texto={res.chave.valor} rotulo="Copiar a chave nova" />
+              <CopiaEmLinha texto={res.chave.valor} rotulo={t.concluida.copiarChave} />
             </>
           ) : null}
           {res.falhas.length ? <p className="t-sm t-caution">{res.falhas.join(' ')}</p> : null}
@@ -102,14 +114,14 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
       <form className="card" noValidate onSubmit={ler}>
         <header className="card__head">
           <div className="card__title">
-            <h2>Importar do 9router</h2>
-            <p>Provedores, contas e combos de um 9router entram aqui. Primeiro uma prévia; nada muda até você confirmar.</p>
+            <h2>{t.titulo}</h2>
+            <p>{t.texto}</p>
           </div>
         </header>
         <div className="card__body stack-4">
           <div className="field">
             <label htmlFor="imp-arquivo">
-              Banco do 9router (data.sqlite) <span className="field__req">*</span>
+              {t.arquivo} <span className="field__req">*</span>
             </label>
             <input
               className="input"
@@ -122,15 +134,13 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
                 setPrevia(null);
               }}
             />
-            <span className="field__hint">
-              No Windows fica em <code>%APPDATA%\9router\db\data.sqlite</code>; no Linux, em <code>~/.9router/db/data.sqlite</code>. Feche o 9router antes de copiar: o que ainda estiver só no arquivo <code>-wal</code> não vem.
-            </span>
+            <span className="field__hint">{rico(t.arquivoDica)}</span>
           </div>
         </div>
         <div className="card__foot card__foot--actions">
           <button type="submit" className="btn" disabled={lendo}>
             <Icone nome="upload" />
-            {lendo ? 'Lendo…' : 'Ler o arquivo'}
+            {lendo ? t.lendo : t.ler}
           </button>
         </div>
       </form>
@@ -139,8 +149,11 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
         <section className="card">
           <header className="card__head">
             <div className="card__title">
-              <h2>Prévia{previa.versao ? ` · 9router ${previa.versao}` : ''}</h2>
-              <p>{plural(importaveis.length, 'conta pode entrar', 'contas podem entrar')}. Desmarque o que não quiser trazer.</p>
+              <h2>
+                {t.previa.titulo}
+                {previa.versao ? ` · ${t.previa.daVersao(previa.versao)}` : ''}
+              </h2>
+              <p>{t.previa.texto(plural(importaveis.length, ...t.previa.podeEntrar))}</p>
             </div>
           </header>
           <div className="card__body stack-4">
@@ -157,12 +170,12 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
                 <thead>
                   <tr>
                     <th>
-                      <span className="sr-only">Importar</span>
+                      <span className="sr-only">{t.previa.colunas.importar}</span>
                     </th>
-                    <th>Conta no 9router</th>
-                    <th>Entra como</th>
-                    <th>Tipo</th>
-                    <th>Situação</th>
+                    <th>{t.previa.colunas.conta}</th>
+                    <th>{t.previa.colunas.entraComo}</th>
+                    <th>{t.previa.colunas.tipo}</th>
+                    <th>{t.previa.colunas.situacao}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -171,7 +184,7 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
                       <td className="min">
                         <input
                           type="checkbox"
-                          aria-label={`Importar ${c.rotulo}`}
+                          aria-label={t.previa.importarConta(c.rotulo)}
                           disabled={c.situacao !== 'importar'}
                           checked={marcadas.has(c.origemId)}
                           onChange={(e) => {
@@ -192,10 +205,10 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
                         </span>
                       </td>
                       <td className="t-mono t-sm">{c.prefixo && c.alias ? `${c.prefixo}@${c.alias}` : '—'}</td>
-                      <td className="t-sm">{c.tipo === 'oauth' ? 'Assinatura' : c.tipo === 'apikey' ? 'Chave de API' : c.tipo}</td>
+                      <td className="t-sm">{c.tipo === 'oauth' || c.tipo === 'apikey' ? (TIPO_DE_PROVEDOR[c.tipo]?.rotulo ?? c.tipo) : c.tipo}</td>
                       <td>
-                        <span className={SITUACAO[c.situacao].classe}>{SITUACAO[c.situacao].rotulo}</span>
-                        {c.situacao === 'importar' && !c.ativa ? <span className="t-xs t-faint"> entra pausada</span> : null}
+                        <span className={SITUACAO[c.situacao]}>{t.previa.situacao[c.situacao]}</span>
+                        {c.situacao === 'importar' && !c.ativa ? <span className="t-xs t-faint"> {t.previa.entraPausada}</span> : null}
                         {c.motivo ? <div className="t-xs t-faint">{c.motivo}</div> : null}
                       </td>
                     </tr>
@@ -206,14 +219,14 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
 
             {previa.provedores.length ? (
               <div className="stack-2">
-                <span className="t-label">Provedores</span>
+                <span className="t-label">{t.previa.provedores}</span>
                 <div className="chip-list">
                   {previa.provedores.map((p) => (
-                    <span key={p.prefixo} className="chip" title={p.proprios.length || p.desligados.length ? `${p.proprios.length} modelo(s) próprio(s), ${p.desligados.length} desligado(s)` : undefined}>
+                    <span key={p.prefixo} className="chip" title={p.proprios.length || p.desligados.length ? t.previa.modelosDoProvedor(p.proprios.length, p.desligados.length) : undefined}>
                       <span className="t-mono">{p.prefixo}/</span>
                       <span>
                         {p.nome}
-                        {p.novo ? ` · novo, ${p.modelos} modelos` : ' · já existe'}
+                        {p.novo ? ` · ${t.previa.novo(plural(p.modelos, ...c.plural.modelo))}` : ` · ${t.previa.jaExiste}`}
                       </span>
                     </span>
                   ))}
@@ -225,17 +238,17 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
               <div className="stack-2">
                 <label className="check">
                   <input type="checkbox" checked={combos} disabled={!previa.combos.some((c) => c.situacao === 'importar')} onChange={(e) => setCombos(e.currentTarget.checked)} />
-                  Importar os combos
+                  {t.previa.importarOsCombos}
                 </label>
                 <ul className="stack-2">
                   {previa.combos.map((c) => (
                     <li key={c.id} className="stack-2">
                       <span>
                         <strong className="t-mono">{c.id}</strong>
-                        {c.situacao === 'ja-existe' ? <> <span className="badge">já existe</span></> : c.situacao === 'sem-estagio' ? <> <span className="badge badge--caution">sem estágio possível</span></> : null}
+                        {c.situacao === 'ja-existe' ? <> <span className="badge">{t.previa.jaExiste}</span></> : c.situacao === 'sem-estagio' ? <> <span className="badge badge--caution">{t.previa.semEstagio}</span></> : null}
                         <span className="t-sm t-muted"> {c.estagios.map((e, i) => `${i + 1}. ${e.prefixo}/${e.modelo}`).join(' → ')}</span>
                       </span>
-                      {c.ignorados.length ? <span className="t-xs t-faint">Fora: {c.ignorados.map((i) => `${i.ref} (${i.motivo})`).join('; ')}</span> : null}
+                      {c.ignorados.length ? <span className="t-xs t-faint">{t.previa.fora(c.ignorados.map((i) => `${i.ref} (${i.motivo})`).join('; '))}</span> : null}
                       {c.aviso ? <span className="t-xs t-faint">{c.aviso}</span> : null}
                     </li>
                   ))}
@@ -246,13 +259,13 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
             {podeCriarChave ? (
               <label className="check">
                 <input type="checkbox" checked={gerarChave} onChange={(e) => setGerarChave(e.currentTarget.checked)} />
-                Gerar uma chave de API nova que alcança as contas importadas
+                {t.previa.gerarChave}
               </label>
             ) : null}
 
             {previa.ficaDeFora.length ? (
               <div className="stack-2">
-                <span className="t-label">Não vem</span>
+                <span className="t-label">{t.previa.naoVem}</span>
                 <ul className="t-sm t-muted stack-2">
                   {previa.ficaDeFora.map((f) => (
                     <li key={f}>{f}</li>
@@ -264,7 +277,7 @@ export function ImportarDo9router({ podeCriarChave }: { podeCriarChave: boolean 
           <div className="card__foot card__foot--actions">
             <button type="button" className="btn btn--primary" disabled={importando || (!marcadas.size && !combos)} onClick={importar}>
               <Icone nome="download" />
-              {importando ? 'Importando…' : marcadas.size ? `Importar ${plural(marcadas.size, 'conta', 'contas')}` : 'Importar os combos'}
+              {importando ? t.importando : marcadas.size ? t.importarContas(plural(marcadas.size, ...c.plural.conta)) : t.previa.importarOsCombos}
             </button>
           </div>
         </section>

@@ -3,13 +3,14 @@ import { EsqueletoDeAbas, TelaCarregando } from '@/components/esqueleto';
 import { CabecalhoDaPagina } from '@/components/pecas';
 import { EsqueletoPelaBusca } from '@/components/troca-na-url';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDasConfiguracoes } from '@/i18n/configuracoes';
 import { textosDe } from '@/i18n/servidor';
 import { ABAS } from './abas';
-import { ESQUELETOS_DAS_ABAS } from './esqueletos';
+import { esqueletosDasAbas } from './esqueletos';
 
 export default async function CarregandoConfiguracoes() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
-  const abas = Object.keys(ABAS);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasConfiguracoes)]);
+  const esqueletos = esqueletosDasAbas(t);
   return (
     <TelaCarregando>
       <CabecalhoDaPagina {...cabecalhos.configuracoes} />
@@ -17,11 +18,11 @@ export default async function CarregandoConfiguracoes() {
         parametro="aba"
         padrao="geral"
         porValor={Object.fromEntries(
-          abas.map((aba, i) => [
+          ABAS.map((aba, i) => [
             aba,
             <>
-              <EsqueletoDeAbas rotulo="Seções das configurações" abas={Object.values(ABAS)} ativa={i} />
-              {ESQUELETOS_DAS_ABAS[aba]}
+              <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={ABAS.map((a) => t.abas.nomes[a])} ativa={i} />
+              {esqueletos[aba]}
             </>,
           ]),
         )}

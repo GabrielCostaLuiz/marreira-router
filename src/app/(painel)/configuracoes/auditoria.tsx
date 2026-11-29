@@ -7,23 +7,25 @@ import { Icone } from '@/components/icone';
 import { Cartao, Vazio } from '@/components/pecas';
 import { Seletor } from '@/components/seletor';
 import { opcoesDoMapa, opcoesSimples } from '@/components/seletor-lista';
+import { textosDasConfiguracoes } from '@/i18n/configuracoes';
+import { formatoDoPedido, textosDe } from '@/i18n/servidor';
 import { ASSUNTOS_DA_AUDITORIA, diferencas } from '@/lib/auditoria-texto';
-import { noFuso } from '@/lib/formato';
 import { urlDaAuditoria } from '@/lib/url';
 import { listarAuditoria, paraUrl, type FiltrosDaAuditoria } from '@/server/painel/auditoria';
 
 export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosDaAuditoria; fuso: string }) {
-  const { itens, proximo, pessoas } = await listarAuditoria(filtros);
-  const datas = noFuso(fuso);
+  const [{ itens, proximo, pessoas }, t, formato] = await Promise.all([listarAuditoria(filtros), textosDe(textosDasConfiguracoes), formatoDoPedido()]);
+  const a = t.auditoria;
+  const datas = formato.noFuso(fuso);
   const base = paraUrl(filtros);
   return (
     <Cartao
-      titulo="Registro de auditoria"
-      descricao="Toda mudança de configuração e toda entrada no painel, com quem, quando e de onde. Não pode ser apagado pelo painel."
+      titulo={a.titulo}
+      descricao={a.texto}
       acoes={
         <a className="btn btn--sm" href={urlDaAuditoria(base, '/configuracoes/auditoria/csv')} download>
           <Icone nome="download" />
-          Exportar CSV
+          {a.exportar}
         </a>
       }
       corpo="colado"
@@ -31,30 +33,30 @@ export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosD
       <Form action="/configuracoes" className="filters auditoria-filtros">
         <input type="hidden" name="aba" value="auditoria" />
         <div className="field">
-          <label htmlFor="a-assunto">Assunto</label>
-          <Seletor id="a-assunto" name="assunto" valorInicial={filtros.assunto ?? ''} opcoes={[{ valor: '', rotulo: 'Tudo' }, ...opcoesDoMapa(ASSUNTOS_DA_AUDITORIA)]} />
+          <label htmlFor="a-assunto">{a.assunto}</label>
+          <Seletor id="a-assunto" name="assunto" valorInicial={filtros.assunto ?? ''} opcoes={[{ valor: '', rotulo: a.todosOsAssuntos }, ...opcoesDoMapa(ASSUNTOS_DA_AUDITORIA)]} />
         </div>
         <div className="field">
-          <label htmlFor="a-pessoa">Quem</label>
-          <Seletor id="a-pessoa" name="pessoa" valorInicial={filtros.pessoa ?? ''} opcoes={[{ valor: '', rotulo: 'Todo mundo' }, ...opcoesSimples(pessoas)]} />
+          <label htmlFor="a-pessoa">{a.quem}</label>
+          <Seletor id="a-pessoa" name="pessoa" valorInicial={filtros.pessoa ?? ''} opcoes={[{ valor: '', rotulo: a.todoMundo }, ...opcoesSimples(pessoas)]} />
         </div>
         <button type="submit" className="btn">
           <Icone nome="filter" />
-          Filtrar
+          {a.filtrar}
         </button>
       </Form>
 
       {!itens.length ? (
-        <Vazio icone="history" titulo="Nada registrado" texto={filtros.assunto || filtros.pessoa ? 'Nenhuma ação com esses filtros.' : 'As mudanças de configuração e as entradas no painel aparecem aqui.'} />
+        <Vazio icone="history" titulo={a.vazio.titulo} texto={filtros.assunto || filtros.pessoa ? a.vazio.comFiltro : a.vazio.semFiltro} />
       ) : (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
-                <th>Quando</th>
-                <th>Quem</th>
-                <th>O que</th>
-                <th>Detalhe</th>
+                <th>{a.colunas.quando}</th>
+                <th>{a.colunas.quem}</th>
+                <th>{a.colunas.oQue}</th>
+                <th>{a.colunas.detalhe}</th>
                 <th>IP</th>
               </tr>
             </thead>
@@ -76,9 +78,7 @@ export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosD
                         {i.detalhe ? <span>{i.detalhe}</span> : null}
                         {mudou.length ? (
                           <details className="auditoria-mudou">
-                            <summary>
-                              {mudou.length} {mudou.length === 1 ? 'campo mudou' : 'campos mudaram'}
-                            </summary>
+                            <summary>{a.mudaram(mudou.length)}</summary>
                             <dl className="kv">
                               {mudou.map((m) => (
                                 <div key={m.campo} className="kv-par">
@@ -108,12 +108,12 @@ export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosD
           {filtros.antes ? (
             <Link className="btn btn--sm" href={urlDaAuditoria(base)}>
               <Icone nome="chevron-left" />
-              Mais recentes
+              {a.maisRecentes}
             </Link>
           ) : null}
           {proximo ? (
             <Link className="btn btn--sm" href={urlDaAuditoria({ ...base, antes: proximo })}>
-              Mais antigos
+              {a.maisAntigos}
               <Icone nome="chevron-right" />
             </Link>
           ) : null}
