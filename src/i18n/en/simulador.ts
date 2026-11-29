@@ -1,0 +1,123 @@
+import type { TextosDoSimulador } from '../pt/simulador';
+
+export const simulador = {
+  abas: {
+    rotulo: 'Simulator sections',
+    rota: 'Route',
+    conversa: 'Test chat',
+  },
+
+  formulario: {
+    titulo: 'Test request',
+    texto: 'What the client would send.',
+    chave: 'API key',
+    chaveVazio: 'Pick a key',
+    chaveRevogada: (nome) => `${nome} (revoked)`,
+    modelo: 'Requested model',
+    modeloDica: 'Combo, virtual model, `prefix/model` or with an account: `cc/model@main`, `@{main,team-b}`, `@tag:team`.',
+    cliente: 'Client (User-Agent)',
+    tokens: 'Input tokens',
+    contas: 'X-MR-Accounts header',
+    contasExemplo: 'main,team-b',
+    sessao: 'X-MR-Session header',
+    sessaoExemplo: 'repo-api#feat-42',
+    ip: 'Client IP',
+    ipDica: 'Only matters if the key has an IP list; with no IP, it refuses.',
+    imagem: 'Has an image',
+    schema: 'Asks for JSON schema',
+    exemplos: 'Ready-made examples',
+    simular: 'Simulate route',
+    simulando: 'Simulating…',
+  },
+
+  resultado: {
+    titulo: 'Result',
+    atualiza: 'Updates with every simulation.',
+    exemplo: 'An example with your setup; change the request on the side.',
+    semChaves: {
+      titulo: 'No keys yet',
+      texto: 'The router decides by key: create one in API keys to simulate.',
+    },
+    semRequisicao: {
+      titulo: 'Build a request',
+      texto: 'Pick the key and the model on the side.',
+    },
+    chaveSumiu: {
+      titulo: 'Key not found',
+      texto: 'The key in the URL no longer exists. Pick another one on the side.',
+    },
+
+    semRota: 'No route',
+    resposta: (http) => `response ${http}`,
+    nenhumaConta: 'no account available',
+    nenhumEstagio: 'No stage has an account that can serve right now.',
+    rotaEscolhida: 'Chosen route',
+    estagioDaRota: (n) => `stage ${n}`,
+    p95: (ms) => `p95 of ${ms}`,
+    afinidade: 'session affinity on',
+    custoDaEntrada: 'Input cost',
+    semPreco: 'model with no price in the catalog',
+    semCusto: (equivalente) => `no usage cost; through the API it would be ${equivalente}`,
+    tokensDeEntrada: (tokens) => `${tokens} tokens; the output depends on the response`,
+
+    passoAPasso: 'Step by step',
+
+    candidatas: 'Candidates by stage',
+    estagio: (n) => `Stage ${n}`,
+    colunas: { conta: 'Account', situacao: 'Status', motivo: 'Reason' },
+    escolhida: 'chosen',
+    candidata: (n) => `candidate #${n}`,
+    fora: 'out',
+    semContas: 'No account on this target.',
+
+    chamada: {
+      titulo: 'The same call, for real',
+      terminal: 'Terminal',
+      nota: 'Without X-MR-Dry-Run, the call goes to the provider. With X-MR-Explain: 1, the trace comes back in the X-MR-Trace header. Both need a key with diagnostics on (API keys → Security).',
+      conversar: 'Chat through this route',
+    },
+  },
+
+  conversa: {
+    titulo: 'Test chat',
+    texto: 'Goes through the real router, with the key you pick.',
+    chave: 'Key',
+    modelo: 'Model',
+    modeloVazio: 'model or combo',
+    aviso: 'Goes to the real provider: spends from the key’s budget and shows up in Requests as “test chat”.',
+    pensando: 'Thinking…',
+    mensagem: 'Message',
+    escreva: 'Write a message… (Enter sends, Shift+Enter adds a line break)',
+    novaConversa: 'New chat',
+    enviar: 'Send',
+    enviando: 'Sending…',
+    respostaVazia: '(empty response)',
+    semChaves: {
+      titulo: 'No active key',
+      texto: 'The chat goes through the router with a key: create one in API keys.',
+    },
+    faltaOModelo: {
+      titulo: 'Model missing',
+      mensagem: 'Enter the model (or combo) the chat will ask for.',
+    },
+    naoFoiPossivelEnviar: 'Could not send',
+
+    ultima: {
+      titulo: 'Last response',
+      texto: 'What the router recorded for this request.',
+      vazio: { titulo: 'No messages yet', texto: 'Send a message to see the route, the tokens and the cost.' },
+      resultado: 'Result',
+      respondeu: (status) => `answered (${status})`,
+      recusado: (status) => `refused (${status})`,
+      conta: 'Account',
+      modelo: 'Model',
+      tokens: 'Tokens',
+      entrada: (n) => `${n} in`,
+      saida: (n) => `${n} out`,
+      custo: 'Cost',
+      semCusto: (equivalente) => `no usage cost (through the API it would be ${equivalente})`,
+      tempo: 'Time',
+      verEmRequisicoes: 'See in Requests',
+    },
+  },
+} satisfies TextosDoSimulador;

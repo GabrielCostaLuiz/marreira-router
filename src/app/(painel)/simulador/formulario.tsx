@@ -10,6 +10,9 @@ import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
 import { opcoesSimples, type FontesDeModelo } from '@/components/seletor-lista';
+import { useTextos } from '@/i18n/cliente';
+import { rico } from '@/i18n/rico';
+import { textosDoSimulador } from '@/i18n/simulador';
 import { urlDoSimulador, type SimulacaoNaUrl } from '@/lib/url';
 
 type Props = {
@@ -21,6 +24,7 @@ type Props = {
 };
 
 export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, valores }: Props) {
+  const t = useTextos(textosDoSimulador).formulario;
   const roteador = useRouter();
   const { conferir } = useResultado();
   const [simulando, iniciar] = useTransition();
@@ -51,63 +55,61 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
     <form className="card" noValidate onSubmit={enviar}>
       <div className="card__head">
         <div className="card__title">
-          <h2>Requisição de teste</h2>
-          <p>O que o cliente mandaria.</p>
+          <h2>{t.titulo}</h2>
+          <p>{t.texto}</p>
         </div>
       </div>
       <div className="card__body">
         <div className="form">
           <div className="field">
             <label htmlFor="s-chave">
-              Chave de API <span className="field__req">*</span>
+              {t.chave} <span className="field__req">*</span>
             </label>
-            <Seletor id="s-chave" name="chave" obrigatorio vazio="Escolha uma chave" valorInicial={valores?.chave ?? ''} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: `${k.name}${k.status !== 'active' ? ' (revogada)' : ''}` }))} />
+            <Seletor id="s-chave" name="chave" obrigatorio vazio={t.chaveVazio} valorInicial={valores?.chave ?? ''} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: k.status !== 'active' ? t.chaveRevogada(k.name) : k.name }))} />
           </div>
           <div className="field">
             <label htmlFor="s-modelo">
-              Modelo pedido <span className="field__req">*</span>
+              {t.modelo} <span className="field__req">*</span>
             </label>
             <SeletorDeModelo id="s-modelo" name="modelo" obrigatorio tamanhoMaximo={300} valorInicial={valores?.modelo ?? ''} fontes={sugestoes} />
-            <span className="field__hint">
-              Combo, modelo virtual, <code>prefixo/modelo</code> ou com conta: <code>cc/modelo@principal</code>, <code>@{'{'}principal,time-b{'}'}</code>, <code>@tag:time</code>.
-            </span>
+            <span className="field__hint">{rico(t.modeloDica)}</span>
           </div>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="s-cliente">Cliente (User-Agent)</label>
+              <label htmlFor="s-cliente">{t.cliente}</label>
               <Seletor id="s-cliente" name="cliente" valorInicial={cliente} opcoes={opcoesSimples([...new Set([cliente, ...clientes].filter(Boolean))])} />
             </div>
             <div className="field">
-              <label htmlFor="s-tokens">Tokens de entrada</label>
+              <label htmlFor="s-tokens">{t.tokens}</label>
               <input className="input" id="s-tokens" name="tokens" type="number" min={0} max={10_000_000} step={1} defaultValue={valores?.tokens ?? 1000} />
             </div>
             <div className="field">
-              <label htmlFor="s-contas">Cabeçalho X-MR-Accounts</label>
-              <input className="input input--mono" id="s-contas" name="contas" maxLength={500} placeholder="principal,time-b" defaultValue={valores?.contas ?? ''} autoComplete="off" spellCheck={false} />
+              <label htmlFor="s-contas">{t.contas}</label>
+              <input className="input input--mono" id="s-contas" name="contas" maxLength={500} placeholder={t.contasExemplo} defaultValue={valores?.contas ?? ''} autoComplete="off" spellCheck={false} />
             </div>
             <div className="field">
-              <label htmlFor="s-sessao">Cabeçalho X-MR-Session</label>
-              <input className="input input--mono" id="s-sessao" name="sessao" maxLength={200} placeholder="repo-api#feat-42" defaultValue={valores?.sessao ?? ''} autoComplete="off" spellCheck={false} />
+              <label htmlFor="s-sessao">{t.sessao}</label>
+              <input className="input input--mono" id="s-sessao" name="sessao" maxLength={200} placeholder={t.sessaoExemplo} defaultValue={valores?.sessao ?? ''} autoComplete="off" spellCheck={false} />
             </div>
             <div className="field">
-              <label htmlFor="s-ip">IP do cliente</label>
+              <label htmlFor="s-ip">{t.ip}</label>
               <input className="input input--mono" id="s-ip" name="ip" maxLength={64} placeholder="203.0.113.7" defaultValue={valores?.ip ?? ''} autoComplete="off" spellCheck={false} />
-              <span className="field__hint">Só pesa se a chave tem lista de IPs; sem IP, ela recusa.</span>
+              <span className="field__hint">{t.ipDica}</span>
             </div>
           </div>
           <div className="row row-wrap">
             <label className="check">
               <input type="checkbox" name="imagem" defaultChecked={valores?.imagem ?? false} />
-              Tem imagem
+              {t.imagem}
             </label>
             <label className="check">
               <input type="checkbox" name="schema" defaultChecked={valores?.schema ?? false} />
-              Pede JSON schema
+              {t.schema}
             </label>
           </div>
           {exemplos.length ? (
             <div className="stack-2">
-              <span className="t-label">Exemplos prontos</span>
+              <span className="t-label">{t.exemplos}</span>
               <div className="chip-list">
                 {exemplos.map((e) => (
                   <Link key={e.rotulo} className="chip chip--btn" href={e.href} scroll={false}>
@@ -122,7 +124,7 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
       <div className="card__foot card__foot--actions">
         <button className="btn btn--primary" type="submit" disabled={simulando}>
           <Icone nome="play" />
-          {simulando ? 'Simulando…' : 'Simular rota'}
+          {simulando ? t.simulando : t.simular}
         </button>
       </div>
     </form>
