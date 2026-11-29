@@ -66,6 +66,66 @@ export type ModelosDaChave = z.infer<typeof esquemaModelosDaChave>;
 const inteiroNaoNegativo = z.number().int().min(0);
 const dolares = z.number().min(0);
 
+// ─── Compressor ──────────────────────────────────────────────────────
+// A semântica (cadeia de herança) está em `compressao.ts`; o que cada perfil faz, em `src/server/proxy/compressao/`.
+
+/** `observar` calcula e grava o que economizaria, sem mexer no pedido. */
+export const MODOS_DE_COMPRESSAO = ['desligado', 'observar', 'aplicar'] as const;
+export type ModoDeCompressao = (typeof MODOS_DE_COMPRESSAO)[number];
+/** `seguro` não perde informação; `equilibrado` resume saída de comando conhecida; `agressivo` corta o meio de saída grande. */
+export const PERFIS_DE_COMPRESSAO = ['seguro', 'equilibrado', 'agressivo'] as const;
+export type PerfilDeCompressao = (typeof PERFIS_DE_COMPRESSAO)[number];
+/** Instrução de resposta concisa (reduz a SAÍDA; acrescenta cerca de 1,2 KB ao system). */
+export const NIVEIS_DA_RESPOSTA_CONCISA = ['desligada', 'leve', 'media', 'forte'] as const;
+export type NivelDaRespostaConcisa = (typeof NIVEIS_DA_RESPOSTA_CONCISA)[number];
+
+/** A política da instância: a base da cadeia, sempre com valor. Nasce desligada. */
+export const esquemaPoliticaDaInstancia = z.object({
+  modo: z.enum(MODOS_DE_COMPRESSAO).default('desligado'),
+  perfil: z.enum(PERFIS_DE_COMPRESSAO).default('seguro'),
+  concisa: z.enum(NIVEIS_DA_RESPOSTA_CONCISA).default('desligada'),
+});
+export type PoliticaDaInstancia = z.infer<typeof esquemaPoliticaDaInstancia>;
+
+/** A política de uma chave, de um combo ou de um provedor: cada campo pode herdar do nível seguinte. */
+export const esquemaPoliticaHerdavel = z.object({
+  modo: z.enum(['herdar', ...MODOS_DE_COMPRESSAO]).default('herdar'),
+  perfil: z.enum(['herdar', ...PERFIS_DE_COMPRESSAO]).default('herdar'),
+  concisa: z.enum(['herdar', ...NIVEIS_DA_RESPOSTA_CONCISA]).default('herdar'),
+});
+export type PoliticaHerdavel = z.infer<typeof esquemaPoliticaHerdavel>;
+
+/**
+ * Como a política mora dentro de um JSON maior. Valor que esta versão não conhece (gravado por uma mais nova) vale como
+ * "herdar": sem o `catch`, ele reprovaria o JSON inteiro, e com ele a lista de IPs da chave.
+ */
+const politicaGravada = esquemaPoliticaHerdavel.prefault({}).catch({ modo: 'herdar', perfil: 'herdar', concisa: 'herdar' });
+
+/** Coluna `Combo.options`. */
+export const esquemaOpcoesDoCombo = z.object({ compressao: politicaGravada });
+export type OpcoesDoCombo = z.infer<typeof esquemaOpcoesDoCombo>;
+
+/** Coluna `RequestLog.compression`: o que o compressor fez (`aplicar`) ou faria (`observar`) naquele pedido. */
+export const esquemaCompressaoDoPedido = z.object({
+  modo: z.enum(MODOS_DE_COMPRESSAO),
+  perfil: z.enum(PERFIS_DE_COMPRESSAO),
+  concisa: z.enum(NIVEIS_DA_RESPOSTA_CONCISA),
+  origem: z.object({ modo: z.string(), perfil: z.string(), concisa: z.string() }),
+  /** Caracteres de texto do pedido inteiro (sem imagem), antes e depois. */
+  antes: inteiroNaoNegativo,
+  depois: inteiroNaoNegativo,
+  /** Etapa → blocos em que acertou e caracteres que tirou. */
+  etapas: z.record(z.string(), z.object({ blocos: inteiroNaoNegativo, caracteres: inteiroNaoNegativo })),
+  /** Quanto custou no processo (ms). */
+  ms: z.number().min(0),
+  /** Economia em tokens de entrada e US$ (em `observar`, a que haveria). Null = sem como medir. */
+  tokens: inteiroNaoNegativo.nullable(),
+  usd: z.number().min(0).nullable(),
+  /** O provedor não relatou o uso: os tokens saem de caracteres ÷ 4. */
+  estimado: z.boolean(),
+});
+export type CompressaoDoPedido = z.infer<typeof esquemaCompressaoDoPedido>;
+
 /** Coluna `Account.modelCooldowns`: modelo → até quando (ms) e o erro que a pôs em espera. */
 export const esquemaEsperasPorModelo = z.record(idNaoVazio, z.object({ ate: inteiroNaoNegativo, erro: z.string() }));
 
@@ -102,6 +162,8 @@ export const esquemaSegurancaDaChave = z.object({
    * apagar vozes, dublagem e agentes, que mexem na conta do ElevenLabs.
    */
   elevenlabs: z.enum(['desligado', 'gerar', 'tudo']).default('desligado'),
+  /** Política de compressão desta chave (manda sobre a do combo, a do provedor e a da instância). */
+  compressao: politicaGravada,
 });
 export type SegurancaDaChave = z.infer<typeof esquemaSegurancaDaChave>;
 export type NivelElevenLabs = SegurancaDaChave['elevenlabs'];
@@ -114,6 +176,8 @@ export const esquemaConfigDoProvedor = z.object({
   headers: z.record(z.string(), z.string()).default({}),
   /** Raciocínio forçado pelo provedor: auto (o do cliente), on/off ou um nível. */
   thinking: z.enum(['auto', 'on', 'off', 'none', 'low', 'medium', 'high']).default('auto'),
+  /** Política de compressão do que vai a este provedor (as contas dele herdam daqui). */
+  compressao: politicaGravada,
 });
 export type ConfigDoProvedor = z.infer<typeof esquemaConfigDoProvedor>;
 
@@ -146,5 +210,7 @@ export const esquemaConfiguracao = z.object({
       idioma: z.enum(IDIOMAS).default(IDIOMA_PADRAO),
     })
     .prefault({}),
+  /** A base da cadeia do compressor. */
+  compressao: esquemaPoliticaDaInstancia.prefault({}).catch({ modo: 'desligado', perfil: 'seguro', concisa: 'desligada' }),
 });
 export type Configuracao = z.infer<typeof esquemaConfiguracao>;
