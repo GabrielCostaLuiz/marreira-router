@@ -3,7 +3,7 @@
 // mesmo esquema Zod que a operação usa.
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { noFuso } from '@/lib/formato';
+import { formatoDoPedido } from '@/i18n/servidor';
 import { obterFoto } from '@/server/foto';
 import { executar } from '@/server/painel/acao';
 import { criarChave, editarChave, esquemaFormularioDaChave, revogarChave, rotacionarChave } from '@/server/painel/chaves';
@@ -31,7 +31,7 @@ export async function acaoRotacionarChave(chaveId: string, horasDeTroca: number)
     const r = await rotacionarChave(id.parse(chaveId), z.number().int().parse(horasDeTroca), ator);
     revalidatePath('/chaves');
     // Já escrito no fuso da instância (como todo o painel): formatado no navegador sairia no fuso de quem olha.
-    const datas = noFuso((await obterFoto()).configuracao.prefs.tz);
+    const datas = (await formatoDoPedido()).noFuso((await obterFoto()).configuracao.prefs.tz);
     return { valor: r.valor, anteriorAte: r.anteriorAte ? datas.diaHora(r.anteriorAte) : null };
   });
 }

@@ -9,9 +9,7 @@
 //     prosa: começa com maiúscula, tem acento ou reticências;
 //   - literal em qualquer outro lugar, quando é claramente prosa: tem acento/reticências, ou começa com maiúscula e
 //     tem mais de uma palavra.
-//
-// As telas que ainda não foram traduzidas estão em `AINDA_EM_PT_BR`. A lista só ENCOLHE: arquivo novo com texto solto
-// reprova, e arquivo da lista que já ficou limpo também reprova (até sair dela). A tradução termina quando ela zera.
+// O gêmeo para o texto que o servidor e o motor escrevem é o `texto-no-servidor.test.ts`.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,10 +20,6 @@ import { IDIOMAS } from './idioma';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const PASTAS = ['app', 'components'];
-
-/** Telas e componentes ainda escritos em pt-BR (Fase 6 do plano de idiomas). Só sai nome daqui, nunca entra. */
-const AINDA_EM_PT_BR: string[] = [
-];
 
 /** Não é texto para traduzir: marca, nome de tecla, formato de exemplo. */
 const PERMITIDOS = new Set(['Marreira Router', '%s · Marreira Router', 'Ctrl K', 'Ctrl', 'Esc', 'Enter', 'Tab', 'xxxxx-xxxxx', 'OK', 'API', 'URL', 'ID', 'IP', 'JSON', 'CSV', 'QR']);
@@ -135,14 +129,9 @@ describe('texto de tela mora no dicionário', () => {
     expect(fontes.map((f) => f.arquivo)).toContain('components/casca/casca.tsx');
   });
 
-  it('arquivo fora da lista não tem texto solto', () => {
-    const novos = [...comTexto].filter(([arquivo]) => !AINDA_EM_PT_BR.includes(arquivo)).map(([arquivo, achados]) => `${arquivo}\n    ${achados.slice(0, 6).join('\n    ')}`);
-    expect(novos, 'passe o texto para src/i18n/pt/<área>.ts (e en/) e leia com useTextos() ou textosDe()').toEqual([]);
-  });
-
-  it('a lista não guarda arquivo que já foi traduzido (ou que sumiu)', () => {
-    expect(AINDA_EM_PT_BR.filter((arquivo) => !comTexto.has(arquivo))).toEqual([]);
-    expect([...AINDA_EM_PT_BR].sort()).toEqual(AINDA_EM_PT_BR);
+  it('nenhum componente tem texto solto', () => {
+    const soltos = [...comTexto].map(([arquivo, achados]) => `${arquivo}\n    ${achados.slice(0, 6).join('\n    ')}`);
+    expect(soltos, 'passe o texto para src/i18n/pt/<área>.ts (e en/) e leia com useTextos() ou textosDe()').toEqual([]);
   });
 
   // O guard nas duas direções: pega o texto solto, e não reprova o que é técnico.

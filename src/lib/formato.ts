@@ -3,8 +3,7 @@
 // instância: no Docker o servidor roda em UTC, e "14:30" sem fuso sairia errado. Relativos ("há 5 min") recebem o
 // "agora" de quem chama, para a mesma tela não misturar dois instantes.
 //
-// Quem usa: `await formatoDoPedido()` no servidor, `useFormato()` no navegador (os dois de `src/i18n/`). As funções
-// soltas do fim do arquivo são o formato em pt-BR, para as telas que ainda não foram traduzidas.
+// Quem usa: `await formatoDoPedido()` no servidor, `useFormato()` no navegador (os dois de `src/i18n/`).
 import { textosDoFormato } from '@/i18n/formato';
 import { LOCALE, type Idioma } from '@/i18n/idioma';
 
@@ -103,7 +102,3 @@ export function formatoDe(idioma: Idioma): Formato {
   if (!f) prontos.set(idioma, (f = criar(idioma)));
   return f;
 }
-
-// ─── Em pt-BR, para as telas que ainda não foram traduzidas ──────────────────────────────────────────────────────────
-// Some quando a lista de dispensa do guard de texto solto zerar (Fase 6 do plano de idiomas).
-export const { num, dec, plural, tokens, dinheiro, pct, ms, duracao, ha, daqui, noFuso } = formatoDe('pt-BR');
