@@ -14,7 +14,8 @@ export function filtrosDaAuditoria(params: Record<string, string | string[] | un
   const um = (k: string) => (typeof params[k] === 'string' ? (params[k] as string).trim() : '');
   const assunto = um('assunto');
   return {
-    assunto: assunto in ASSUNTOS_DA_AUDITORIA ? (assunto as AssuntoDaAuditoria) : null,
+    // `Object.hasOwn`, não `in`: `?assunto=constructor` passava no `in` e a tela (e o CSV) respondiam 500.
+    assunto: Object.hasOwn(ASSUNTOS_DA_AUDITORIA, assunto) ? (assunto as AssuntoDaAuditoria) : null,
     pessoa: um('pessoa').slice(0, 120) || null,
     antes: um('antes').slice(0, 64) || null,
   };

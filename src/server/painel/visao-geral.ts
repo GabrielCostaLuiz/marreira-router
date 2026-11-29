@@ -14,7 +14,8 @@ export const PERIODOS = {
   '7d': { rotulo: '7 dias', nome: 'nos últimos 7 dias', ms: 7 * 86_400_000 },
 } as const;
 export type Periodo = keyof typeof PERIODOS;
-export const periodoDaUrl = (v: unknown): Periodo => (typeof v === 'string' && v in PERIODOS ? (v as Periodo) : '24h');
+// `Object.hasOwn`, não `in`: `?periodo=constructor` passava no `in` (herdado de Object) e a página respondia 500.
+export const periodoDaUrl = (v: unknown): Periodo => (typeof v === 'string' && Object.hasOwn(PERIODOS, v) ? (v as Periodo) : '24h');
 
 const BALDES = 24;
 

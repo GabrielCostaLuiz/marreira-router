@@ -223,7 +223,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
                     <td>
                       <div className="chip-list">
                         {m.capacidades
-                          .filter((c): c is Capacidade => c in CAPACIDADES)
+                          .filter((c): c is Capacidade => Object.hasOwn(CAPACIDADES, c))
                           .map((c) => (
                             <span key={c} className="badge" title={CAPACIDADES[c][1]}>
                               <Icone nome={CAPACIDADES[c][0]} />
