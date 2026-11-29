@@ -8,22 +8,22 @@ import { idiomaDoPedido, textosDe } from '@/i18n/servidor';
 import { logDaArea } from '@/lib/log';
 import { criarProprietario } from '@/server/auth/primeiro-acesso';
 import { DadoRecusado } from '@/server/auth/usuarios';
-import { definirIdiomaDaInstancia } from '@/server/painel/configuracoes';
+import { definirPreferenciasDaInstancia } from '@/server/painel/configuracoes';
 import { ipDoCliente, saltosDeProxy } from '@/server/proxy/pedido-http';
 
 const log = logDaArea('primeiro-acesso');
 
 export type Desfecho = { ok: true } | { ok: false; mensagem: string };
 
-export async function criarInstancia(dados: { token: string; nome: string; email: string; senha: string }): Promise<Desfecho> {
+export async function criarInstancia({ fuso, ...dados }: { token: string; nome: string; email: string; senha: string; fuso: string | null }): Promise<Desfecho> {
   try {
     await criarProprietario({ ...dados, ip: ipDoCliente(await headers(), saltosDeProxy()) });
-    // A instância nasce no idioma de quem a criou (o que o navegador dele pediu, ou o que ele escolheu na tela). Muda
-    // depois em Configurações → Geral. Não conseguir gravar não desfaz a conta: fica o padrão.
+    // A instância nasce no idioma e no fuso de quem a criou (o que o navegador pediu, ou o que a pessoa escolheu na tela).
+    // Muda depois em Configurações → Geral. Não conseguir gravar não desfaz a conta: fica o padrão.
     try {
-      await definirIdiomaDaInstancia(await idiomaDoPedido());
+      await definirPreferenciasDaInstancia({ idioma: await idiomaDoPedido(), fuso });
     } catch (erro) {
-      log.warn({ erro: (erro as Error).message }, 'não foi possível gravar o idioma da instância');
+      log.warn({ erro: (erro as Error).message }, 'não foi possível gravar o idioma e o fuso da instância');
     }
     return { ok: true };
   } catch (erro) {

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/server/db';
 import { obterFoto } from '@/server/foto';
 import type { Ator } from './acao';
-import { dadosDasConfiguracoes, definirIdiomaDaInstancia, esquemaGeral, esquemaPadroes, salvarCompressao, salvarGeral, salvarPadroes } from './configuracoes';
+import { dadosDasConfiguracoes, definirPreferenciasDaInstancia, esquemaGeral, esquemaPadroes, salvarCompressao, salvarGeral, salvarPadroes } from './configuracoes';
 
 const ator: Ator = { id: 'u1', nome: 'Paulo', email: 'p@x', papel: 'owner', ip: '127.0.0.1' } as Ator;
 
@@ -39,8 +39,13 @@ describe('configurações', () => {
     expect(audit?.after).toMatchObject({ estrategia: 'round-robin' });
   });
 
-  it('o idioma da instância (gravado no primeiro acesso) muda sem tocar no resto, e a foto enxerga', async () => {
-    await definirIdiomaDaInstancia('pt-BR');
+  it('idioma e fuso da instância (gravados no primeiro acesso) mudam sem tocar no resto, e a foto enxerga', async () => {
+    await definirPreferenciasDaInstancia({ idioma: 'en', fuso: 'Europe/Lisbon' });
+    expect((await obterFoto()).configuracao.prefs).toMatchObject({ idioma: 'en', tz: 'Europe/Lisbon' });
+    // Fuso que o navegador não disse, ou que não existe: fica o que estava.
+    await definirPreferenciasDaInstancia({ idioma: 'pt-BR', fuso: 'America/Sao_Paulo' });
+    await definirPreferenciasDaInstancia({ idioma: 'pt-BR', fuso: 'Marte/Olympus' });
+    await definirPreferenciasDaInstancia({ idioma: 'pt-BR', fuso: null });
     const linha = await db().settings.findUnique({ where: { id: 1 } });
     expect(linha?.data).toMatchObject({ prefs: { tz: 'America/Sao_Paulo', idioma: 'pt-BR' }, security: { retentionDays: 30 }, defaults: { backoffBaseS: 7, timeoutS: 120 } });
     expect((await obterFoto()).configuracao.prefs.idioma).toBe('pt-BR');

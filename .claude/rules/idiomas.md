@@ -73,7 +73,7 @@ const t = useTextos(textosDaCasca);
 ## Decidido
 
 - **Quem escolhe o idioma, em ordem:** cookie `mr-idioma` (o que a pessoa escolheu neste navegador) → `Accept-Language`
-  → idioma da instância (`Settings.prefs.idioma`, em Configurações → Geral; nasce com o de quem fez o primeiro acesso).
+  → idioma da instância (`Settings.prefs.idioma`, em Configurações → Geral; nasce com o de quem fez o primeiro acesso, e o fuso também).
   Fora de um pedido (tarefa, script, teste) vale o da instância.
 - **Decidido no servidor, como o tema:** o layout da raiz escreve `<html lang>` e entrega o idioma ao
   `ProvedorDeIdioma`. A primeira pintura já sai certa, sem script antes dela.
