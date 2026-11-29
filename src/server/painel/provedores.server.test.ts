@@ -245,6 +245,17 @@ describe('provedor', () => {
     expect((await db().provider.findUniqueOrThrow({ where: { id: 'pa' } })).timeoutS).toBe(900);
   });
 
+  it('a economia de tokens do provedor não leva junto o endereço dele, e salvar sem ela a mantém', async () => {
+    const ajustes = { estrategia: 'priority', sticky: false, autoRoute: true, timeoutS: 90, retries: 1, modelos: ['m'] } as const;
+    await db().provider.update({ where: { id: 'pa' }, data: { config: { baseUrl: 'http://127.0.0.1:9/v1' } } });
+    const compressao = { modo: 'aplicar', perfil: 'seguro', concisa: 'media' } as const;
+    await ajustarProvedor('pa', esquemaAjustesDoProvedor.parse({ ...ajustes, compressao }), ATOR);
+    await ajustarProvedor('pa', esquemaAjustesDoProvedor.parse(ajustes), ATOR);
+    expect((await db().provider.findUniqueOrThrow({ where: { id: 'pa' } })).config).toEqual({ baseUrl: 'http://127.0.0.1:9/v1', compressao });
+    expect((await detalheDoProvedor('pa'))?.compressao).toEqual(compressao);
+    expect(() => esquemaAjustesDoProvedor.parse({ ...ajustes, compressao: { modo: 'turbo' } })).toThrow();
+  });
+
   it('ajustes valem na foto e listagem/detalhe trazem o estado vivo e o uso de 24 h', async () => {
     await ajustarProvedor('pa', { estrategia: 'round-robin', sticky: true, autoRoute: false, timeoutS: 120, retries: 2, modelos: ['m', 'n'] }, ATOR);
     invalidarFoto();

@@ -2,7 +2,7 @@
 // em `Settings.data` (forma em `esquemaConfiguracao`, do motor); gravar mescla só a parte editada, audita antes/depois e
 // invalida a foto do proxy (o executor lê os padrões dela). Só aparece aqui o que tem efeito de verdade.
 import { z } from 'zod';
-import { esquemaConfiguracao, esquemaEstrategia, esquemaTempoLimiteS, type Configuracao } from '@/engine/esquemas';
+import { esquemaConfiguracao, esquemaEstrategia, esquemaTempoLimiteS, type Configuracao, type PoliticaDaInstancia } from '@/engine/esquemas';
 import { IDIOMAS, type Idioma } from '@/i18n/idioma';
 import { auditar } from '@/server/auditoria';
 import { db } from '@/server/db';
@@ -72,6 +72,13 @@ export async function salvarPadroes(d: Padroes, ator: Ator): Promise<void> {
   const antes = padroesDe(config);
   await gravar({ ...config, defaults: { ...config.defaults, strategy: d.estrategia, timeoutS: d.timeoutS, cooldownMaxMin: d.esperaMaximaMin, keepAliveS: d.keepAliveS } });
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'configuracoes.padroes', alvo: 'instancia', ip: ator.ip, antes, depois: d });
+}
+
+/** A política do compressor que vale para quem não tem a própria. */
+export async function salvarCompressao(d: PoliticaDaInstancia, ator: Ator): Promise<void> {
+  const { config } = await ler();
+  await gravar({ ...config, compressao: d });
+  await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'configuracoes.compressao', alvo: 'instancia', ip: ator.ip, antes: config.compressao, depois: d });
 }
 
 // ─── Leitura para a tela ────────────────────────────────────────────────────────────────────────────────────────

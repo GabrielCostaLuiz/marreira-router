@@ -5,6 +5,8 @@ paths:
   - "src/engine/compressao.ts"
   - "src/upstream/rtk.ts"
   - "src/i18n/*/compressao.ts"
+  - "src/components/politica-de-compressao.tsx"
+  - "src/app/?painel?/endpoint/**"
 ---
 
 # Compressor (`src/server/proxy/compressao/`)
@@ -25,6 +27,15 @@ desligado. `observar` calcula e grava o que economizaria, sem mexer no pedido: �
 | `@/upstream/rtk` | filtros de saída de comando do RTK, com reconhecimento próprio |
 
 Quem chama: `executor.ts` (`compressaoDaTentativa` resolve a política de CADA conta; `corpoDaTentativa` monta o corpo).
+
+Onde se define: `PoliticaDeCompressao` (`src/components/politica-de-compressao.tsx`) é o campo dos quatro níveis.
+
+| Nível | Tela | Onde grava |
+|---|---|---|
+| instância | Endpoint (`configuracoes.editar`) | `Settings.data.compressao` (`salvarCompressao`) |
+| provedor | Ajustes do provedor (some em provedor só de mídia) | `Provider.config.compressao`, mesclado: o `baseUrl` mora no mesmo JSON |
+| combo | Construtor | `Combo.options.compressao` (duplicar e renomear levam junto) |
+| chave | Formulário da chave | `ApiKey.security.compressao`: o formulário manda o objeto `seguranca` inteiro, campo esquecido volta a herdar |
 
 ## Princípios (cobrados por `index.test.ts`)
 

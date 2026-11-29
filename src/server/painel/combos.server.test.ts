@@ -52,6 +52,27 @@ afterAll(async () => {
   await db().$disconnect();
 });
 
+describe('economia de tokens do combo', () => {
+  const compressao = { modo: 'aplicar', perfil: 'equilibrado', concisa: 'herdar' } as const;
+  const naFoto = async (id: string) => {
+    invalidarFoto();
+    return (await obterFoto()).opcoesDosCombos.get(id)?.compressao;
+  };
+
+  it('nasce herdando; o que foi escolhido chega ao proxy e sobrevive a renomear e duplicar', async () => {
+    await criarCombo(combo(), ATOR);
+    expect(await naFoto('dev-pesado')).toEqual({ modo: 'herdar', perfil: 'herdar', concisa: 'herdar' });
+    await editarCombo('dev-pesado', combo({ nome: 'dev-leve', compressao }), ATOR);
+    expect(await naFoto('dev-leve')).toEqual(compressao);
+    expect((await comboParaEditar('dev-leve'))?.formulario.compressao).toEqual(compressao);
+    const { id } = await duplicarCombo('dev-leve', ATOR);
+    expect(await naFoto(id)).toEqual(compressao);
+    const audit = await db().auditLog.findFirst({ where: { action: 'combo.renomeado' } });
+    expect(audit?.before).toMatchObject({ compressao: { modo: 'herdar' } });
+    expect(audit?.after).toMatchObject({ compressao: { modo: 'aplicar' } });
+  });
+});
+
 describe('criar', () => {
   it('grava os estágios na ordem, sem portão no último, e entra na foto do proxy', async () => {
     await criarCombo(combo(), ATOR);

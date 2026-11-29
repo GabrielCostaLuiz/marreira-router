@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { esquemaPoliticaDaInstancia } from '@/engine/esquemas';
 import type { DadosDoConstrutor } from '@/server/painel/combos';
 import { leitorDoConstrutor, type Alvo } from './alvo';
 
@@ -19,6 +20,7 @@ const DADOS: DadosDoConstrutor = {
     { id: 'p-vazio', nome: 'Vazio', membros: [] },
   ],
   modelos: [],
+  compressao: esquemaPoliticaDaInstancia.parse({}),
 };
 const l = leitorDoConstrutor(DADOS);
 

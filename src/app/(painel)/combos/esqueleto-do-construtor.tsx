@@ -1,6 +1,7 @@
 // Esqueleto do construtor de combo (novo e editar): a linha de estágios com um estágio e a lateral com identificação,
-// prévia e "Como chamar". Os títulos são os de verdade; o estágio, que depende dos provedores, é um bloco.
+// prévia, economia de tokens e "Como chamar". Os títulos são os de verdade; o estágio, que depende dos provedores, é um bloco.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeCampos, Osso, TelaCarregando } from '@/components/esqueleto';
+import { EsqueletoDaPoliticaDeCompressao } from '@/components/esqueleto-da-politica-de-compressao';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
 import { textosDosCombos } from '@/i18n/combos';
 import { textosComuns } from '@/i18n/comum';
@@ -64,6 +65,7 @@ export async function EsqueletoDoConstrutor({ novo }: { novo?: boolean }) {
               <Osso bloco altura={58} />
             </div>
           </section>
+          <EsqueletoDaPoliticaDeCompressao nivel="combo" />
           <section className="card">
             <div className="card__head">
               <div className="card__title">

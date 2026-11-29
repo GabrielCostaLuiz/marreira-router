@@ -10,6 +10,7 @@ import { cidrValido } from '@/engine/rede';
 import { Icone } from '@/components/icone';
 import { Interruptor, Lampada, Selo } from '@/components/pecas';
 import { useEnvio } from '@/components/envio';
+import { PoliticaDeCompressao } from '@/components/politica-de-compressao';
 import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
@@ -17,6 +18,7 @@ import { opcoesSimples } from '@/components/seletor-lista';
 import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
 import { textosDasChaves } from '@/i18n/chaves';
 import { textosComuns } from '@/i18n/comum';
+import { textosDaCompressao } from '@/i18n/compressao';
 import { rico } from '@/i18n/rico';
 import { seloDoProvedor } from '@/lib/selos';
 import type { DadosDoFormulario } from '@/server/painel/chaves';
@@ -98,6 +100,8 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
   const [validade, setValidade] = useState(editando ? '-1' : '90');
   const [ips, setIps] = useState((inicial?.seguranca.ips ?? []).join('\n'));
   const [diagnostico, setDiagnostico] = useState(inicial?.seguranca.diagnostico ?? false);
+  const economia = useTextos(textosDaCompressao);
+  const [compressao, setCompressao] = useState<SegurancaDaChave['compressao']>(inicial?.seguranca.compressao ?? { modo: 'herdar', perfil: 'herdar', concisa: 'herdar' });
   const [elevenlabs, setElevenlabs] = useState<SegurancaDaChave['elevenlabs']>(inicial?.seguranca.elevenlabs ?? 'desligado');
   const [enviando, chamar] = useEnvio();
 
@@ -138,7 +142,7 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
       escopo,
       modelos: { mode: modoModelos, list: modoModelos === 'list' ? lista : modoModelos === 'pattern' ? linhas(padrao) : [], combos, forced: forcado || null },
       limites: { rpm: numero(rpm) ?? 0, tpm: numero(tpm) ?? 0, conc: numero(conc) ?? 0, budgetDayUsd: numero(tetoDia), budgetMonthUsd: numero(tetoMes), onBudget: noTeto },
-      seguranca: { ips: linhas(ips), diagnostico, elevenlabs },
+      seguranca: { ips: linhas(ips), diagnostico, elevenlabs, compressao },
       expiraEmDias: Number(validade),
     };
     if (inicial) {
@@ -474,6 +478,18 @@ export function FormularioDaChave({ dados, inicial, enderecoDaApi, usuarioAtual 
                 <span className="field__hint">{rico(f.seguranca.elevenlabsDica)}</span>
               </fieldset>
             ) : null}
+          </div>
+        </section>
+
+        <section className="card">
+          <header className="card__head">
+            <div className="card__title">
+              <h2>{economia.cartao.titulo}</h2>
+              <p>{economia.cartao.chave}</p>
+            </div>
+          </header>
+          <div className="card__body">
+            <PoliticaDeCompressao id="k-ec" nivel="chave" valor={compressao} aoMudar={setCompressao} instancia={dados.compressao} />
           </div>
         </section>
       </div>

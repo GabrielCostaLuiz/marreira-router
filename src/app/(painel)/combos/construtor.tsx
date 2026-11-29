@@ -8,6 +8,7 @@ import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Interruptor, Lampada, Selo, Vazio } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
+import { PoliticaDeCompressao } from '@/components/politica-de-compressao';
 import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { SeletorDeModelo } from '@/components/seletor-de-modelo';
@@ -17,6 +18,7 @@ import { textosDosCabecalhos } from '@/i18n/cabecalhos';
 import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
 import { textosDosCombos } from '@/i18n/combos';
 import { textosComuns } from '@/i18n/comum';
+import { textosDaCompressao } from '@/i18n/compressao';
 import { rico } from '@/i18n/rico';
 import { seloDoProvedor } from '@/lib/selos';
 import type { DadosDoConstrutor, EstagioDoCombo, FormularioDoCombo } from '@/server/painel/combos';
@@ -43,6 +45,7 @@ export function ConstrutorDeCombo({
   const cabecalhos = useTextos(textosDosCabecalhos);
   const t = useTextos(textosDosCombos);
   const c = useTextos(textosComuns);
+  const economia = useTextos(textosDaCompressao);
   const { plural } = useFormato();
   const { ESTADO_DA_CONTA, ESTRATEGIA, PORTAO } = useRotulos();
   const PORTOES = Object.keys(PORTAO) as Array<keyof typeof PORTAO>;
@@ -51,6 +54,7 @@ export function ConstrutorDeCombo({
   const [nome, setNome] = useState(inicial?.nome ?? '');
   const [descricao, setDescricao] = useState(inicial?.descricao ?? '');
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
+  const [compressao, setCompressao] = useState<FormularioDoCombo['compressao']>(inicial?.compressao ?? { modo: 'herdar', perfil: 'herdar', concisa: 'herdar' });
   const [enviando, chamar] = useEnvio();
   // Cada modelo com o nome do catálogo e os provedores que o listam: é o que ajuda a escolher.
   const fontesDeModelo = useMemo<FontesDeModelo>(
@@ -151,7 +155,7 @@ export function ConstrutorDeCombo({
         itens: sem.map((x) => ({ rotulo: `${t.estagio.titulo(x.i + 1)} · ${x.e.modelo}`, elemento: document.getElementById(`modelo-${x.e.chave}`) ?? undefined })),
       });
     }
-    const corpo: FormularioDoCombo = { nome: nome.trim(), descricao: descricao.trim(), ativo, estagios: estagios.map((e) => ({ modelo: e.modelo, alvo: e.alvo, estrategia: e.estrategia, avancaEm: e.avancaEm, timeoutS: e.timeoutS, tentativas: e.tentativas, sticky: e.sticky })) };
+    const corpo: FormularioDoCombo = { nome: nome.trim(), descricao: descricao.trim(), ativo, compressao, estagios: estagios.map((e) => ({ modelo: e.modelo, alvo: e.alvo, estrategia: e.estrategia, avancaEm: e.avancaEm, timeoutS: e.timeoutS, tentativas: e.tentativas, sticky: e.sticky })) };
     const r = await chamar(async () => inicial ? await acaoEditarCombo(inicial.nome, corpo) : await acaoCriarCombo(corpo));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelSalvar, mensagem: r.mensagem });
     mostrar({
@@ -526,6 +530,17 @@ export function ConstrutorDeCombo({
                     );
                   })}
                 </ol>
+              </div>
+            </section>
+            <section className="card">
+              <div className="card__head">
+                <div className="card__title">
+                  <h2>{economia.cartao.titulo}</h2>
+                  <p>{economia.cartao.combo}</p>
+                </div>
+              </div>
+              <div className="card__body">
+                <PoliticaDeCompressao id="c-ec" nivel="combo" valor={compressao} aoMudar={setCompressao} instancia={dados.compressao} desabilitado={!podeEditar} />
               </div>
             </section>
             <section className="card">
