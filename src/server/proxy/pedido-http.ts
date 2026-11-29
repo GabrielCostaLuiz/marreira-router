@@ -101,3 +101,61 @@ export function custoDoUso(uso: { entrada: number; saida: number; cache: number 
   const usd = ((uso.entrada - cache) * modelo.precoEntrada + cache * modelo.precoEntrada * 0.1 + uso.saida * modelo.precoSaida) / 1e6;
   return Math.round(usd * 1e6) / 1e6;
 }
+
+// ─── Corpo do pedido ─────────────────────────────────────────────────
+
+/**
+ * Teto do corpo em JSON de `/v1` e `/v1beta` (conversa, embeddings, imagem, fala). Folgado de propósito: os provedores
+ * recusam antes (32 MB na Anthropic, 50 MB de imagem na OpenAI, 20 MB em linha no Gemini). Sem teto nenhum, uma chave
+ * válida mandando um corpo de gigabytes ocupava a memória do processo que atende todo mundo.
+ */
+export const LIMITE_DO_CORPO_JSON = 64 * 1024 * 1024;
+/** Teto do multipart da transcrição (o áudio vai no corpo). O mesmo da passagem nativa do ElevenLabs. */
+export const LIMITE_DO_CORPO_DE_AUDIO = 100 * 1024 * 1024;
+
+const emMb = (bytes: number) => Math.round(bytes / (1024 * 1024));
+export const MENSAGEM_DE_CORPO_GRANDE = {
+  json: `O corpo do pedido passa de ${emMb(LIMITE_DO_CORPO_JSON)} MB, o teto de um pedido em JSON.`,
+  audio: `O arquivo passa de ${emMb(LIMITE_DO_CORPO_DE_AUDIO)} MB, o teto da transcrição.`,
+};
+
+/**
+ * Lê o corpo cru até o limite, sem guardar mais que isso na memória. `null` = passou do limite: pelo tamanho declarado
+ * (recusa antes de ler) ou pelo lido (corpo em pedaços, sem `Content-Length`, ou com o tamanho declarado a menos).
+ */
+export async function lerCorpoCru(request: Request, limite: number): Promise<ArrayBuffer | null> {
+  if (Number(request.headers.get('content-length') ?? 0) > limite) return null;
+  if (!request.body) return new ArrayBuffer(0);
+  const leitor = request.body.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limite) {
+      void leitor.cancel().catch(() => undefined);
+      return null;
+    }
+    partes.push(value);
+  }
+  const junto = new Uint8Array(total);
+  let pos = 0;
+  for (const parte of partes) {
+    junto.set(parte, pos);
+    pos += parte.byteLength;
+  }
+  return junto.buffer;
+}
+
+/** O corpo como objeto JSON. `'grande'` = passou do teto; `null` = não é um objeto JSON. */
+export async function lerObjetoJson(request: Request, limite = LIMITE_DO_CORPO_JSON): Promise<Record<string, unknown> | 'grande' | null> {
+  const bytes = await lerCorpoCru(request, limite);
+  if (!bytes) return 'grande';
+  try {
+    const lido: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return lido && typeof lido === 'object' && !Array.isArray(lido) ? (lido as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}

@@ -19,6 +19,7 @@ const ERROS: Array<[string, string, string]> = [
   ['400', '`corpo_invalido`, `modelo_ausente`', 'O corpo não é um objeto JSON, ou falta o `model`. Corrija o pedido; repetir não resolve.'],
   ['400', '`schema_sem_garantia`', 'Pediu saída num JSON schema e nenhuma conta da rota garante o schema de forma nativa. Troque de modelo ou tire o schema.'],
   ['400', '`servico_sem_provedor`', 'Embeddings, imagem ou áudio com um modelo cujo provedor não faz o serviço. Use `prefixo/modelo` de um provedor que faça.'],
+  ['413', '`corpo_grande`', 'O corpo passa do teto do roteador: 64 MB num pedido em JSON, 100 MB no áudio da transcrição. Diminua o pedido; repetir não resolve.'],
   ['400/413', 'mensagem do provedor', 'Contexto estourado (`prompt is too long`): a mensagem do provedor vem como veio. Compacte a conversa e mande de novo.'],
   ['401', '`chave_invalida`, `chave_revogada`, `chave_expirada`', 'A chave do roteador não vale. Peça outra a quem administra; não tente de novo com a mesma.'],
   ['402', '`orcamento_esgotado`', 'A chave atingiu o teto de gasto do dia ou do mês.'],
