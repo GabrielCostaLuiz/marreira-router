@@ -8,18 +8,21 @@ import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { SeloDeStatus } from '@/components/pecas';
 import { Rastro } from '@/components/rastro';
-import { dinheiro, ms, noFuso, num } from '@/lib/formato';
-import { motivoLegivel } from '@/lib/rotulos';
+import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDasRequisicoes } from '@/i18n/requisicoes';
 import type { DetalheDaRequisicao } from '@/server/painel/requisicoes';
 
-const RESULTADO = { ok: 'Serviu', failed: 'Falhou', skipped: 'Pulada' } as const;
-
 export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRequisicao; fuso: string; aoFecharIrPara: string }) {
+  const t = useTextos(textosDasRequisicoes);
+  const c = useTextos(textosComuns);
+  const { dinheiro, ms, noFuso, num } = useFormato();
+  const { motivoLegivel } = useRotulos();
   const roteador = useRouter();
   const copiar = useCopiar();
   const datas = noFuso(fuso);
   const fechar = () => roteador.replace(aoFecharIrPara, { scroll: false });
-  const servida = r.tentativas.find((t) => t.resultado === 'ok');
+  const servida = r.tentativas.find((a) => a.resultado === 'ok');
   const cabecalhos = [
     `X-MR-Request-Id: ${r.id}`,
     r.conta && r.modeloServido ? `X-MR-Served: ${r.conta} ${r.modeloServido}` : null,
@@ -31,22 +34,22 @@ export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRe
       <header className="dlg__head">
         <div className="grow">
           <h2 id="gaveta-req">
-            Requisição <span className="t-mono">{r.id}</span>
+            {t.gaveta.titulo} <span className="t-mono">{r.id}</span>
           </h2>
           <p className="row-2 row-wrap">
             <span>
-              {datas.dataLonga(r.em)}, {datas.hora(r.em)} · {r.cliente ?? 'cliente desconhecido'}
+              {datas.dataLonga(r.em)}, {datas.hora(r.em)} · {r.cliente ?? t.gaveta.clienteDesconhecido}
             </span>
             <SeloDeStatus status={r.status} />
           </p>
         </div>
-        <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={fechar}>
+        <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={fechar}>
           <Icone nome="x" />
         </button>
       </header>
       <div className="dlg__body">
         <dl className="kv">
-          <dt>Chave</dt>
+          <dt>{t.gaveta.chave}</dt>
           <dd>
             {r.chave ? (
               <>
@@ -56,78 +59,79 @@ export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRe
                 <span className="t-faint t-mono">{r.chave.mascara}</span>
               </>
             ) : (
-              <span className="t-faint">sem chave válida</span>
+              <span className="t-faint">{t.gaveta.semChave}</span>
             )}
           </dd>
-          <dt>Cliente</dt>
+          <dt>{t.colunas.cliente}</dt>
           <dd className="t-mono">{r.userAgent ?? '—'}</dd>
-          <dt>Endpoint</dt>
+          <dt>{t.gaveta.endpoint}</dt>
           <dd className="t-mono">
             {r.endpoint}
-            {r.stream ? ' · streaming' : ''}
+            {r.stream ? ` · ${t.gaveta.streaming}` : ''}
           </dd>
-          <dt>Modelo pedido</dt>
+          <dt>{t.gaveta.modeloPedido}</dt>
           <dd className="t-mono">
             {r.pedido}
-            {r.seletor ? <span className="t-faint"> · seletor {r.seletor}</span> : null}
+            {r.seletor ? <span className="t-faint"> · {t.gaveta.seletor} {r.seletor}</span> : null}
           </dd>
-          <dt>Rota final</dt>
+          <dt>{t.colunas.rotaFinal}</dt>
           <dd>{r.conta ? <span className="t-mono">{`${r.conta} · ${r.modeloServido ?? '?'}`}</span> : <span className="t-stop">{motivoLegivel(r.motivoDoBloqueio)}</span>}</dd>
-          <dt>Tokens</dt>
+          <dt>{t.colunas.tokens}</dt>
           <dd>
             {r.entrada === null && r.saida === null ? (
-              <span className="t-faint">o provedor não relatou</span>
+              <span className="t-faint">{t.gaveta.semUso}</span>
             ) : (
               <>
-                {num(r.entrada ?? 0)} de entrada{r.cache ? ` (${num(r.cache)} do cache)` : ''} · {num(r.saida ?? 0)} de saída
-                {r.estimado ? <span className="t-faint"> · estimado</span> : null}
+                {t.gaveta.tokens(num(r.entrada ?? 0), num(r.saida ?? 0), r.cache ? num(r.cache) : null)}
+                {r.estimado ? <span className="t-faint"> · {t.gaveta.estimado}</span> : null}
               </>
             )}
           </dd>
-          <dt>Custo</dt>
+          <dt>{t.colunas.custo}</dt>
           <dd>
-            {r.custoUsd ? dinheiro(r.custoUsd) : 'Sem custo por uso (assinatura, grátis ou local)'}
-            {r.equivalenteUsd ? <span className="t-faint"> · equivalente por API: {dinheiro(r.equivalenteUsd)}</span> : null}
+            {r.custoUsd ? dinheiro(r.custoUsd) : t.gaveta.semCusto}
+            {r.equivalenteUsd ? <span className="t-faint"> · {t.gaveta.equivalente(dinheiro(r.equivalenteUsd))}</span> : null}
           </dd>
-          <dt>Tempo</dt>
+          <dt>{t.gaveta.tempo}</dt>
           <dd>
-            {ms(r.latenciaMs)} no total{r.primeiroTokenMs !== null ? ` · primeiro token em ${ms(r.primeiroTokenMs)}` : ''}
+            {t.gaveta.noTotal(ms(r.latenciaMs))}
+            {r.primeiroTokenMs !== null ? ` · ${t.gaveta.primeiroToken(ms(r.primeiroTokenMs))}` : ''}
           </dd>
         </dl>
 
         {r.tentativas.length ? (
           <section className="stack-3">
-            <h3 className="t-label">Tentativas</h3>
+            <h3 className="t-label">{t.colunas.tentativas}</h3>
             <div className="table-wrap">
               <table className="table">
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>Estágio</th>
-                    <th>Conta</th>
-                    <th>Resultado</th>
-                    <th className="num">Latência</th>
+                    <th>{t.gaveta.tabela.estagio}</th>
+                    <th>{t.gaveta.tabela.conta}</th>
+                    <th>{t.gaveta.tabela.resultado}</th>
+                    <th className="num">{t.colunas.latencia}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {r.tentativas.map((t) => (
-                    <tr key={t.posicao}>
-                      <td className="t-mono">{t.posicao + 1}</td>
-                      <td>{t.estagio + 1}</td>
+                  {r.tentativas.map((a) => (
+                    <tr key={a.posicao}>
+                      <td className="t-mono">{a.posicao + 1}</td>
+                      <td>{a.estagio + 1}</td>
                       <td>
                         <span className="cell-main">
-                          <strong className="t-mono">{t.conta}</strong>
-                          <span className="t-mono">{t.modelo}</span>
+                          <strong className="t-mono">{a.conta}</strong>
+                          <span className="t-mono">{a.modelo}</span>
                         </span>
                       </td>
                       <td>
-                        <span className={t.resultado === 'ok' ? 't-go' : t.resultado === 'failed' ? 't-stop' : 't-faint'}>
-                          {RESULTADO[t.resultado] ?? t.resultado}
-                          {t.status ? ` · ${t.status}` : ''}
+                        <span className={a.resultado === 'ok' ? 't-go' : a.resultado === 'failed' ? 't-stop' : 't-faint'}>
+                          {t.gaveta.resultado[a.resultado] ?? a.resultado}
+                          {a.status ? ` · ${a.status}` : ''}
                         </span>
-                        {t.erro ? <p className="t-xs t-faint acc-err" title={t.erro}>{t.erro}</p> : null}
+                        {a.erro ? <p className="t-xs t-faint acc-err" title={a.erro}>{a.erro}</p> : null}
                       </td>
-                      <td className="num">{t.latenciaMs !== null ? ms(t.latenciaMs) : '—'}</td>
+                      <td className="num">{a.latenciaMs !== null ? ms(a.latenciaMs) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -137,30 +141,30 @@ export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRe
         ) : null}
 
         <section className="stack-3">
-          <h3 className="t-label">Rastro da decisão</h3>
+          <h3 className="t-label">{t.gaveta.rastro}</h3>
           <Rastro passos={r.rastro} />
         </section>
 
         <section className="stack-3">
-          <h3 className="t-label">Cabeçalhos devolvidos ao cliente</h3>
-          <BlocoDeCodigo titulo="Resposta" codigo={cabecalhos.join('\n')} />
+          <h3 className="t-label">{t.gaveta.cabecalhosDevolvidos}</h3>
+          <BlocoDeCodigo titulo={t.gaveta.resposta} codigo={cabecalhos.join('\n')} />
         </section>
 
         <div className="callout">
           <Icone nome="lock" />
           <div className="callout__body">
-            <strong>O conteúdo da conversa não foi guardado.</strong>
-            <span>O roteador registra só metadados: quem pediu, a rota, o uso e o tempo.</span>
+            <strong>{t.gaveta.semConteudo.titulo}</strong>
+            <span>{t.gaveta.semConteudo.texto}</span>
           </div>
         </div>
       </div>
       <footer className="dlg__foot">
-        <button type="button" className="btn" onClick={() => copiar(r.id, 'ID da requisição copiado')}>
+        <button type="button" className="btn" onClick={() => copiar(r.id, t.gaveta.idCopiado)}>
           <Icone nome="copy" />
-          Copiar ID
+          {t.gaveta.copiarId}
         </button>
         <button type="button" className="btn btn--primary" onClick={fechar}>
-          Fechar
+          {c.fechar}
         </button>
       </footer>
     </Dialogo>
