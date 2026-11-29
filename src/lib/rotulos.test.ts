@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ehBloqueioDaPolitica, ESTADO_DA_CONTA, motivoLegivel, rotulosDe } from './rotulos';
+import { ehBloqueioDaPolitica, rotulosDe } from './rotulos';
+
+const { ESTADO_DA_CONTA, motivoLegivel } = rotulosDe('pt-BR');
 
 describe('motivo de pedido não servido', () => {
   it('bloqueio da política x falha de entrega', () => {

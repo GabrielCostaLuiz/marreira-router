@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { daqui, dinheiro, duracao, formatoDe, ha, ms, noFuso, tokens } from './formato';
+import { formatoDe } from './formato';
+
+const { daqui, dinheiro, duracao, ha, ms, noFuso, tokens } = formatoDe('pt-BR');
 
 const MIN = 60_000;
 const HORA = 60 * MIN;

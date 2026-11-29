@@ -72,9 +72,9 @@ O painel sai em **português (Brasil)** e em **inglês**. Quem decide, em ordem:
 | 3 | o idioma da instância | Configurações → Geral (nasce com o de quem fez o primeiro acesso) |
 
 Os textos moram em [`src/i18n/`](src/i18n/): um arquivo por área em `pt/` (a fonte) e o mesmo em `en/`, conferido pelo
-compilador (chave faltando no inglês não compila). Já estão nos dois idiomas a casca do painel, as telas de entrada, o
-cabeçalho de cada tela e os modais; o miolo das telas ainda aparece em português nos dois, e a lista do que falta está
-em [`src/i18n/texto-solto.test.ts`](src/i18n/texto-solto.test.ts) (alvo futuro: zerar essa lista).
+compilador (chave faltando no inglês não compila). O que não tem ninguém olhando (rastro da decisão, auditoria gravada e
+as mensagens de erro de `/v1`) sai no idioma da instância; o `error.code` é o mesmo nos dois. Texto novo fora do
+dicionário reprova os testes (`texto-solto` nas telas, `texto-no-servidor` no resto).
 
 ## Variáveis de ambiente
 
@@ -165,7 +165,7 @@ dc up -d app
 | Rota | O que é |
 |---|---|
 | `GET /api/health` | público e sem cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 ou 503 |
-| `GET /skill` e `GET /skill.md` | públicos: a skill que ensina um agente de IA (Claude Code, Codex e outros) a usar o roteador, no formato SKILL.md (`src/lib/skill.ts`, montada de `api-publica.ts` e `perfis.ts`). Só leva o endereço público |
+| `GET /skill` e `GET /skill.md` | públicos: a skill que ensina um agente de IA (Claude Code, Codex e outros) a usar o roteador, no formato SKILL.md (`src/lib/skill.ts`, montada de `api-publica.ts` e `perfis.ts`). Só leva o endereço público. Idioma: `?lang=en` ou `?lang=pt-BR`, senão o `Accept-Language`, senão o da instância |
 | `/api/auth/*` | login do painel (better-auth): senha, verificação em duas etapas, chave de acesso |
 | `POST /v1/chat/completions` | formato OpenAI (Cursor, Cline, SDKs OpenAI) |
 | `POST /v1/messages` | formato Anthropic (Claude Code) |

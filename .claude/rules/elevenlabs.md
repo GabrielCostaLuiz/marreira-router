@@ -22,7 +22,7 @@ O resto da API é nosso, em `src/upstream/elevenlabs.ts`. Endereço e cabeçalho
 - **Cota = créditos** (28/11/2026): `lerAssinaturaElevenLabs` lê `GET /v1/user/subscription`, com o `character_count`
   e o `character_limit` do período. Entra em `lerCotaNoProvedor` antes do motor, então vale para a tarefa de 10 min e
   para o "Testar conta". A janela guarda o usado e o total em números (`QuotaWindow.used`/`total`), e o `tier` vira o
-  plano da conta. Chave sem `user_read` devolve `semLeitura` com o motivo em pt-BR, e **nunca "not implemented"**: a
+  plano da conta. Chave sem `user_read` devolve `semLeitura` com o motivo no idioma pedido, e **nunca "not implemented"**: a
   tarefa de cota guarda esse texto como "provedor sem leitor" e deixaria de ler todas as contas do ElevenLabs.
 - **Chave restrita** é um caso real: a de produção nasceu com tudo em "Sem Acesso". Permissão que falta é recusa da
   chave, não da conta (`permissaoQueFalta` em `@/engine/falhas`): espera só o modelo, e a mensagem diz qual liberar.

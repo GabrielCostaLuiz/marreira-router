@@ -57,5 +57,5 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
   Publicar passo a passo (portão, medição da troca, conferência): `/deploy` (`.claude/skills/deploy/`).
 - Tarefas de fundo (faxina do registro pela retenção; como entra uma tarefa nova): `.claude/rules/tarefas.md`.
 - Painel (casca, navegação como fonte única, modais, dropdown próprio, CSS do protótipo, como conferir a tela): `.claude/rules/painel.md`.
-- Idiomas (dicionário pt-BR + inglês, quem escolhe o idioma, como um texto chega à tela, o que falta traduzir): `.claude/rules/idiomas.md`.
+- Idiomas (dicionário pt-BR + inglês, quem escolhe o idioma, como um texto chega à tela, áreas e em que idioma cada uma sai): `.claude/rules/idiomas.md`.
 - Protótipo de interface (fonte do visual e do modelo de dados): `C:\Users\conta\Documents\Projetos com IA\Prototipos\marreira-router`.

@@ -2,8 +2,7 @@
 // (`src/engine/esquemas.ts` e os enums do banco); o texto mora no dicionário (`src/i18n/pt/rotulos.ts`) e aqui ele
 // ganha a cor de cada estado. Tela que enumera estratégia, portão de avanço, estado de conta ou circuito lê daqui.
 //
-// Quem usa: `rotulosDe(await idiomaDoPedido())` no servidor, `rotulosDe(useIdioma())` no navegador. As constantes
-// soltas do fim do arquivo são os rótulos em pt-BR, para as telas que ainda não foram traduzidas.
+// Quem usa: `await rotulosDoPedido()` no servidor, `useRotulos()` no navegador (os dois de `src/i18n/`).
 import type { Estrategia, PortaoDeAvanco } from '@/engine/esquemas';
 import type { Idioma } from '@/i18n/idioma';
 import { textosDosRotulos } from '@/i18n/rotulos';
@@ -80,7 +79,3 @@ export function estadoDaRequisicao(status: number): { rotulo: string; lamp: Lamp
 export function ehBloqueioDaPolitica(codigo: string | null | undefined): boolean {
   return Boolean(codigo) && !codigo!.startsWith('falha_') && codigo !== 'sem_rota';
 }
-
-// ─── Em pt-BR, para as telas que ainda não foram traduzidas ──────────────────────────────────────────────────────────
-// Some quando a lista de dispensa do guard de texto solto zerar (Fase 6 do plano de idiomas).
-export const { ESTRATEGIA, PORTAO, ESTADO_DA_CONTA, CIRCUITO, TIPO_DE_PROVEDOR, motivoLegivel } = rotulosDe('pt-BR');
