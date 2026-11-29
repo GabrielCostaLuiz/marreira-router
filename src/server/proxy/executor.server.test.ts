@@ -371,6 +371,17 @@ describe('messages (Claude Code)', () => {
     expect(provedor.pedidos).toHaveLength(0);
   });
 
+  it('segurança ou limites ilegíveis no banco fecham a chave: o padrão vazio seria qualquer IP e sem teto', async () => {
+    const { id, security, limits } = await db().apiKey.findFirstOrThrow({ where: { hash: cofre().hashDaChaveDeApi(chave) } });
+    for (const data of [{ security: { ips: 'nao-e-lista' }, limits: limits as object }, { security: security as object, limits: { rpm: 'x' } }]) {
+      await db().apiKey.update({ where: { id }, data });
+      esquecerChaves();
+      const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: mensagens }));
+      expect(r.status).toBe(401);
+    }
+    expect(provedor.pedidos).toHaveLength(0);
+  });
+
   it('imagem em base64 não conta como texto: um print grande cabe no contexto do modelo', async () => {
     await db().model.update({ where: { id: 'modelo-a' }, data: { capabilities: ['tools', 'vision'] } });
     invalidarFoto();
