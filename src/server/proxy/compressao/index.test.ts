@@ -91,7 +91,8 @@ describe.each(PERFIS_DE_COMPRESSAO)('perfil %s', (perfil) => {
 
   it('a sessão que o motor deduz é a mesma', () => {
     for (let semente = 1; semente <= 10; semente++) {
-      const { metadata: _fora, ...corpo } = conversa(semente, 6);
+      const corpo: Corpo = conversa(semente, 6);
+      delete corpo.metadata;
       expect(sessaoDoCliente({}, comprimido(corpo, perfil))).toBe(sessaoDoCliente({}, corpo));
     }
   });
