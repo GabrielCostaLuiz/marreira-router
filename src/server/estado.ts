@@ -5,7 +5,7 @@ import { COTA_ALTA_PCT, pressao } from '@/engine/estrategias';
 import type { EfeitoNaConta } from '@/engine/falhas';
 import type { Conta, EsperaDoModelo, Estatistica, Foto } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
-import { db } from '@/server/db';
+import { aceitoPeloBanco, db } from '@/server/db';
 
 const log = logDaArea('estado');
 
@@ -272,7 +272,9 @@ export class EstadoVivo {
         // O mapa inteiro (banco + viva), sem as vencidas: a coluna é um Json só.
         if (m.esperas) dados.modelCooldowns = juntarEsperas(this.esperasDoBanco.get(contaId) ?? {}, this.contas.get(contaId)?.esperas, agora);
         try {
-          await this.gravar(contaId, dados);
+          // O nome do modelo (chave das esperas) vem do cliente e o erro vem do provedor: um NUL ou meio emoji ali fazia
+          // o banco recusar TODA gravação desta conta até a espera vencer (o mapa vai inteiro a cada vez).
+          await this.gravar(contaId, aceitoPeloBanco(dados));
         } catch (erro) {
           log.warn({ contaId, erro: (erro as Error).message }, 'não foi possível gravar o estado da conta');
         }

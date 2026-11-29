@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { PassoDoRastro } from '@/engine/tipos';
 import { Prisma } from '@/generated/prisma/client';
 import { logDaArea } from '@/lib/log';
-import { db } from '@/server/db';
+import { aceitoPeloBanco, db } from '@/server/db';
 import { inicioDoDiaEDoMes } from './chave';
 
 const log = logDaArea('registro');
@@ -66,7 +66,8 @@ export function gravarRegistroNaHora(ligado = true): void {
 }
 
 export function registrar(r: Registro): void {
-  fila.push(r);
+  // Nome do modelo e User-Agent vêm do cliente, a mensagem de erro vem do provedor: ver `aceitoPeloBanco`.
+  fila.push(aceitoPeloBanco(r));
   if (imediato || fila.length >= LOTE_MAXIMO) void descarregarRegistros();
   else temporizador ??= setTimeout(() => void descarregarRegistros(), INTERVALO_MS);
 }
@@ -88,71 +89,94 @@ async function gravarFila(): Promise<void> {
   fila = [];
   if (!lote.length) return;
   try {
-    await db().$transaction([
-      db().requestLog.createMany({
-        data: lote.map((r) => ({
-          id: r.id,
-          at: r.em,
-          keyId: r.chaveId,
-          clientName: r.cliente,
-          userAgent: r.userAgent?.slice(0, 300) ?? null,
-          endpoint: r.endpoint,
-          requestedModel: r.modeloPedido.slice(0, 300),
-          comboId: r.comboId,
-          ruleId: r.regraId,
-          selector: r.seletor,
-          status: r.status,
-          servedAccountId: r.contaServidaId,
-          servedModel: r.modeloServido,
-          stream: r.stream,
-          latencyMs: r.latenciaMs,
-          ttftMs: r.primeiroTokenMs,
-          inputTokens: r.uso?.entrada ?? null,
-          outputTokens: r.uso?.saida ?? null,
-          cachedTokens: r.uso?.cache ?? null,
-          usageEstimated: r.uso?.estimado ?? false,
-          costUsd: r.custoUsd,
-          equivUsd: r.equivalenteUsd,
-          blockReason: r.motivoDoBloqueio,
-          trace: r.rastro as unknown as Prisma.InputJsonValue,
-        })),
-      }),
-      db().requestAttempt.createMany({
-        data: lote.flatMap((r) =>
-          r.tentativas.map((t, i) => ({
-            requestId: r.id,
-            position: i,
-            stageIndex: t.estagio,
-            accountId: t.contaId,
-            model: t.modelo,
-            outcome: t.resultado,
-            status: t.status,
-            error: t.erro?.slice(0, 500) ?? null,
-            latencyMs: t.latenciaMs,
-          })),
-        ),
-      }),
-      ...lote
-        .filter((r) => r.contaServidaId && r.modeloServido)
-        .map((r) => {
-          const dia = inicioDoDiaEDoMes(r.em.getTime(), r.fuso).dia;
-          return db().$executeRaw`
-            INSERT INTO "UsageDaily" ("day", "keyId", "accountId", "model", "requests", "inputTokens", "outputTokens", "cachedTokens", "costUsd", "equivUsd")
-            VALUES (${new Date(`${dia}T00:00:00Z`)}::date, ${r.chaveId ?? ''}, ${r.contaServidaId}, ${r.modeloServido}, 1,
-                    ${BigInt(r.uso?.entrada ?? 0)}, ${BigInt(r.uso?.saida ?? 0)}, ${BigInt(r.uso?.cache ?? 0)}, ${r.custoUsd ?? 0}, ${r.equivalenteUsd ?? 0})
-            ON CONFLICT ("day", "keyId", "accountId", "model") DO UPDATE SET
-              "requests" = "UsageDaily"."requests" + 1,
-              "inputTokens" = "UsageDaily"."inputTokens" + EXCLUDED."inputTokens",
-              "outputTokens" = "UsageDaily"."outputTokens" + EXCLUDED."outputTokens",
-              "cachedTokens" = "UsageDaily"."cachedTokens" + EXCLUDED."cachedTokens",
-              "costUsd" = "UsageDaily"."costUsd" + EXCLUDED."costUsd",
-              "equivUsd" = "UsageDaily"."equivUsd" + EXCLUDED."equivUsd"`;
-        }),
-    ]);
+    await db().$transaction(operacoes(lote));
   } catch (erro) {
-    log.error({ erro: (erro as Error).message, perdidos: lote.length }, 'não foi possível gravar o lote de requisições');
+    // O lote é uma transação só: um registro que o banco recusa levava junto os outros (até 99) e o consumo deles.
+    // Grava um a um, e só o recusado se perde. Com o banco fora do ar todos falham: para nas 3 primeiras.
+    let gravados = 0;
+    const recusados: string[] = [];
+    for (const r of lote.length > 1 ? lote : []) {
+      try {
+        await db().$transaction(operacoes([r]));
+        gravados++;
+      } catch (doRegistro) {
+        recusados.push(r.id);
+        log.error({ id: r.id, erro: (doRegistro as Error).message }, 'registro recusado pelo banco');
+        if (!gravados && recusados.length >= 3) break;
+      }
+    }
+    log.error({ erro: (erro as Error).message, lote: lote.length, perdidos: lote.length - gravados }, 'o lote de requisições falhou; gravado um a um');
   }
-  // Último uso e último IP de cada chave do lote (a tela de chaves mostra; ajuda a achar chave esquecida ou vazada).
+  await anotarUltimoUso(lote);
+}
+
+/** RequestLog + RequestAttempt + a soma no UsageDaily dos registros dados, para UMA transação. */
+function operacoes(lote: Registro[]) {
+  return [
+    db().requestLog.createMany({
+      data: lote.map((r) => ({
+        id: r.id,
+        at: r.em,
+        keyId: r.chaveId,
+        clientName: r.cliente,
+        userAgent: r.userAgent?.slice(0, 300) ?? null,
+        endpoint: r.endpoint,
+        requestedModel: r.modeloPedido.slice(0, 300),
+        comboId: r.comboId,
+        ruleId: r.regraId,
+        selector: r.seletor,
+        status: r.status,
+        servedAccountId: r.contaServidaId,
+        servedModel: r.modeloServido,
+        stream: r.stream,
+        latencyMs: r.latenciaMs,
+        ttftMs: r.primeiroTokenMs,
+        inputTokens: r.uso?.entrada ?? null,
+        outputTokens: r.uso?.saida ?? null,
+        cachedTokens: r.uso?.cache ?? null,
+        usageEstimated: r.uso?.estimado ?? false,
+        costUsd: r.custoUsd,
+        equivUsd: r.equivalenteUsd,
+        blockReason: r.motivoDoBloqueio,
+        trace: r.rastro as unknown as Prisma.InputJsonValue,
+      })),
+    }),
+    db().requestAttempt.createMany({
+      data: lote.flatMap((r) =>
+        r.tentativas.map((t, i) => ({
+          requestId: r.id,
+          position: i,
+          stageIndex: t.estagio,
+          accountId: t.contaId,
+          model: t.modelo,
+          outcome: t.resultado,
+          status: t.status,
+          error: t.erro?.slice(0, 500) ?? null,
+          latencyMs: t.latenciaMs,
+        })),
+      ),
+    }),
+    ...lote
+      .filter((r) => r.contaServidaId && r.modeloServido)
+      .map((r) => {
+        const dia = inicioDoDiaEDoMes(r.em.getTime(), r.fuso).dia;
+        return db().$executeRaw`
+          INSERT INTO "UsageDaily" ("day", "keyId", "accountId", "model", "requests", "inputTokens", "outputTokens", "cachedTokens", "costUsd", "equivUsd")
+          VALUES (${new Date(`${dia}T00:00:00Z`)}::date, ${r.chaveId ?? ''}, ${r.contaServidaId}, ${r.modeloServido}, 1,
+                  ${BigInt(r.uso?.entrada ?? 0)}, ${BigInt(r.uso?.saida ?? 0)}, ${BigInt(r.uso?.cache ?? 0)}, ${r.custoUsd ?? 0}, ${r.equivalenteUsd ?? 0})
+          ON CONFLICT ("day", "keyId", "accountId", "model") DO UPDATE SET
+            "requests" = "UsageDaily"."requests" + 1,
+            "inputTokens" = "UsageDaily"."inputTokens" + EXCLUDED."inputTokens",
+            "outputTokens" = "UsageDaily"."outputTokens" + EXCLUDED."outputTokens",
+            "cachedTokens" = "UsageDaily"."cachedTokens" + EXCLUDED."cachedTokens",
+            "costUsd" = "UsageDaily"."costUsd" + EXCLUDED."costUsd",
+            "equivUsd" = "UsageDaily"."equivUsd" + EXCLUDED."equivUsd"`;
+      }),
+  ];
+}
+
+/** Último uso e último IP de cada chave do lote (a tela de chaves mostra; ajuda a achar chave esquecida ou vazada). */
+async function anotarUltimoUso(lote: Registro[]): Promise<void> {
   const ultimoDaChave = new Map<string, Registro>();
   for (const r of lote) if (r.chaveId && (ultimoDaChave.get(r.chaveId)?.em ?? 0) < r.em) ultimoDaChave.set(r.chaveId, r);
   try {

@@ -71,6 +71,12 @@ lê, decifra só na tentativa e renova antes de expirar.
   (`renovarComTravaNoBanco`: `pg_advisory_xact_lock` pela conta, relendo a credencial dentro da trava), para o deploy
   sem queda, em que dois containers ficam de pé juntos. A renovação que o PRÓPRIO motor faz depois de um 401 fica fora
   dela (rara; só se dois processos levarem 401 na mesma conta no mesmo instante).
+- **Texto de fora passa por `aceitoPeloBanco` antes de gravar** (`src/server/db.ts`, 29/11/2026): o nome do modelo e o
+  User-Agent vêm do cliente, a mensagem de erro vem do provedor. O Postgres recusa o byte nulo (NUL) em texto e em
+  JSON, e meio par de emoji (mensagem cortada por `slice`) em JSON; como o lote do registro é UMA transação, um texto
+  desses fazia sumir até 100 requisições e o consumo delas, e na conta travava toda gravação do estado até a espera
+  do modelo vencer. Vale no `registrar` e na gravação do estado vivo. Se o lote ainda falhar, o registro grava um a
+  um e só o recusado se perde (com o banco fora do ar, para nas 3 primeiras).
 - **Uso no registro** é o real; `null` quando o provedor não relatou (nunca zero). Custo: só conta `apikey` cobra
   (`costUsd`); assinatura, grátis e local registram 0 e o equivalente (`equivUsd`) pelo preço do catálogo.
 - **O `usage` devolvido AO CLIENTE segue com +2000 tokens** (`BUFFER_TOKENS` do motor): mantido de propósito, é a
