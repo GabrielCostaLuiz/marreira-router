@@ -80,9 +80,14 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
   const [pergunta, setPergunta] = useState<(Confirmacao & { responder: (sim: boolean) => void }) | null>(null);
   const [vezDaPergunta, setVezDaPergunta] = useState(0);
   const [digitado, setDigitado] = useState('');
+  // Quem ainda espera resposta. Uma pergunta nova com outra aberta responde "não" à anterior: sem isso a promessa dela
+  // nunca resolvia, e quem a esperava (com um "carregando" ligado, por exemplo) ficava parado para sempre.
+  const esperando = useRef<((sim: boolean) => void) | null>(null);
   const confirmar = useCallback(
     (c: Confirmacao) =>
       new Promise<boolean>((resolver) => {
+        esperando.current?.(false);
+        esperando.current = resolver;
         setDigitado('');
         setPergunta({ ...c, responder: resolver });
         setVezDaPergunta((v) => v + 1);
@@ -90,6 +95,7 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
     [],
   );
   const responder = (sim: boolean) => {
+    esperando.current = null;
     pergunta?.responder(sim);
     setPergunta(null);
   };
