@@ -40,7 +40,7 @@ async function ler(): Promise<{ config: Configuracao }> {
   const bruto = linha?.data && typeof linha.data === 'object' && !Array.isArray(linha.data) ? (linha.data as Record<string, unknown>) : {};
   const lida = esquemaConfiguracao.safeParse(bruto);
   // Coluna fora da forma (edição manual no banco): recusar em vez de sobrescrever às cegas o que não entendemos.
-  if (!lida.success) throw new Recusa('A configuração gravada no banco está fora da forma esperada. Corrija a linha Settings antes de salvar pelo painel.', 'Configuração ilegível');
+  if (!lida.success) throw new Recusa('configuracaoIlegivel');
   return { config: lida.data };
 }
 

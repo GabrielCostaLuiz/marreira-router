@@ -30,19 +30,19 @@ export type TesteDaConta =
 
 export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaConta> {
   const linha = await db().account.findUnique({ where: { id: contaId }, select: { id: true, alias: true, provider: { select: { id: true, upstreamId: true, models: true } } } });
-  if (!linha) throw new Recusa('A conta não existe mais.', 'Conta não encontrada');
+  if (!linha) throw new Recusa('testeContaSumiu');
   const { provider: p } = linha;
   const ref = `${p.id}@${linha.alias}`;
   const modelo = p.models[0] ?? itemDoCatalogo(p.upstreamId)?.modelos[0]?.id;
-  if (!modelo) throw new Recusa('Este provedor não tem nenhum modelo para testar. Ligue um modelo em "Modelos servidos".', 'Sem modelo para testar');
+  if (!modelo) throw new Recusa('testeSemModelo');
 
   const servidor = await obterFoto();
   const foto = estadoVivo().sobrepor(servidor.foto, Date.now());
   const conta = foto.contas.find((c) => c.id === contaId);
-  if (!conta) throw new Recusa('A conta ainda não está na foto do roteador. Tente de novo em alguns segundos.', 'Conta não encontrada');
+  if (!conta) throw new Recusa('testeContaForaDaFoto');
 
   const sonda = await sondarUmaConta({ id: `teste-${contaId}-${Date.now()}`, conta: { contaId, upstreamId: p.upstreamId, provedorId: p.id }, modelo, servidor });
-  if (!sonda) throw new Recusa('Este provedor ainda não tem um teste que não gaste crédito. Use a conta numa requisição para conferir.', 'Sem teste sem custo');
+  if (!sonda) throw new Recusa('testeSemSondaGratis');
   const { resultado, vozes, semVozes = null } = sonda;
   const desfecho = aplicarResultadoDaSonda({ conta, modelo, resultado, servidor, fuso: foto.padroes.fuso });
 

@@ -43,19 +43,19 @@ async function conferirReferencias(dados: FormularioDaChave): Promise<number> {
   for (const [provedor, noProvedor] of Object.entries(dados.escopo.providers)) {
     if (noProvedor.mode !== 'selected') continue;
     const estranha = noProvedor.accounts.find((id) => !contas.some((c) => c.id === id && c.providerId === provedor));
-    if (estranha) throw new Recusa(`A conta ${estranha} não existe no provedor ${provedor}. Recarregue a página e marque de novo.`);
+    if (estranha) throw new Recusa('chaveContaForaDoProvedor', { conta: estranha, provedor });
   }
   const poolEstranho = dados.escopo.pools.find((p) => !pools.some((x) => x.id === p));
-  if (poolEstranho) throw new Recusa(`O pool ${poolEstranho} não existe mais.`);
+  if (poolEstranho) throw new Recusa('chavePoolSumiu', { pool: poolEstranho });
   const comboEstranho = dados.modelos.combos.find((c) => !combos.some((x) => x.id === c));
-  if (comboEstranho) throw new Recusa(`O combo ${comboEstranho} não existe mais.`);
+  if (comboEstranho) throw new Recusa('chaveComboSumiu', { combo: comboEstranho });
   const alcance = alcanceDoEscopo(
     dados.escopo,
     contas.map((c) => ({ id: c.id, provedorId: c.providerId, tags: c.tags })),
     pools.map((p) => ({ id: p.id, membros: p.members.map((m) => m.accountId) })),
   );
   const existentes = [...alcance].filter((id) => contas.some((c) => c.id === id)).length;
-  if (!existentes) throw new Recusa('A chave não alcança nenhuma conta. Escolha ao menos uma conta (ou um pool com contas).', 'Falta o alcance');
+  if (!existentes) throw new Recusa('chaveSemAlcance');
   return existentes;
 }
 
@@ -83,7 +83,7 @@ const resumo = (linha: { name: string; prefix: string; last4: string; scope: unk
 // ─── Operações ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 export async function criarChave(dados: FormularioDaChave, ator: Ator, agora = Date.now()): Promise<{ id: string; valor: string }> {
-  if (dados.expiraEmDias < 0) throw new Recusa('Escolha quando a chave expira.');
+  if (dados.expiraEmDias < 0) throw new Recusa('chaveSemExpiracao');
   const contas = await conferirReferencias(dados);
   const gerada = gerarChaveDeApi();
   const linha = await db().apiKey.create({
@@ -101,8 +101,8 @@ export async function criarChave(dados: FormularioDaChave, ator: Ator, agora = D
 
 async function chaveAtiva(id: string) {
   const linha = await db().apiKey.findUnique({ where: { id } });
-  if (!linha || linha.rotatedFromId) throw new Recusa('Esta chave não existe mais.', 'Chave não encontrada');
-  if (linha.status !== 'active') throw new Recusa('Chave revogada não muda: crie uma nova.', 'Chave revogada');
+  if (!linha || linha.rotatedFromId) throw new Recusa('chaveNaoExiste');
+  if (linha.status !== 'active') throw new Recusa('chaveRevogada');
   return linha;
 }
 
@@ -124,7 +124,7 @@ export const JANELAS_DE_TROCA = [0, 1, 24, 168] as const;
  * que aponta para a chave e autentica como ela até o fim da janela; janela 0 = o valor anterior morre agora.
  */
 export async function rotacionarChave(id: string, horasDeTroca: number, ator: Ator, agora = Date.now()): Promise<{ valor: string; anteriorAte: Date | null }> {
-  if (!(JANELAS_DE_TROCA as readonly number[]).includes(horasDeTroca)) throw new Recusa('Janela de troca inválida.');
+  if (!(JANELAS_DE_TROCA as readonly number[]).includes(horasDeTroca)) throw new Recusa('chaveJanelaInvalida');
   const chave = await chaveAtiva(id);
   const gerada = gerarChaveDeApi();
   const anteriorAte = horasDeTroca ? new Date(agora + horasDeTroca * 3_600_000) : null;

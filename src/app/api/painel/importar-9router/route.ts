@@ -38,8 +38,8 @@ export async function POST(request: Request) {
   const desfecho = await executar('roteamento.editar', async (ator) => {
     const form = await request.formData().catch(() => null);
     const arquivo = form?.get('arquivo');
-    if (!(arquivo instanceof File) || !arquivo.size) throw new Recusa('Escolha o arquivo data.sqlite do 9router.', 'Falta o arquivo');
-    if (arquivo.size > LIMITE_BYTES) throw new Recusa('O arquivo passa de 64 MB. Envie só o data.sqlite (sem a pasta de backups).', 'Arquivo grande demais');
+    if (!(arquivo instanceof File) || !arquivo.size) throw new Recusa('importarFaltaArquivo');
+    if (arquivo.size > LIMITE_BYTES) throw new Recusa('importarArquivoGrande');
     const fonte = await lerEnvio(arquivo);
     if (form?.get('etapa') !== 'aplicar') return { etapa: 'previa' as const, previa: planejarImportacao(fonte, await estadoAtual()) };
     const escolha = esquemaEscolha.parse(JSON.parse(String(form.get('escolha') ?? '{}')));

@@ -73,8 +73,8 @@ const t = useTextos(textosDaCasca);
 - **No painel é a `Recusa`** (`src/server/painel/acao.ts`): `new Recusa('<código>', { …dados })`, com o título e a
   mensagem em `src/i18n/pt/recusas.ts` (mensagem com dado é função dos parâmetros; o tipo cobra o parâmetro certo). O
   `executar` monta o texto no idioma do pedido e devolve o `codigo` no `Desfecho`. O servidor entrega DADO (nomes,
-  números); a palavra que o acompanha ("combo", "chave") é escrita no dicionário. A forma antiga,
-  `new Recusa('texto', 'título')`, ainda compila e sai só em pt-BR: some quando a última migrar.
+  números); a palavra que o acompanha ("combo", "chave") é escrita no dicionário. A tela decide por `r.codigo`, nunca por
+  `r.titulo`. Guard: `acao.test.ts` (toda recusa lançada é código do dicionário; todo código é usado).
 - **`global-error.tsx` fica fora do provedor** (substitui o layout da raiz): lê o idioma direto do navegador
   (`useIdiomaDoNavegador`).
 - **O idioma da instância é lido da foto** (`src/server/foto.ts`): gravar em Configurações invalida a foto e vale na
@@ -97,6 +97,5 @@ const t = useTextos(textosDaCasca);
 
 ## O que falta (Fase 6 do plano)
 
-As telas da lista `AINDA_EM_PT_BR`, as recusas de `src/server/painel/*` que ainda levam texto (`Recusa` → código +
-parâmetros; Pools e o próprio `executar` já migraram), as mensagens do Zod, e o texto que o motor e o proxy escrevem (rastro, auditoria, erros de `/v1`, `/skill.md`), que sai no idioma da
+As telas da lista `AINDA_EM_PT_BR`, as mensagens do Zod, e o texto que o motor e o proxy escrevem (rastro, auditoria, erros de `/v1`, `/skill.md`), que sai no idioma da
 instância.

@@ -26,7 +26,7 @@ export type FormularioDoConvite = z.infer<typeof esquemaDoConvite>;
 const hashDoToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export async function convidar(d: FormularioDoConvite, ator: Ator, agora = Date.now()): Promise<{ link: string; expiraEm: Date }> {
-  if (await db().user.findUnique({ where: { email: d.email }, select: { id: true } })) throw new Recusa('Já existe alguém na equipe com este e-mail.', 'Já faz parte da equipe');
+  if (await db().user.findUnique({ where: { email: d.email }, select: { id: true } })) throw new Recusa('equipeEmailEmUso');
   const token = randomBytes(24).toString('base64url');
   const expiraEm = new Date(agora + VALIDADE_DO_CONVITE_MS);
   const dados = { name: d.nome, role: d.papel, tokenHash: hashDoToken(token), expiresAt: expiraEm, createdById: ator.id };
@@ -38,21 +38,21 @@ export async function convidar(d: FormularioDoConvite, ator: Ator, agora = Date.
 
 export async function revogarConvite(id: string, ator: Ator): Promise<void> {
   const convite = await db().invite.findUnique({ where: { id } });
-  if (!convite) throw new Recusa('Este convite não existe mais (já foi aceito ou revogado).', 'Convite não encontrado');
+  if (!convite) throw new Recusa('conviteNaoExiste');
   await db().invite.delete({ where: { id } });
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'equipe.convite-revogado', alvo: convite.email, ip: ator.ip, antes: { nome: convite.name, papel: convite.role } });
 }
 
-async function membroQueDaParaMexer(userId: string, ator: Ator, verbo: string) {
+async function membroQueDaParaMexer(userId: string, ator: Ator, acao: 'remover' | 'papel') {
   const membro = await db().user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, role: true } });
-  if (!membro) throw new Recusa('Esta pessoa não está mais na equipe.', 'Não encontrado');
-  if (membro.id === ator.id) throw new Recusa(`Você não pode ${verbo} a si mesmo. Peça a outra pessoa com acesso à equipe.`, 'Não é possível');
-  if (membro.role === 'owner') throw new Recusa(`O proprietário não pode ${verbo === 'remover' ? 'ser removido' : 'mudar de papel'} por aqui.`, 'Não é possível');
+  if (!membro) throw new Recusa('membroNaoExiste');
+  if (membro.id === ator.id) throw new Recusa('membroEVoce', { acao });
+  if (membro.role === 'owner') throw new Recusa('membroEProprietario', { acao });
   return membro;
 }
 
 export async function mudarPapel(userId: string, papel: (typeof PAPEIS_DA_EQUIPE)[number], ator: Ator): Promise<void> {
-  const membro = await membroQueDaParaMexer(userId, ator, 'mudar o papel de');
+  const membro = await membroQueDaParaMexer(userId, ator, 'papel');
   if (membro.role === papel) return;
   await db().user.update({ where: { id: userId }, data: { role: papel } });
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'equipe.papel', alvo: membro.email, detalhe: membro.name, ip: ator.ip, antes: { papel: membro.role }, depois: { papel } });

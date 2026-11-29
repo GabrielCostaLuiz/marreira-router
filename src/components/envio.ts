@@ -13,7 +13,8 @@ import { idiomaDaPagina } from '@/i18n/cliente';
 import { IDIOMA_PADRAO, IDIOMAS, type Idioma } from '@/i18n/idioma';
 import { textosDosModais } from '@/i18n/modais';
 
-export type FalhaDeEnvio = { ok: false; titulo: string; mensagem: string };
+/** Sem `codigo`: código é de recusa que veio do servidor (`Desfecho`), e aqui o servidor não respondeu. */
+export type FalhaDeEnvio = { ok: false; codigo?: undefined; titulo: string; mensagem: string };
 
 // Uma falha por idioma, sempre o MESMO objeto: `semResposta` reconhece pela identidade, não pelo texto.
 const FALHAS = Object.fromEntries(IDIOMAS.map((i) => [i, { ok: false, ...textosDosModais[i].semResposta }])) as Record<Idioma, FalhaDeEnvio>;

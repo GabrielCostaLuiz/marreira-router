@@ -22,7 +22,7 @@ async function conferir(d: FormularioDaRegra): Promise<void> {
   const ids = d.condicoes.flatMap((c) => (c.campo === 'key' ? c.valor : []));
   if (ids.length) {
     const existem = await db().apiKey.count({ where: { id: { in: [...new Set(ids)] } } });
-    if (existem !== new Set(ids).size) throw new Recusa('Uma das chaves da condição não existe mais. Recarregue a página e escolha de novo.', 'Chave não encontrada');
+    if (existem !== new Set(ids).size) throw new Recusa('regraChaveSumiu');
   }
 }
 
@@ -41,7 +41,7 @@ export async function criarRegra(dados: FormularioDaRegra, ator: Ator): Promise<
 
 export async function editarRegra(id: string, dados: FormularioDaRegra, ator: Ator): Promise<void> {
   const antes = await db().rule.findUnique({ where: { id } });
-  if (!antes) throw new Recusa('Esta regra não existe mais.', 'Regra não encontrada');
+  if (!antes) throw new Recusa('regraNaoExiste');
   await conferir(dados);
   await db().rule.update({ where: { id }, data: { name: dados.nome, note: dados.nota, active: dados.ativa, conditions: dados.condicoes, action: dados.acao } });
   invalidarFoto();
@@ -50,7 +50,7 @@ export async function editarRegra(id: string, dados: FormularioDaRegra, ator: At
 
 export async function alternarRegra(id: string, ativa: boolean, ator: Ator): Promise<void> {
   const antes = await db().rule.findUnique({ where: { id } });
-  if (!antes) throw new Recusa('Esta regra não existe mais.', 'Regra não encontrada');
+  if (!antes) throw new Recusa('regraNaoExiste');
   await db().rule.update({ where: { id }, data: { active: ativa } });
   invalidarFoto();
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: ativa ? 'regra.ligada' : 'regra.desligada', alvo: id, detalhe: antes.name, ip: ator.ip, antes: { ativa: antes.active }, depois: { ativa } });
@@ -60,7 +60,7 @@ export async function alternarRegra(id: string, ativa: boolean, ator: Ator): Pro
 export async function moverRegra(id: string, direcao: -1 | 1, ator: Ator): Promise<void> {
   const todas = await db().rule.findMany({ orderBy: { position: 'asc' }, select: { id: true, name: true, position: true } });
   const i = todas.findIndex((r) => r.id === id);
-  if (i < 0) throw new Recusa('Esta regra não existe mais.', 'Regra não encontrada');
+  if (i < 0) throw new Recusa('regraNaoExiste');
   const j = i + direcao;
   if (j < 0 || j >= todas.length) return;
   const [a, b] = [todas[i]!, todas[j]!];
@@ -74,7 +74,7 @@ export async function moverRegra(id: string, direcao: -1 | 1, ator: Ator): Promi
 
 export async function excluirRegra(id: string, ator: Ator): Promise<void> {
   const antes = await db().rule.findUnique({ where: { id } });
-  if (!antes) throw new Recusa('Esta regra não existe mais.', 'Regra não encontrada');
+  if (!antes) throw new Recusa('regraNaoExiste');
   await db().rule.delete({ where: { id } });
   invalidarFoto();
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'regra.excluida', alvo: id, detalhe: antes.name, ip: ator.ip, antes: { nome: antes.name, condicoes: antes.conditions, acao: antes.action } });

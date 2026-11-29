@@ -49,8 +49,8 @@ function textoDe(conteudo: unknown): string {
 
 export async function conversarDeTeste(dados: DadosDaConversa, ator: Ator): Promise<RespostaDaConversa> {
   const linha = await db().apiKey.findUnique({ where: { id: dados.chave } });
-  if (!linha) throw new Recusa('A chave escolhida não existe mais.', 'Chave não encontrada');
-  if (linha.status !== 'active') throw new Recusa('Escolha uma chave ativa: a revogada recusaria o pedido.', 'Chave revogada');
+  if (!linha) throw new Recusa('conversaChaveSumiu');
+  if (linha.status !== 'active') throw new Recusa('conversaChaveRevogada');
 
   const corpo = { model: dados.modelo, stream: false, messages: dados.mensagens.map((m) => ({ role: m.papel, content: m.texto })) };
   const pedido = new Request('http://painel.interno/v1/chat/completions', {

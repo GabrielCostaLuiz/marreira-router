@@ -34,7 +34,7 @@ export type ModeloDoCatalogo = z.infer<typeof esquemaDoModeloDoCatalogo>;
 
 export async function editarModeloDoCatalogo(id: string, dados: ModeloDoCatalogo, ator: Ator): Promise<void> {
   const antes = await db().model.findUnique({ where: { id } });
-  if (!antes) throw new Recusa('Este modelo não está mais no catálogo.', 'Modelo não encontrado');
+  if (!antes) throw new Recusa('modeloForaDoCatalogo');
   await db().model.update({ where: { id }, data: { name: dados.nome, contextTokens: dados.contexto, priceInPerM: dados.precoEntrada, priceOutPerM: dados.precoSaida, capabilities: dados.capacidades } });
   invalidarFoto();
   await auditar({
@@ -113,7 +113,7 @@ async function conferirAlvos(alvos: AlvoDoModeloVirtual[]): Promise<void> {
   const existe = { combo: new Set(combos.map((c) => c.id)), pool: new Set(pools.map((p) => p.id)), provider: new Set(provedores.map((p) => p.id)), accounts: new Set(contas.map((c) => c.id)) };
   for (const a of alvos) {
     const ok = a.type === 'accounts' ? a.ids.every((id) => existe.accounts.has(id)) : existe[a.type].has(a.id);
-    if (!ok) throw new Recusa('Um dos alvos não existe mais (combo, pool, provedor ou conta). Recarregue a página e escolha de novo.', 'Alvo não encontrado');
+    if (!ok) throw new Recusa('virtualAlvoSumiu');
   }
 }
 
@@ -135,8 +135,8 @@ async function referencias(id: string) {
 async function nomeLivre(id: string, atual: string | null): Promise<void> {
   if (id === atual) return;
   const [virtual, combo] = await Promise.all([db().virtualModel.findUnique({ where: { id } }), db().combo.findUnique({ where: { id } })]);
-  if (virtual) throw new Recusa(`Já existe um modelo virtual ${id}.`, 'Nome em uso');
-  if (combo) throw new Recusa(`${id} já é o nome de um combo.`, 'Nome em uso');
+  if (virtual) throw new Recusa('virtualJaExiste', { id });
+  if (combo) throw new Recusa('virtualComNomeDeCombo', { id });
 }
 
 const resumo = (d: FormularioDoModeloVirtual) => ({ id: d.id, modelo: d.modelo, alvos: d.alvos });
@@ -152,7 +152,7 @@ export async function criarModeloVirtual(dados: FormularioDoModeloVirtual, ator:
 
 export async function editarModeloVirtual(idAtual: string, dados: FormularioDoModeloVirtual, ator: Ator): Promise<{ id: string; chaves: number; regras: number }> {
   const antes = await db().virtualModel.findUnique({ where: { id: idAtual } });
-  if (!antes) throw new Recusa('Este modelo virtual não existe mais.', 'Modelo virtual não encontrado');
+  if (!antes) throw new Recusa('virtualNaoExiste');
   await nomeLivre(dados.id, idAtual);
   await conferirAlvos(dados.alvos);
   const renomeou = dados.id !== idAtual;
@@ -179,10 +179,10 @@ export async function editarModeloVirtual(idAtual: string, dados: FormularioDoMo
 
 export async function excluirModeloVirtual(id: string, ator: Ator): Promise<{ chaves: number }> {
   const virtual = await db().virtualModel.findUnique({ where: { id } });
-  if (!virtual) throw new Recusa('Este modelo virtual não existe mais.', 'Modelo virtual não encontrado');
+  if (!virtual) throw new Recusa('virtualNaoExiste');
   const refs = await referencias(id);
-  const bloqueios = [...refs.chaves.filter((k) => k.modelos.forced === id).map((k) => `modelo fixo da chave "${k.nome}"`), ...refs.regras.map((r) => `regra "${r.nome}"`)];
-  if (bloqueios.length) throw new Recusa(`O modelo virtual é ${bloqueios.join('; ')}. Troque isso antes de excluir.`, 'O modelo virtual ainda é usado');
+  const fixoEm = refs.chaves.filter((k) => k.modelos.forced === id).map((k) => k.nome);
+  if (fixoEm.length + refs.regras.length) throw new Recusa('virtualEmUso', { chaves: fixoEm, regras: refs.regras.map((r) => r.nome) });
   await db().$transaction([
     // Sair da lista de modelos liberados só estreita o que a chave pode chamar: nunca alarga.
     ...refs.chaves.map((k) => db().apiKey.update({ where: { id: k.id }, data: { models: { ...k.modelos, list: k.modelos.list.filter((x) => x !== id) } } })),
