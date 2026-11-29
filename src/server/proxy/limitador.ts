@@ -18,7 +18,8 @@ function uso(chaveId: string): Uso {
   return u;
 }
 
-export type Recusa = { motivo: string; tenteEmS: number };
+/** Qual limite da chave estourou (o nome dele em cada idioma: `erros.limites`, em `src/i18n/pt/proxy.ts`). */
+export type Recusa = { limite: 'conc' | 'rpm' | 'tpm'; max: number; tenteEmS: number };
 
 /** Reserva um lugar para a requisição. Devolve a recusa (429) ou a função que libera o lugar ao terminar. */
 export function reservar(chaveId: string, limites: LimitesDaChave, tokens: number, agora = Date.now()): { recusa: Recusa } | { liberar: () => void } {
@@ -27,11 +28,11 @@ export function reservar(chaveId: string, limites: LimitesDaChave, tokens: numbe
   u.tokens = u.tokens.filter((t) => agora - t.em < JANELA_MS);
   const tenteEm = (desde: number | undefined) => Math.max(1, Math.ceil(((desde ?? agora) + JANELA_MS - agora) / 1000));
 
-  if (limites.conc > 0 && u.emCurso >= limites.conc) return { recusa: { motivo: `limite de ${limites.conc} requisições simultâneas da chave`, tenteEmS: 1 } };
-  if (limites.rpm > 0 && u.pedidos.length >= limites.rpm) return { recusa: { motivo: `limite de ${limites.rpm} requisições por minuto da chave`, tenteEmS: tenteEm(u.pedidos[0]) } };
+  if (limites.conc > 0 && u.emCurso >= limites.conc) return { recusa: { limite: 'conc', max: limites.conc, tenteEmS: 1 } };
+  if (limites.rpm > 0 && u.pedidos.length >= limites.rpm) return { recusa: { limite: 'rpm', max: limites.rpm, tenteEmS: tenteEm(u.pedidos[0]) } };
   const tokensNaJanela = u.tokens.reduce((s, t) => s + t.n, 0);
   if (limites.tpm > 0 && tokensNaJanela + tokens > limites.tpm) {
-    return { recusa: { motivo: `limite de ${limites.tpm} tokens por minuto da chave`, tenteEmS: tenteEm(u.tokens[0]?.em) } };
+    return { recusa: { limite: 'tpm', max: limites.tpm, tenteEmS: tenteEm(u.tokens[0]?.em) } };
   }
 
   u.pedidos.push(agora);

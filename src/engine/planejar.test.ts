@@ -1,6 +1,6 @@
 // Cenários do Simulador do protótipo, agora contra o motor de verdade.
 import { describe, expect, it } from 'vitest';
-import { contasNoEscopo, planejar } from './planejar';
+import { contasNoEscopo, planejar, planoParaOCliente } from './planejar';
 import { AGORA, chaveDeExemplo, fotoDeExemplo, pedidoDeExemplo } from './teste/foto-de-exemplo';
 import type { Plano } from './tipos';
 
@@ -268,5 +268,40 @@ describe('rastro', () => {
     const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado' }));
     expect(plano.passos.map((p) => p.tipo)).toEqual(['chave', 'regra', 'estagio', 'estagio', 'estagio']);
     expect(plano.passos[0]?.detalhe).toMatch(/^Válida · \d+ contas no escopo$/);
+  });
+});
+
+describe('idioma da foto', () => {
+  const emIngles = () => {
+    const foto = fotoDeExemplo();
+    return { ...foto, padroes: { ...foto.padroes, idioma: 'en' as const } };
+  };
+
+  it('rastro, motivos e posições saem no idioma dela', () => {
+    const plano = planejar(emIngles(), pedidoDeExemplo({ modelo: 'dev-pesado' }));
+    expect(plano.passos[0]).toMatchObject({ titulo: 'Key “Claude Code — notebook”' });
+    expect(plano.passos[0]?.detalhe).toMatch(/^Valid · \d+ accounts in scope$/);
+    expect(plano.estagios[0]?.rotulo).toBe('Combo dev-pesado · stage 1');
+    expect(plano.estagios[0]?.candidatas[0]?.motivo).toBe('36% of quota headroom');
+  });
+
+  it('a recusa muda de idioma e mantém o código', () => {
+    const pedido = pedidoDeExemplo({ chave: chaveDeExemplo({ status: 'revoked' }) });
+    const [pt, en] = [planejar(fotoDeExemplo(), pedido).bloqueio, planejar(emIngles(), pedido).bloqueio];
+    expect(en).toEqual({ ...pt, mensagem: 'The key "Claude Code — notebook" was revoked.' });
+  });
+
+  it('a conta fora do escopo some do plano do cliente em qualquer idioma', () => {
+    for (const foto of [fotoDeExemplo(), emIngles()]) {
+      const plano = planejar(foto, pedidoDeExemplo({ modelo: 'cc/claude-opus-5-5' }));
+      const refs = (p: Plano) => p.estagios.flatMap((e) => e.excluidas.map((x) => x.ref));
+      expect(refs(plano)).toContain('cc@pessoal');
+      expect(refs(planoParaOCliente(plano))).not.toContain('cc@pessoal');
+    }
+  });
+
+  it('o passo de uma regra leva o id dela', () => {
+    const plano = planejar(emIngles(), pedidoDeExemplo({ modelo: 'claude-haiku-5-5', userAgent: 'claude-cli/2.4.1' }));
+    expect(plano.passos.find((p) => p.regraId)).toMatchObject({ tipo: 'regra', estado: 'info', regraId: 'r1', titulo: expect.stringMatching(/^Rule: /) });
   });
 });

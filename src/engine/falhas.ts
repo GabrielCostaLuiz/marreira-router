@@ -1,5 +1,7 @@
 // O que fazer quando uma tentativa falha: classificar a falha, decidir o próximo passo (outra conta do mesmo estágio,
 // próximo estágio ou devolver o erro ao cliente) e o efeito na conta (espera, circuito). Puro: o executor aplica.
+import { LOCALE, type Idioma } from '@/i18n/idioma';
+import { textosDoMotor } from '@/i18n/motor';
 import type { PortaoDeAvanco } from './esquemas';
 import type { EstagioPlanejado, Instante } from './tipos';
 
@@ -41,12 +43,12 @@ export function permissaoQueFalta(mensagem: string): string | null {
 /**
  * A mensagem do provedor para LER (rastro, último erro da conta, teste no painel): o motor do 9router devolve
  * `[429]: {"error":{"message":"…"}}`; aqui sobra o `message` de dentro (no ElevenLabs, `detail.message`). O que não
- * tiver esse formato fica como veio. Permissão que falta na chave vira o que fazer, em pt-BR.
+ * tiver esse formato fica como veio. Permissão que falta na chave vira o que fazer, no idioma pedido.
  * Nunca para a resposta ao cliente nos erros do próprio pedido: lá a mensagem segue intacta.
  */
-export function mensagemLegivel(texto: string): string {
+export function mensagemLegivel(texto: string, idioma: Idioma): string {
   const permissao = permissaoQueFalta(texto);
-  if (permissao) return `a chave não tem a permissão ${permissao}: libere essa permissão na chave, no site do provedor, ou use uma chave sem restrição`;
+  if (permissao) return textosDoMotor[idioma].falha.permissao(permissao);
   const semStatus = texto.replace(/^\s*\[\d{3}\]:\s*/, '');
   const inicio = semStatus.indexOf('{');
   if (inicio < 0) return semStatus.trim() || texto;
@@ -119,8 +121,8 @@ export type EfeitoNaConta = {
   renovacaoAnunciada?: Instante;
 };
 
-function hora(instante: Instante, fuso: string): string {
-  return new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(instante));
+function hora(instante: Instante, fuso: string, idioma: Idioma): string {
+  return new Intl.DateTimeFormat(LOCALE[idioma], { timeZone: fuso, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(instante));
 }
 
 export function efeitoNaConta(a: {
@@ -135,8 +137,11 @@ export function efeitoNaConta(a: {
   /** Falhas seguidas de 5xx/tempo nesta conta, contando esta. */
   falhasSeguidas: number;
   fuso: string;
+  /** O último erro fica gravado na conta: idioma da instância. */
+  idioma: Idioma;
 }): EfeitoNaConta | null {
-  const resumo = `${a.status || 'sem resposta'} · ${mensagemLegivel(a.mensagem).slice(0, 160)}`;
+  const { falha: t, semResposta } = textosDoMotor[a.idioma];
+  const resumo = `${a.status || semResposta} · ${mensagemLegivel(a.mensagem, a.idioma).slice(0, 160)}`;
   switch (a.classe) {
     case 'quota': {
       // Um 429 nunca trava a conta por dias: espera no máximo o teto e a sondagem confirma a renovação anunciada
@@ -148,7 +153,7 @@ export function efeitoNaConta(a: {
         status: 'cooldown',
         cooldownAte: ate,
         porModelo: true,
-        ultimoErro: anunciada ? `${resumo} (o provedor diz que volta em ${hora(anunciada, a.fuso)}; confirmando por sondagem)` : resumo,
+        ultimoErro: anunciada ? t.voltaAnunciada(resumo, hora(anunciada, a.fuso, a.idioma)) : resumo,
         ...(anunciada ? { renovacaoAnunciada: anunciada } : {}),
       };
     }
@@ -158,13 +163,13 @@ export function efeitoNaConta(a: {
       // 403 nem sempre é credencial morta (Copilot devolve 403 para modelo fora do plano; escopo de OAuth). Nos dois,
       // espera só o modelo e tenta de novo depois, em vez de desligar a conta: os outros modelos dela seguem servindo.
       const semPermissao = permissaoQueFalta(a.mensagem) !== null;
-      if (a.status === 401 && !semPermissao) return { status: 'error', circuito: 'open', ultimoErro: `${resumo} (credencial recusada; refaça o login da conta)` };
-      return { status: 'cooldown', cooldownAte: a.agora + a.esperaMaximaMin * 60_000, porModelo: true, ultimoErro: semPermissao ? resumo : `${resumo} (acesso negado pelo provedor)` };
+      if (a.status === 401 && !semPermissao) return { status: 'error', circuito: 'open', ultimoErro: t.credencialRecusada(resumo) };
+      return { status: 'cooldown', cooldownAte: a.agora + a.esperaMaximaMin * 60_000, porModelo: true, ultimoErro: semPermissao ? resumo : t.acessoNegado(resumo) };
     }
     case '5xx':
     case 'timeout':
       return a.falhasSeguidas >= FALHAS_PARA_ABRIR_O_CIRCUITO
-        ? { circuito: 'open', cooldownAte: a.agora + Math.min(a.esperaMaximaMin, 5) * 60_000, ultimoErro: `${resumo} (${a.falhasSeguidas} falhas seguidas: circuito aberto)` }
+        ? { circuito: 'open', cooldownAte: a.agora + Math.min(a.esperaMaximaMin, 5) * 60_000, ultimoErro: t.circuitoAberto(resumo, a.falhasSeguidas) }
         : { ultimoErro: resumo };
     default:
       return null;

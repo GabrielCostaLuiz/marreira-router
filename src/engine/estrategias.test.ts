@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { textosDoMotor } from '@/i18n/motor';
 import { ordenar, pressao, type Entrada } from './estrategias';
 import type { Conta, Provedor } from './tipos';
 
@@ -17,7 +18,7 @@ const sequencia = (...valores: number[]) => {
   let i = 0;
   return () => valores[i++ % valores.length] ?? 0;
 };
-const ctx = (extra: Partial<Parameters<typeof ordenar>[2]> = {}) => ({ aleatorio: sequencia(0), vezDoRodizio: 0, modelo: undefined, agora: AGORA, ...extra });
+const ctx = (extra: Partial<Parameters<typeof ordenar>[2]> = {}) => ({ aleatorio: sequencia(0), vezDoRodizio: 0, modelo: undefined, agora: AGORA, textos: textosDoMotor['pt-BR'].posicao, ...extra });
 const aliases = (lista: Array<{ conta: Conta }>) => lista.map((e) => e.conta.alias);
 
 describe('ordenar', () => {

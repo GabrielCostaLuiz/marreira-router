@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { classificarFalha, decidir, efeitoNaConta, repeteNaMesmaConta } from './falhas';
+import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, repeteNaMesmaConta } from './falhas';
+
+const legivel = (texto: string) => mensagemLegivel(texto, 'pt-BR');
 
 describe('classificarFalha', () => {
   it.each([
@@ -50,7 +52,7 @@ describe('decidir', () => {
 
 describe('efeitoNaConta', () => {
   const AGORA = Date.UTC(2026, 10, 26, 14, 30);
-  const base = { status: 429, mensagem: 'Individual quota reached', agora: AGORA, esperaMaximaMin: 30, falhasSeguidas: 1, fuso: 'America/Manaus' };
+  const base = { status: 429, mensagem: 'Individual quota reached', agora: AGORA, esperaMaximaMin: 30, falhasSeguidas: 1, fuso: 'America/Manaus', idioma: 'pt-BR' as const };
 
   it('429 com renovação próxima: espera até ela', () => {
     expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: AGORA + 10 * 60_000 })).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 10 * 60_000, porModelo: true });
@@ -112,31 +114,33 @@ describe('repeteNaMesmaConta', () => {
 });
 
 describe('mensagem do provedor para ler', () => {
-  it('tira o [status] e o JSON que o motor do 9router devolve', async () => {
-    const { mensagemLegivel } = await import('./falhas');
-    expect(mensagemLegivel('[429]: {"type":"error","error":{"type":"api_error","message":"Rate limit reached for requests"}}')).toBe('Rate limit reached for requests');
-    expect(mensagemLegivel('[400]: {"error":"prompt is too long"}')).toBe('prompt is too long');
-    expect(mensagemLegivel('Upstream: {"message":"quota exceeded"}')).toBe('Upstream: quota exceeded');
+  it('tira o [status] e o JSON que o motor do 9router devolve', () => {
+    expect(legivel('[429]: {"type":"error","error":{"type":"api_error","message":"Rate limit reached for requests"}}')).toBe('Rate limit reached for requests');
+    expect(legivel('[400]: {"error":"prompt is too long"}')).toBe('prompt is too long');
+    expect(legivel('Upstream: {"message":"quota exceeded"}')).toBe('Upstream: quota exceeded');
   });
 
-  it('tira o detail.message do ElevenLabs', async () => {
-    const { mensagemLegivel } = await import('./falhas');
-    expect(mensagemLegivel('[400]: {"detail":{"status":"voice_not_found","message":"A voice with this id was not found."}}')).toBe('A voice with this id was not found.');
-    expect(mensagemLegivel('[422]: {"detail":"text is required"}')).toBe('text is required');
+  it('tira o detail.message do ElevenLabs', () => {
+    expect(legivel('[400]: {"detail":{"status":"voice_not_found","message":"A voice with this id was not found."}}')).toBe('A voice with this id was not found.');
+    expect(legivel('[422]: {"detail":"text is required"}')).toBe('text is required');
   });
 
-  it('permissão que falta na chave vira o que fazer, em pt-BR', async () => {
-    const { mensagemLegivel } = await import('./falhas');
+  it('em inglês, a permissão e o último erro da conta', () => {
+    expect(mensagemLegivel('The API key you used is missing the permission voices_read to execute this operation.', 'en')).toMatch(/^the key lacks the permission voices_read: /);
+    const efeito = efeitoNaConta({ classe: 'auth', status: 401, mensagem: 'Invalid key', agora: 0, esperaMaximaMin: 30, renovaEm: null, falhasSeguidas: 1, fuso: 'UTC', idioma: 'en' });
+    expect(efeito?.ultimoErro).toBe('401 · Invalid key (credential refused; sign in to the account again)');
+  });
+
+  it('permissão que falta na chave vira o que fazer, no idioma pedido', () => {
     const esperado = (p: string) => `a chave não tem a permissão ${p}: libere essa permissão na chave, no site do provedor, ou use uma chave sem restrição`;
-    expect(mensagemLegivel('The API key you used is missing the permission voices_read to execute this operation.')).toBe(esperado('voices_read'));
-    expect(mensagemLegivel('[401]: {"detail":{"status":"missing_permissions","message":"The API key you used is missing the permission speech_to_text to execute this operation."}}')).toBe(esperado('speech_to_text'));
-    expect(mensagemLegivel('[401]: {"error":{"message":"You have insufficient permissions for this operation. Missing scopes: api.model.read. Check that you have the correct role."}}')).toBe(esperado('api.model.read'));
+    expect(legivel('The API key you used is missing the permission voices_read to execute this operation.')).toBe(esperado('voices_read'));
+    expect(legivel('[401]: {"detail":{"status":"missing_permissions","message":"The API key you used is missing the permission speech_to_text to execute this operation."}}')).toBe(esperado('speech_to_text'));
+    expect(legivel('[401]: {"error":{"message":"You have insufficient permissions for this operation. Missing scopes: api.model.read. Check that you have the correct role."}}')).toBe(esperado('api.model.read'));
   });
 
-  it('o que não tem esse formato fica como veio', async () => {
-    const { mensagemLegivel } = await import('./falhas');
-    expect(mensagemLegivel('sem resposta em 30 s')).toBe('sem resposta em 30 s');
-    expect(mensagemLegivel('[502]: {quebrado')).toBe('{quebrado');
-    expect(mensagemLegivel('')).toBe('');
+  it('o que não tem esse formato fica como veio', () => {
+    expect(legivel('sem resposta em 30 s')).toBe('sem resposta em 30 s');
+    expect(legivel('[502]: {quebrado')).toBe('{quebrado');
+    expect(legivel('')).toBe('');
   });
 });

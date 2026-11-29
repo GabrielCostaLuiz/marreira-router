@@ -407,6 +407,18 @@ describe('messages (Claude Code)', () => {
     expect(texto).not.toContain('fora do escopo');
   });
 
+  it('erro e rastro saem no idioma da instância; o código é o mesmo', async () => {
+    await db().settings.update({ where: { id: 1 }, data: { data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 }, prefs: { idioma: 'en' } } } });
+    invalidarFoto();
+    const semChave = await messages(pedir('/v1/messages', { model: 'modelo-a', messages: mensagens }, { authorization: 'Bearer mr_live_errada' }));
+    expect(await semChave.json()).toMatchObject({ error: { message: 'Invalid API key.' } });
+    const semModelo = await chatCompletions(pedir('/v1/chat/completions', { model: 'nao-existe', messages: mensagens }));
+    expect(await semModelo.json()).toMatchObject({ error: { code: 'modelo_desconhecido', message: expect.stringMatching(/^No connected provider serves "nao-existe"\./) } });
+    await descarregarRegistros();
+    const registro = await db().requestLog.findFirstOrThrow({ where: { requestedModel: 'nao-existe' } });
+    expect(registro.trace).toEqual(expect.arrayContaining([expect.objectContaining({ tipo: 'bloqueio', titulo: 'Request refused' })]));
+  });
+
   it('count_tokens estima localmente', async () => {
     const r = await contarTokensRota(pedir('/v1/messages/count_tokens', { model: 'x', messages: [{ role: 'user', content: 'a'.repeat(400) }] }));
     expect(await r.json()).toEqual({ input_tokens: 100 });

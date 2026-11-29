@@ -5,6 +5,9 @@
 // (`buildUrl`, `buildHeaders`), o mesmo da conversa: nenhum cabeçalho de autenticação é montado à mão aqui.
 // Provedor SÓ de mídia (ElevenLabs) não tem executor de conversa: a rota de modelos fica na raiz da API do `ttsConfig`
 // do registro, com a chave no cabeçalho que ele declara (`authHeader`, "xi-api-key"), como o motor faz na fala.
+import type { Idioma } from '@/i18n/idioma';
+import type { TextosDoUpstream } from '@/i18n/pt/upstream';
+import { textosDoUpstream } from '@/i18n/upstream';
 import './shims/dataDir';
 import { getExecutor } from 'open-sse/executors/index.js';
 import type { CredenciaisDoMotor } from 'open-sse/handlers/chatCore.js';
@@ -81,14 +84,15 @@ export function lerListaDeModelos(corpo: unknown): ModeloAoVivo[] {
 }
 
 /** Pergunta a lista ao provedor com a credencial da conta. `null` = o provedor não publica lista (fica o catálogo do motor). */
-export async function listarModelosAoVivo(upstreamId: string, credenciais: CredenciaisDoMotor, prazoMs = 10_000): Promise<ListaAoVivo | null> {
+export async function listarModelosAoVivo(upstreamId: string, credenciais: CredenciaisDoMotor, idioma: Idioma, prazoMs = 10_000): Promise<ListaAoVivo | null> {
+  const t = textosDoUpstream[idioma];
   const entrada = REGISTRY.find((e) => e.id === upstreamId);
   if (entrada?.serviceKinds && !entrada.serviceKinds.includes('llm')) {
     const midia = listaDeMidia((entrada.ttsConfig ?? entrada.sttConfig) as { baseUrl?: string; authHeader?: string } | undefined);
     const chave = typeof credenciais.apiKey === 'string' ? credenciais.apiKey : '';
     if (!midia) return null;
-    if (!chave) return { ok: false, url: midia.url, status: 401, mensagem: 'a conta não tem chave de API' };
-    return buscarLista(midia.url, { [midia.cabecalho]: chave, accept: 'application/json' }, prazoMs);
+    if (!chave) return { ok: false, url: midia.url, status: 401, mensagem: t.semChave };
+    return buscarLista(midia.url, { [midia.cabecalho]: chave, accept: 'application/json' }, t, prazoMs);
   }
   const executor = getExecutor(upstreamId);
   const primeiro = entrada?.models?.[0];
@@ -106,33 +110,33 @@ export async function listarModelosAoVivo(upstreamId: string, credenciais: Crede
   try {
     cabecalhos = { ...(await executor.buildHeaders(credenciais, false, url, referencia)) };
   } catch (e) {
-    return { ok: false, url, status: 0, mensagem: `não deu para montar a autenticação: ${(e as Error).message}` };
+    return { ok: false, url, status: 0, mensagem: t.lista.semAutenticacao((e as Error).message) };
   }
   for (const k of Object.keys(cabecalhos)) if (k.toLowerCase() === 'content-type') delete cabecalhos[k];
   cabecalhos.accept = 'application/json';
   // Endereço posto por quem configura (compatível, servidor local): nunca para dentro do servidor.
   if (typeof credenciais.providerSpecificData?.baseUrl === 'string') {
     const problema = await problemaNoDestino(url);
-    if (problema) return { ok: false, url, status: 0, mensagem: motivoDoDestino(problema, 'pt-BR') };
+    if (problema) return { ok: false, url, status: 0, mensagem: motivoDoDestino(problema, idioma) };
   }
-  return buscarLista(url, cabecalhos, prazoMs);
+  return buscarLista(url, cabecalhos, t, prazoMs);
 }
 
-async function buscarLista(url: string, cabecalhos: Record<string, string>, prazoMs: number): Promise<ListaAoVivo> {
+async function buscarLista(url: string, cabecalhos: Record<string, string>, t: TextosDoUpstream, prazoMs: number): Promise<ListaAoVivo> {
   try {
     // Sem seguir redirecionamento: um endereço conferido não pode mandar o servidor para outro, não conferido.
     const r = await fetch(url, { headers: cabecalhos, signal: AbortSignal.timeout(prazoMs), redirect: 'manual' });
-    if (r.status >= 300 && r.status < 400) return { ok: false, url, status: r.status, mensagem: 'o provedor redirecionou a lista para outro endereço' };
+    if (r.status >= 300 && r.status < 400) return { ok: false, url, status: r.status, mensagem: t.lista.redirecionou };
     const corpo = await r.text();
     if (!r.ok) return { ok: false, url, status: r.status, mensagem: mensagemDoCorpo(corpo) ?? (r.statusText || `HTTP ${r.status}`) };
     try {
       return { ok: true, url, modelos: lerListaDeModelos(JSON.parse(corpo)) };
     } catch {
-      return { ok: false, url, status: r.status, mensagem: 'a resposta não é uma lista em JSON' };
+      return { ok: false, url, status: r.status, mensagem: t.lista.naoEJson };
     }
   } catch (e) {
     const erro = e as Error;
-    return { ok: false, url, status: 0, mensagem: erro.name === 'TimeoutError' ? `sem resposta em ${Math.round(prazoMs / 1000)} s` : erro.message };
+    return { ok: false, url, status: 0, mensagem: erro.name === 'TimeoutError' ? t.semRespostaEm(Math.round(prazoMs / 1000)) : erro.message };
   }
 }
 

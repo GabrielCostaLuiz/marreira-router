@@ -12,6 +12,7 @@ import { textosComuns } from '@/i18n/comum';
 import { textosDosProvedores } from '@/i18n/provedores';
 import { rico } from '@/i18n/rico';
 import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
+import { textosDoUpstream } from '@/i18n/upstream';
 import { UPSTREAM_ELEVENLABS } from '@/upstream';
 import { BotaoAdicionarConta } from '../conectar';
 import { AjustesDoProvedor } from './ajustes';
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function DetalheDoProvedor({ params }: Props) {
-  const [t, c, { plural }, { TIPO_DE_PROVEDOR }] = await Promise.all([textosDe(textosDosProvedores), textosDe(textosComuns), formatoDoPedido(), rotulosDoPedido()]);
+  const [t, c, upstream, { plural }, { TIPO_DE_PROVEDOR }] = await Promise.all([textosDe(textosDosProvedores), textosDe(textosComuns), textosDe(textosDoUpstream), formatoDoPedido(), rotulosDoPedido()]);
   const usuario = await exigirPermissao('painel.ver');
   const { id } = await params;
   const agora = agoraDaRequisicao();
@@ -73,7 +74,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
           <Icone nome="alert" />
           <div className="callout__body">
             <strong>{p.tipo === 'oauth' ? t.detalhe.avisoDaAssinatura : t.detalhe.atencao}</strong>
-            <span>{p.aviso}</span>
+            <span>{upstream.avisos[p.aviso]}</span>
           </div>
         </div>
       ) : null}
@@ -81,7 +82,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
         <div className="callout">
           <Icone nome="info" />
           <div className="callout__body">
-            <span>{p.pendente}</span>
+            <span>{upstream.pendencias[p.pendente]}</span>
           </div>
         </div>
       ) : null}

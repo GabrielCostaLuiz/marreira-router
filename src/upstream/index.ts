@@ -40,7 +40,7 @@ export {
   type ResultadoNativo,
   type VozDaConta,
 } from './elevenlabs';
-export { chamarMidia, NOME_DO_SERVICO, serveOServico, SERVICO_DO_ENDPOINT, testarSemCusto, type ChamadaDeMidia, type EndpointDeMidia, type ResultadoDeMidia, type TesteSemCusto, type Voz, type ServicoDeMidia } from './midia';
+export { chamarMidia, serveOServico, SERVICO_DO_ENDPOINT, testarSemCusto, type ChamadaDeMidia, type EndpointDeMidia, type ResultadoDeMidia, type TesteSemCusto, type Voz, type ServicoDeMidia } from './midia';
 export {
   consultarDispositivo,
   fluxoDoLogin,

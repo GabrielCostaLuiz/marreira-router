@@ -2,6 +2,9 @@
 // do roteador, pelo mesmo executor das rotas compatíveis (chave, plano, troca de conta, registro). O SDK oficial aponta
 // para `<roteador>/v1/elevenlabs` e manda a chave do roteador em `xi-api-key`. Aqui: o caminho conferido, o que é
 // geração (troca de conta) e o nível da chave (`seguranca.elevenlabs`).
+import { textosDoProxy } from '@/i18n/proxy';
+import type { TextosDoProxy } from '@/i18n/pt/proxy';
+import { idiomaDaInstancia } from '@/server/foto';
 import type { Chave } from '@/engine/tipos';
 import { atender, type EndpointDoProxy } from './executor';
 import { respostaDeErro } from './respostas';
@@ -36,10 +39,10 @@ export type CaminhoElevenLabs = { caminho: string; recurso: string; geracao: boo
  * Monta o caminho no ElevenLabs a partir dos segmentos (o Next já os decodificou). Recusa segmento vazio, `.`, `..` e
  * qualquer um que leve barra ou parte de URL: o pedido nunca sai da API do ElevenLabs. O 1º segmento é a versão.
  */
-export function lerCaminhoElevenLabs(segmentos: string[]): CaminhoElevenLabs | { erro: string } {
-  if (segmentos.length < 2) return { erro: 'Falta o caminho da API do ElevenLabs depois de /v1/elevenlabs (exemplo: /v1/elevenlabs/v1/voices).' };
-  if (segmentos.some((s) => !s || s === '.' || s === '..' || /[/\\?#\s]/.test(s))) return { erro: 'Caminho inválido para a API do ElevenLabs.' };
-  if (!/^v\d+$/.test(segmentos[0]!)) return { erro: 'O caminho começa pela versão da API do ElevenLabs (v1 ou v2), como no SDK oficial.' };
+export function lerCaminhoElevenLabs(segmentos: string[]): CaminhoElevenLabs | { erro: keyof TextosDoProxy['elevenlabs']['caminho'] } {
+  if (segmentos.length < 2) return { erro: 'falta' };
+  if (segmentos.some((s) => !s || s === '.' || s === '..' || /[/\\?#\s]/.test(s))) return { erro: 'invalido' };
+  if (!/^v\d+$/.test(segmentos[0]!)) return { erro: 'versao' };
   const depoisDaVersao = segmentos.slice(1).join('/');
   return {
     caminho: `/${segmentos.map(encodeURIComponent).join('/')}`,
@@ -50,26 +53,24 @@ export function lerCaminhoElevenLabs(segmentos: string[]): CaminhoElevenLabs | {
 }
 
 /** O nível da chave alcança o pedido? `gerar` = leitura (GET) e POST de geração; `tudo` = qualquer chamada. */
-export function recusaDoNivel(chave: Chave, metodo: string, geracao: boolean): { codigo: string; mensagem: string } | null {
+export function recusaDoNivel(chave: Chave, metodo: string, geracao: boolean, t: TextosDoProxy['elevenlabs']): { codigo: string; mensagem: string } | null {
   const nivel = chave.seguranca.elevenlabs;
   if (nivel === 'tudo') return null;
   if (nivel === 'desligado') {
-    return { codigo: 'elevenlabs_desligado', mensagem: `A chave "${chave.nome}" não tem a API nativa do ElevenLabs ligada. Ligue em Chaves de API → Segurança ("Só gerar" ou "Tudo").` };
+    return { codigo: 'elevenlabs_desligado', mensagem: t.desligado(chave.nome) };
   }
   if (metodo === 'GET' || (metodo === 'POST' && geracao)) return null;
-  return {
-    codigo: 'elevenlabs_so_geracao',
-    mensagem: `A chave "${chave.nome}" só gera e lê no ElevenLabs. Criar, mudar ou apagar (vozes, dublagem, agentes) pede o nível "Tudo", em Chaves de API → Segurança.`,
-  };
+  return { codigo: 'elevenlabs_so_geracao', mensagem: t.soGeracao(chave.nome) };
 }
 
 export async function atenderElevenLabs(request: Request, segmentos: string[]): Promise<Response> {
+  const t = textosDoProxy[await idiomaDaInstancia()].elevenlabs;
   const lido = lerCaminhoElevenLabs(segmentos);
-  if ('erro' in lido) return respostaDeErro(ENDPOINT_ELEVENLABS, 400, lido.erro, { codigo: 'caminho_invalido' });
+  if ('erro' in lido) return respostaDeErro(ENDPOINT_ELEVENLABS, 400, t.caminho[lido.erro], { codigo: 'caminho_invalido' });
   const metodo = request.method.toUpperCase();
   return atender(request, ENDPOINT_ELEVENLABS, undefined, undefined, {
     upstreamId: 'elevenlabs',
-    nomeDoServico: 'a API nativa do ElevenLabs',
+    nomeDoServico: t.nomeDoServico,
     metodo,
     caminho: lido.caminho,
     consulta: new URL(request.url).search,
@@ -79,8 +80,8 @@ export async function atenderElevenLabs(request: Request, segmentos: string[]): 
     emStream: lido.emStream,
     limiteDoCorpo: {
       bytes: LIMITE_DO_CORPO_ELEVENLABS,
-      mensagem: 'O corpo passa de 100 MB, o teto da passagem nativa. Para dublar arquivo grande, mande o endereço dele em source_url.',
+      mensagem: t.corpoGrande,
     },
-    recusaDaChave: (chave) => recusaDoNivel(chave, metodo, lido.geracao),
+    recusaDaChave: (chave) => recusaDoNivel(chave, metodo, lido.geracao, t),
   });
 }

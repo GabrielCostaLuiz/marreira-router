@@ -1,6 +1,8 @@
 // Leitura de cota em segundo plano, a cada 10 min. Mesma regra da renovação: só conta que ESTE roteador usou nos últimos
 // 7 dias (ler a cota pode renovar o token antes, e conta importada e parada continua sendo do 9router de onde veio).
 // Conta nova aparece com cota no "Testar conta", sem esperar o primeiro uso.
+// O motivo de uma leitura que falha só vai para o log, que é em português.
+import { IDIOMA_PADRAO } from '@/i18n/idioma';
 import { logDaArea } from '@/lib/log';
 import { atualizarCotaDaConta } from '@/server/cotas';
 import { db } from '@/server/db';
@@ -27,7 +29,7 @@ export async function lerCotas(agora = Date.now()): Promise<ResultadoDaLeitura> 
       continue;
     }
     try {
-      const cota = await atualizarCotaDaConta(c.id, c.provider.upstreamId);
+      const cota = await atualizarCotaDaConta(c.id, c.provider.upstreamId, IDIOMA_PADRAO);
       if ('semLeitura' in cota) {
         if (/not implemented/i.test(cota.semLeitura)) semLeitor.add(c.provider.upstreamId);
         r.semLeitura++;

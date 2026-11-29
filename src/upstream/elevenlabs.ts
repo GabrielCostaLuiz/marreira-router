@@ -1,6 +1,8 @@
 // O que o Marreira Router faz direto na API do ElevenLabs, fora do motor do 9router (que só tem fala e transcrição):
 // a cota de créditos da conta e a passagem nativa (`/v1/elevenlabs/*`, qualquer chamada da API oficial). Endereço e
 // cabeçalho vêm do registro do motor (`ttsConfig`), a fonte única; a chave da conta vai só no `xi-api-key`.
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoUpstream } from '@/i18n/upstream';
 import { mensagemLegivel, permissaoQueFalta } from '@/engine/falhas';
 import REGISTRY from 'open-sse/providers/registry/index.js';
 import type { CotaLida } from './cotas';
@@ -19,9 +21,9 @@ export function apiDoElevenLabs(): ConfigDaApi {
 }
 
 /** A chave de API da conta, ou erro legível. */
-export function chaveDoElevenLabs(credenciais: CredenciaisDoMotor): string {
+export function chaveDoElevenLabs(credenciais: CredenciaisDoMotor, idioma: Idioma): string {
   const chave = typeof credenciais.apiKey === 'string' ? credenciais.apiKey : '';
-  if (!chave) throw new Error('a conta não tem chave de API');
+  if (!chave) throw new Error(textosDoUpstream[idioma].semChave);
   return chave;
 }
 
@@ -44,8 +46,8 @@ export function motivoDoElevenLabs(texto: string): string {
 }
 
 /** O texto do erro de uma resposta do ElevenLabs; sem motivo no corpo, o status. */
-export async function erroDoElevenLabs(r: Response): Promise<string> {
-  return motivoDoElevenLabs(await r.text().catch(() => '')) || `o ElevenLabs respondeu ${r.status}`;
+export async function erroDoElevenLabs(r: Response, idioma: Idioma): Promise<string> {
+  return motivoDoElevenLabs(await r.text().catch(() => '')) || textosDoUpstream[idioma].elevenlabs.respondeu(r.status);
 }
 
 type Assinatura = { tier?: unknown; character_count?: unknown; character_limit?: unknown; next_character_count_reset_unix?: unknown };
@@ -59,15 +61,16 @@ function nomeDoPlano(tier: unknown): string | null {
 
 /**
  * A cota da conta: créditos usados e o limite do período (`GET /v1/user/subscription`). Recusa do provedor vira
- * `semLeitura` com o motivo em pt-BR (chave sem `user_read` diz qual permissão liberar), e nunca "not implemented": a
+ * `semLeitura` com o motivo no idioma pedido (chave sem `user_read` diz qual permissão liberar), e nunca "not implemented": a
  * tarefa de cota guarda esse texto como "provedor sem leitor" e deixaria de ler TODAS as contas do ElevenLabs.
  */
-export async function lerAssinaturaElevenLabs(credenciais: CredenciaisDoMotor, prazoMs = 20_000): Promise<CotaLida> {
+export async function lerAssinaturaElevenLabs(credenciais: CredenciaisDoMotor, idioma: Idioma, prazoMs = 20_000): Promise<CotaLida> {
   const { origem, cabecalho } = apiDoElevenLabs();
-  const r = await fetch(`${origem}/v1/user/subscription`, { headers: { [cabecalho]: chaveDoElevenLabs(credenciais) }, signal: AbortSignal.timeout(prazoMs) });
+  const r = await fetch(`${origem}/v1/user/subscription`, { headers: { [cabecalho]: chaveDoElevenLabs(credenciais, idioma) }, signal: AbortSignal.timeout(prazoMs) });
   if (!r.ok) {
-    const motivo = await erroDoElevenLabs(r);
-    return { semLeitura: permissaoQueFalta(motivo) ? mensagemLegivel(motivo) : `${r.status}: ${mensagemLegivel(motivo)}` };
+    const motivo = await erroDoElevenLabs(r, idioma);
+    const legivel = mensagemLegivel(motivo, idioma);
+    return { semLeitura: permissaoQueFalta(motivo) ? legivel : `${r.status}: ${legivel}` };
   }
   const a = (await r.json()) as Assinatura;
   return {
@@ -94,6 +97,8 @@ export type ChamadaNativa = {
   cabecalhos: Record<string, string>;
   credenciais: CredenciaisDoMotor;
   sinal: AbortSignal;
+  /** Em que idioma contar uma falha que não veio do provedor. */
+  idioma: Idioma;
 };
 
 /** A mesma forma de resultado do motor (`handleChatCore`, `chamarMidia`): o executor trata tudo igual. */
@@ -107,19 +112,20 @@ export type ResultadoNativo = { success: true; response: Response } | { success:
  */
 export async function chamarElevenLabs(c: ChamadaNativa): Promise<ResultadoNativo> {
   const { origem, cabecalho } = apiDoElevenLabs();
+  const t = textosDoUpstream[c.idioma].elevenlabs;
   const url = new URL(`${c.caminho}${c.consulta}`, origem);
-  if (url.origin !== origem) return { success: false, status: 400, error: 'o caminho sai da API do ElevenLabs', resetsAtMs: null };
-  const cabecalhos: Record<string, string> = { [cabecalho]: chaveDoElevenLabs(c.credenciais) };
+  if (url.origin !== origem) return { success: false, status: 400, error: t.foraDaApi, resetsAtMs: null };
+  const cabecalhos: Record<string, string> = { [cabecalho]: chaveDoElevenLabs(c.credenciais, c.idioma) };
   for (const nome of CABECALHOS_QUE_SEGUEM) if (c.cabecalhos[nome]) cabecalhos[nome] = c.cabecalhos[nome];
   const semCorpo = c.metodo === 'GET' || c.metodo === 'HEAD';
   const r = await fetch(url, { method: c.metodo, headers: cabecalhos, body: semCorpo ? undefined : (c.corpo ?? undefined), redirect: 'manual', signal: c.sinal });
   if (r.status >= 300 && r.status < 400) {
     void r.body?.cancel().catch(() => undefined);
-    return { success: false, status: 502, error: `o ElevenLabs redirecionou (${r.status}) e a passagem não segue redirecionamento`, resetsAtMs: null };
+    return { success: false, status: 502, error: t.redirecionou(r.status), resetsAtMs: null };
   }
   if (r.ok || (r.status < 500 && !FALHA_DA_CONTA.has(r.status))) return { success: true, response: r };
   const texto = await r.text().catch(() => '');
-  const motivo = motivoDoElevenLabs(texto) || `o ElevenLabs respondeu ${r.status}`;
+  const motivo = motivoDoElevenLabs(texto) || t.respondeu(r.status);
   if ((r.status === 401 || r.status === 403) && permissaoQueFalta(motivo)) return { success: true, response: new Response(texto, { status: r.status, headers: r.headers }) };
   const espera = Number(r.headers.get('retry-after'));
   return { success: false, status: r.status, error: motivo, resetsAtMs: r.status === 429 && espera > 0 ? Date.now() + espera * 1000 : null };
@@ -136,10 +142,10 @@ export type RespostaDoElevenLabs<T> = { ok: true; dados: T } | { ok: false; stat
 
 const TIPOS_PROPRIOS = new Set(['cloned', 'generated', 'professional']);
 
-/** Um pedido do painel à API do ElevenLabs, com a chave da conta. Recusa vira a mensagem legível (pt-BR na permissão). */
-async function pedirAoElevenLabs<T>(credenciais: CredenciaisDoMotor, caminho: string, opcoes: { metodo?: string; json?: unknown; corpo?: FormData } = {}, prazoMs = 30_000): Promise<RespostaDoElevenLabs<T>> {
+/** Um pedido do painel à API do ElevenLabs, com a chave da conta. Recusa vira a mensagem legível, no idioma pedido. */
+async function pedirAoElevenLabs<T>(credenciais: CredenciaisDoMotor, idioma: Idioma, caminho: string, opcoes: { metodo?: string; json?: unknown; corpo?: FormData } = {}, prazoMs = 30_000): Promise<RespostaDoElevenLabs<T>> {
   const { origem, cabecalho } = apiDoElevenLabs();
-  const cabecalhos: Record<string, string> = { [cabecalho]: chaveDoElevenLabs(credenciais) };
+  const cabecalhos: Record<string, string> = { [cabecalho]: chaveDoElevenLabs(credenciais, idioma) };
   if (opcoes.json !== undefined) cabecalhos['content-type'] = 'application/json';
   const r = await fetch(`${origem}${caminho}`, {
     method: opcoes.metodo ?? 'GET',
@@ -148,7 +154,7 @@ async function pedirAoElevenLabs<T>(credenciais: CredenciaisDoMotor, caminho: st
     redirect: 'manual',
     signal: AbortSignal.timeout(prazoMs),
   });
-  if (!r.ok) return { ok: false, status: r.status, mensagem: mensagemLegivel(await erroDoElevenLabs(r)) };
+  if (!r.ok) return { ok: false, status: r.status, mensagem: mensagemLegivel(await erroDoElevenLabs(r, idioma), idioma) };
   return { ok: true, dados: (await r.json().catch(() => ({}))) as T };
 }
 
@@ -165,8 +171,8 @@ function donoDaVoz(v: VozDaApi): { tipo: string; propria: boolean } {
 }
 
 /** As vozes da conta (`GET /v1/voices`): as prontas, as clonadas, as criadas e as que vieram da biblioteca. */
-export async function listarVozesElevenLabs(credenciais: CredenciaisDoMotor): Promise<RespostaDoElevenLabs<VozDaConta[]>> {
-  const r = await pedirAoElevenLabs<{ voices?: VozDaApi[] }>(credenciais, '/v1/voices');
+export async function listarVozesElevenLabs(credenciais: CredenciaisDoMotor, idioma: Idioma): Promise<RespostaDoElevenLabs<VozDaConta[]>> {
+  const r = await pedirAoElevenLabs<{ voices?: VozDaApi[] }>(credenciais, idioma, '/v1/voices');
   if (!r.ok) return r;
   const vozes = (r.dados.voices ?? []).flatMap((v): VozDaConta[] =>
     v.voice_id
@@ -187,8 +193,8 @@ export async function listarVozesElevenLabs(credenciais: CredenciaisDoMotor): Pr
 }
 
 /** Apaga uma voz da conta (`DELETE /v1/voices/{id}`). Não tem volta. */
-export function apagarVozElevenLabs(credenciais: CredenciaisDoMotor, vozId: string): Promise<RespostaDoElevenLabs<unknown>> {
-  return pedirAoElevenLabs(credenciais, `/v1/voices/${encodeURIComponent(vozId)}`, { metodo: 'DELETE' });
+export function apagarVozElevenLabs(credenciais: CredenciaisDoMotor, vozId: string, idioma: Idioma): Promise<RespostaDoElevenLabs<unknown>> {
+  return pedirAoElevenLabs(credenciais, idioma, `/v1/voices/${encodeURIComponent(vozId)}`, { metodo: 'DELETE' });
 }
 
 /** Uma prévia de voz criada por descrição: o áudio (base64) e o id gerado, que salva a voz se for a escolhida. */
@@ -200,9 +206,10 @@ type PreviaDaApi = { generated_voice_id?: string; audio_base_64?: string; media_
  * Prévias de uma voz descrita em texto (`POST /v1/text-to-voice/design`). Sem texto de exemplo, o ElevenLabs escreve um
  * (`auto_generate_text`). Gasta créditos da conta; nada fica salvo até `salvarVozDesenhadaElevenLabs`.
  */
-export async function desenharVozElevenLabs(credenciais: CredenciaisDoMotor, d: { descricao: string; texto: string | null }): Promise<RespostaDoElevenLabs<{ previas: PreviaDeVoz[]; texto: string | null }>> {
+export async function desenharVozElevenLabs(credenciais: CredenciaisDoMotor, d: { descricao: string; texto: string | null }, idioma: Idioma): Promise<RespostaDoElevenLabs<{ previas: PreviaDeVoz[]; texto: string | null }>> {
   const r = await pedirAoElevenLabs<{ previews?: PreviaDaApi[]; text?: string }>(
     credenciais,
+    idioma,
     '/v1/text-to-voice/design',
     { metodo: 'POST', json: { voice_description: d.descricao, ...(d.texto ? { text: d.texto } : { auto_generate_text: true }) } },
     120_000,
@@ -225,23 +232,24 @@ export async function desenharVozElevenLabs(credenciais: CredenciaisDoMotor, d: 
 }
 
 /** Salva a prévia escolhida como voz da conta (`POST /v1/text-to-voice`). */
-export async function salvarVozDesenhadaElevenLabs(credenciais: CredenciaisDoMotor, d: { idGerado: string; nome: string; descricao: string }): Promise<RespostaDoElevenLabs<{ vozId: string }>> {
-  const r = await pedirAoElevenLabs<{ voice_id?: string }>(credenciais, '/v1/text-to-voice', { metodo: 'POST', json: { voice_name: d.nome, voice_description: d.descricao, generated_voice_id: d.idGerado } });
+export async function salvarVozDesenhadaElevenLabs(credenciais: CredenciaisDoMotor, d: { idGerado: string; nome: string; descricao: string }, idioma: Idioma): Promise<RespostaDoElevenLabs<{ vozId: string }>> {
+  const r = await pedirAoElevenLabs<{ voice_id?: string }>(credenciais, idioma, '/v1/text-to-voice', { metodo: 'POST', json: { voice_name: d.nome, voice_description: d.descricao, generated_voice_id: d.idGerado } });
   if (!r.ok) return r;
-  return r.dados.voice_id ? { ok: true, dados: { vozId: r.dados.voice_id } } : { ok: false, status: 502, mensagem: 'o ElevenLabs não devolveu o id da voz criada' };
+  return r.dados.voice_id ? { ok: true, dados: { vozId: r.dados.voice_id } } : { ok: false, status: 502, mensagem: textosDoUpstream[idioma].elevenlabs.semIdDaCriada };
 }
 
 /** Clonagem instantânea (`POST /v1/voices/add`): os áudios de amostra viram uma voz da conta. */
 export async function clonarVozElevenLabs(
   credenciais: CredenciaisDoMotor,
   d: { nome: string; descricao: string | null; removerRuido: boolean; arquivos: File[] },
+  idioma: Idioma,
 ): Promise<RespostaDoElevenLabs<{ vozId: string; precisaVerificar: boolean }>> {
   const form = new FormData();
   form.append('name', d.nome);
   if (d.descricao) form.append('description', d.descricao);
   form.append('remove_background_noise', d.removerRuido ? 'true' : 'false');
   for (const arquivo of d.arquivos) form.append('files', arquivo, arquivo.name);
-  const r = await pedirAoElevenLabs<{ voice_id?: string; requires_verification?: boolean }>(credenciais, '/v1/voices/add', { metodo: 'POST', corpo: form }, 180_000);
+  const r = await pedirAoElevenLabs<{ voice_id?: string; requires_verification?: boolean }>(credenciais, idioma, '/v1/voices/add', { metodo: 'POST', corpo: form }, 180_000);
   if (!r.ok) return r;
-  return r.dados.voice_id ? { ok: true, dados: { vozId: r.dados.voice_id, precisaVerificar: r.dados.requires_verification === true } } : { ok: false, status: 502, mensagem: 'o ElevenLabs não devolveu o id da voz clonada' };
+  return r.dados.voice_id ? { ok: true, dados: { vozId: r.dados.voice_id, precisaVerificar: r.dados.requires_verification === true } } : { ok: false, status: 502, mensagem: textosDoUpstream[idioma].elevenlabs.semIdDaClonada };
 }

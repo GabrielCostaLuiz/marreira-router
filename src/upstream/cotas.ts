@@ -2,6 +2,8 @@
 // Antigravity e Gemini CLI (por modelo), Copilot, Kiro, GLM, Kimi e outros. Cada leitor devolve as janelas num formato
 // próprio; aqui elas viram percentual usado + hora da renovação, o que o motor de roteamento entende. O ElevenLabs
 // (créditos) não tem leitor no motor: o nosso mora em `./elevenlabs`.
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoUpstream } from '@/i18n/upstream';
 import { getUsageForProvider, type JanelaDoMotor } from 'open-sse/services/usage.js';
 import { lerAssinaturaElevenLabs, UPSTREAM_ELEVENLABS } from './elevenlabs';
 import type { CredenciaisDoMotor } from './index';
@@ -42,9 +44,9 @@ export function rotuloDaJanela(rotulo: string): string {
   return rotulo;
 }
 
-export async function lerCotaNoProvedor(upstreamId: string, credenciais: CredenciaisDoMotor): Promise<CotaLida> {
-  if (upstreamId === UPSTREAM_ELEVENLABS) return lerAssinaturaElevenLabs(credenciais);
+export async function lerCotaNoProvedor(upstreamId: string, credenciais: CredenciaisDoMotor, idioma: Idioma): Promise<CotaLida> {
+  if (upstreamId === UPSTREAM_ELEVENLABS) return lerAssinaturaElevenLabs(credenciais, idioma);
   const r = await getUsageForProvider({ ...credenciais, provider: upstreamId });
-  if (!r || !r.quotas || typeof r.quotas !== 'object') return { semLeitura: r?.message ?? 'o provedor não informou a cota' };
+  if (!r || !r.quotas || typeof r.quotas !== 'object') return { semLeitura: r?.message ?? textosDoUpstream[idioma].cota.naoInformou };
   return { janelas: normalizarJanelas(r.quotas), plano: typeof r.plan === 'string' ? r.plan : null };
 }

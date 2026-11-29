@@ -61,7 +61,7 @@ describe('leitura de cota em segundo plano', () => {
     await conta('pausada', 'cc', { status: 'paused' });
     await expect(lerCotas()).resolves.toEqual({ lidas: 1, semLeitura: 0, falharam: 0 });
     expect(motor.lerCotaNoProvedor).toHaveBeenCalledTimes(1);
-    expect(motor.lerCotaNoProvedor).toHaveBeenCalledWith('claude', expect.objectContaining({ accessToken: 'at-usada' }));
+    expect(motor.lerCotaNoProvedor).toHaveBeenCalledWith('claude', expect.objectContaining({ accessToken: 'at-usada' }), 'pt-BR');
     expect(await janelas('usada')).toEqual([
       { rotulo: 'Janela de 5 h', usadoPct: 42, renovaEm: renova },
       { rotulo: 'Semanal', usadoPct: 93, renovaEm: renova },

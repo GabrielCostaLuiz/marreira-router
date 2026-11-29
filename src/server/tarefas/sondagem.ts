@@ -14,7 +14,7 @@ import type { Conta } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
 import { estadoVivo } from '@/server/estado';
 import { obterFoto, type FotoDoServidor } from '@/server/foto';
-import { CredencialIlegivel, lerCredenciais } from '@/server/proxy/credenciais';
+import { CredencialIlegivel, lerCredenciais, motivoDaCredencial } from '@/server/proxy/credenciais';
 import { chamarConta, type Resultado } from '@/server/proxy/executor';
 import { testarSemCusto, type Voz } from '@/upstream';
 import { itemDoCatalogo } from '@/upstream/catalogo';
@@ -45,12 +45,13 @@ export async function sondarUmaConta(a: {
     return { resultado, vozes: null };
   }
   const t0 = Date.now();
+  const { idioma } = a.servidor.configuracao.prefs;
   const falhou = (status: number, mensagem: string): Resultado => ({ ok: false, status, mensagem, estourouTempo: status === 504, renovaEm: null, latenciaMs: Date.now() - t0 });
   let teste;
   try {
-    teste = await testarSemCusto(a.conta.upstreamId, await lerCredenciais(a.conta.contaId), PRAZO_DA_SONDA_S * 1000);
+    teste = await testarSemCusto(a.conta.upstreamId, await lerCredenciais(a.conta.contaId), idioma, PRAZO_DA_SONDA_S * 1000);
   } catch (e) {
-    return { resultado: falhou(e instanceof CredencialIlegivel ? 401 : 0, (e as Error).message), vozes: null };
+    return { resultado: falhou(e instanceof CredencialIlegivel ? 401 : 0, motivoDaCredencial(e, idioma)), vozes: null };
   }
   if (!teste) return null;
   if (!teste.ok) return { resultado: falhou(teste.status, teste.mensagem), vozes: null };
@@ -87,6 +88,7 @@ export function aplicarResultadoDaSonda(a: { conta: Conta; modelo: string; resul
     renovaEm: resultado.renovaEm,
     falhasSeguidas: estado.falhasSeguidas(conta.id) + (contaComoFalhaSeguida ? 1 : 0),
     fuso: a.fuso,
+    idioma: a.servidor.configuracao.prefs.idioma,
   });
   estado.registrarFalha(conta.id, efeito, contaComoFalhaSeguida, a.modelo);
   return { voltou: false, classe, efeito };

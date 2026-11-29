@@ -9,10 +9,14 @@
 import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar, planoParaOCliente } from '@/engine/planejar';
 import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
+import type { Idioma } from '@/i18n/idioma';
+import { textosDoMotor } from '@/i18n/motor';
+import { textosDoProxy } from '@/i18n/proxy';
+import { textosDoUpstream } from '@/i18n/upstream';
 import { ENDPOINTS_ROTEADOS } from '@/lib/api-publica';
 import { logDaArea } from '@/lib/log';
 import { estadoVivo, type EstadoVivo } from '@/server/estado';
-import { obterFoto, type FotoDoServidor } from '@/server/foto';
+import { idiomaDaInstancia, obterFoto, type FotoDoServidor } from '@/server/foto';
 import {
   chamarElevenLabs,
   chamarMidia,
@@ -25,7 +29,6 @@ import {
   handleChatCore,
   juntarSseGemini,
   logParaOMotor,
-  NOME_DO_SERVICO,
   pedeJsonSchema,
   motivoDoDestino,
   problemaNoDestino,
@@ -39,7 +42,7 @@ import {
   type UsoDeTokens,
 } from '@/upstream';
 import { autenticar, gastoDaChave, somarGastoPendente } from './chave';
-import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais } from './credenciais';
+import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredenciais, motivoDaCredencial } from './credenciais';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
 import {
@@ -51,7 +54,7 @@ import {
   lerObjetoJson,
   LIMITE_DO_CORPO_DE_AUDIO,
   listaDoCabecalho,
-  MENSAGEM_DE_CORPO_GRANDE,
+  mensagemDeCorpoGrande,
   nomeDoCliente,
   saltosDeProxy,
   sessaoDoPedido,
@@ -143,14 +146,16 @@ export type PedidoNativo = {
 export async function atender(request: Request, endpoint: EndpointDoProxy, interno?: PedidoInterno, gemini?: PedidoGemini, nativo?: PedidoNativo): Promise<Response> {
   const inicio = Date.now();
   const id = novoIdDeRequisicao();
+  const idioma = await idiomaDaInstancia();
+  const t = textosDoProxy[idioma].erros;
   const erro = (http: number, mensagem: string, extra: Record<string, string> = {}, codigo?: string) =>
     respostaDeErro(endpoint, http, mensagem, { ...(codigo ? { codigo } : {}), cabecalhos: { 'X-MR-Request-Id': id, ...extra } });
 
   const auth = interno ? { chave: interno.chave } : await autenticar(request.headers);
   if ('erro' in auth) {
     log.warn({ id, endpoint, motivo: auth.erro }, 'pedido sem chave válida');
-    const onde = gemini ? 'cabeçalho x-goog-api-key' : nativo ? 'cabeçalho xi-api-key, como o SDK do ElevenLabs manda, ou Authorization: Bearer' : 'Authorization: Bearer mr_live_… ou x-api-key';
-    return erro(401, auth.erro === 'ausente' ? `Falta a chave de API do Marreira Router (${onde}).` : 'Chave de API inválida.', {}, 'chave_invalida');
+    const onde = gemini ? t.ondeVaiAChave.gemini : nativo ? t.ondeVaiAChave.elevenlabs : t.ondeVaiAChave.padrao;
+    return erro(401, auth.erro === 'ausente' ? t.faltaChave(onde) : t.chaveInvalida, {}, 'chave_invalida');
   }
   const { chave } = auth;
   const recusaDaChave = nativo?.recusaDaChave(chave);
@@ -171,17 +176,17 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   } else if (servico === 'transcricao') {
     // O áudio vai no corpo: lido com teto, e só então montado como formulário (o `formData()` direto lê o que vier).
     const bytes = await lerCorpoCru(request, LIMITE_DO_CORPO_DE_AUDIO);
-    if (!bytes) return erro(413, MENSAGEM_DE_CORPO_GRANDE.audio, {}, 'corpo_grande');
+    if (!bytes) return erro(413, mensagemDeCorpoGrande(idioma, 'audio'), {}, 'corpo_grande');
     try {
       formulario = await new Response(bytes, { headers: { 'content-type': request.headers.get('content-type') ?? '' } }).formData();
     } catch {
-      return erro(400, 'A transcrição vem em multipart/form-data: o áudio no campo "file" e o modelo em "model".', {}, 'corpo_invalido');
+      return erro(400, t.transcricaoInvalida, {}, 'corpo_invalido');
     }
     corpo = Object.fromEntries([...formulario.entries()].filter((e): e is [string, string] => typeof e[1] === 'string'));
   } else {
     const lido = await lerObjetoJson(request);
-    if (lido === 'grande') return erro(413, MENSAGEM_DE_CORPO_GRANDE.json, {}, 'corpo_grande');
-    if (!lido) return erro(400, 'O corpo do pedido precisa ser um objeto JSON.', {}, 'corpo_invalido');
+    if (lido === 'grande') return erro(413, mensagemDeCorpoGrande(idioma, 'json'), {}, 'corpo_grande');
+    if (!lido) return erro(400, t.corpoInvalido, {}, 'corpo_invalido');
     corpo = lido;
   }
 
@@ -227,7 +232,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     servico: nativo
       ? { nome: nativo.nomeDoServico, serve: (p) => p.upstreamId === nativo.upstreamId }
       : servico
-        ? { nome: NOME_DO_SERVICO[servico], serve: (p) => serveOServico(p.upstreamId, servico) }
+        ? { nome: textosDoUpstream[idioma].servico[servico], serve: (p) => serveOServico(p.upstreamId, servico) }
         : null,
     sessao,
     ip: interno ? interno.ip : ipDoCliente(request.headers, saltosDeProxy()),
@@ -242,7 +247,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   if (cabecalhoLigado(request.headers.get('x-mr-dry-run'))) {
     // Nunca ignorar o pedido de dry-run (a chamada iria ao provedor e gastaria): sem o diagnóstico, recusa.
     if (!chave.seguranca.diagnostico) {
-      return erro(403, `A chave "${chave.nome}" não tem o diagnóstico ligado (X-MR-Dry-Run e X-MR-Explain). Ligue em Chaves de API → Segurança.`, {}, 'diagnostico_desligado');
+      return erro(403, t.diagnosticoDesligado(chave.nome), {}, 'diagnostico_desligado');
     }
     return Response.json({ object: 'mr.dry_run', id, plan: planoParaOCliente(plano) }, { headers: { 'X-MR-Request-Id': id, 'Cache-Control': 'no-store' } });
   }
@@ -274,7 +279,8 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
 
   const reserva = reservar(chave.id, chave.limites, tokensDeEntrada, agora);
   if ('recusa' in reserva) {
-    return recusar(429, 'limite_da_chave', `A chave "${chave.nome}" atingiu o ${reserva.recusa.motivo}.`, { 'Retry-After': String(reserva.recusa.tenteEmS) });
+    const { limite, max, tenteEmS } = reserva.recusa;
+    return recusar(429, 'limite_da_chave', t.limite(chave.nome, t.limites[limite](max)), { 'Retry-After': String(tenteEmS) });
   }
 
   const ctx: Contexto = {
@@ -308,7 +314,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     return resposta;
   } catch (falha) {
     log.error({ id, erro: (falha as Error).message }, 'falha inesperada no executor');
-    return erro(500, 'Falha interna do Marreira Router ao atender o pedido.', {}, 'erro_interno');
+    return erro(500, t.interno, {}, 'erro_interno');
   } finally {
     if (!entregueAoStream) reserva.liberar();
   }
@@ -316,17 +322,20 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
 
 async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () => () => void): Promise<Response> {
   const { plano, estado, foto, servidor } = ctx;
+  const { idioma } = foto.padroes;
+  const { rastro: t, erros } = textosDoProxy[idioma];
+  const status = (n: number) => String(n || textosDoMotor[idioma].semResposta);
   const passos: PassoDoRastro[] = [...plano.passos];
   const tentativas: Tentativa[] = [];
   let ultima: { status: number; mensagem: string; classe: ClasseDeFalha; ref: string } | null = null;
   let menorVolta: number | null = null;
   const haProximo = (i: number) => plano.estagios.slice(i + 1).some((e) => e.candidatas.length > 0);
-  if (ctx.nativo) passos.push({ tipo: 'estagio', estado: 'info', titulo: 'Passagem nativa', detalhe: cortar(`${ctx.nativo.metodo} ${ctx.nativo.caminho}`, 300) });
+  if (ctx.nativo) passos.push({ tipo: 'estagio', estado: 'info', titulo: t.nativa, detalhe: cortar(`${ctx.nativo.metodo} ${ctx.nativo.caminho}`, 300) });
   /** O cliente foi embora: nenhuma conta nova é chamada, e a tentativa cortada não conta como falha da conta. */
   const desistiu = () => {
-    passos.push({ tipo: 'fim', estado: 'fail', titulo: 'O cliente desistiu', detalhe: 'A conexão fechou antes da resposta: o pedido ao provedor foi cancelado.' });
+    passos.push({ tipo: 'fim', estado: 'fail', titulo: t.desistiu, detalhe: t.desistiuDetalhe });
     registrar({ ...ctx.registroBase, status: 499, contaServidaId: null, modeloServido: null, latenciaMs: Date.now() - ctx.inicio, primeiroTokenMs: null, uso: null, custoUsd: null, equivalenteUsd: null, motivoDoBloqueio: 'cliente_desistiu', rastro: passos, tentativas });
-    return respostaDeErro(ctx.endpoint, 499, 'O cliente fechou a conexão antes da resposta.', { codigo: 'cliente_desistiu', cabecalhos: { 'X-MR-Request-Id': ctx.id } });
+    return respostaDeErro(ctx.endpoint, 499, erros.clienteDesistiu, { codigo: 'cliente_desistiu', cabecalhos: { 'X-MR-Request-Id': ctx.id } });
   };
 
   laco: for (const [i, estagio] of plano.estagios.entries()) {
@@ -345,14 +354,14 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
 
         if (r.ok) {
           tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'ok', status: r.resposta.status, erro: null, latenciaMs: r.latenciaMs });
-          passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: `Respondeu em ${r.latenciaMs} ms`, ms: r.latenciaMs });
-          passos.push({ tipo: 'fim', estado: 'ok', titulo: `Servido por ${candidata.ref}`, detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
+          passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: t.respondeuEm(r.latenciaMs), ms: r.latenciaMs });
+          passos.push({ tipo: 'fim', estado: 'ok', titulo: t.servidoPor(candidata.ref), detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
           return entregar(ctx, chaveId, { estagio, indice: i, candidata, resultado: r, passos, tentativas, entregarAoStream });
         }
 
         if (ctx.sinal.aborted) return desistiu();
         tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
-        passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${r.status || 'sem resposta'} · ${mensagemLegivel(r.mensagem)}`, 300), ms: r.latenciaMs });
+        passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${status(r.status)} · ${mensagemLegivel(r.mensagem, idioma)}`, 300), ms: r.latenciaMs });
         classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
         ultima = { status: r.status, mensagem: r.mensagem, classe, ref: candidata.ref };
         const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';
@@ -365,6 +374,7 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
           renovaEm: r.renovaEm,
           falhasSeguidas: estado.falhasSeguidas(candidata.contaId) + (contaComoFalhaSeguida ? 1 : 0),
           fuso: foto.padroes.fuso,
+          idioma,
         });
         estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida, estagio.modelo);
         if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
@@ -374,14 +384,14 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
         if (ctx.nativo && !ctx.nativo.trocaDeConta) break laco;
 
         if (tentativas.length >= MAX_TENTATIVAS || !repeteNaMesmaConta({ classe, feitas: repetidas, permitidas, circuitoAbriu: efeito?.circuito === 'open' })) break;
-        passos.push({ tipo: 'tentativa', estado: 'info', titulo: `Nova tentativa em ${candidata.ref}`, detalhe: `${repetidas + 1}ª de ${permitidas} na mesma conta: erro ${r.status || 'sem resposta'} do provedor costuma passar.` });
+        passos.push({ tipo: 'tentativa', estado: 'info', titulo: t.novaTentativa(candidata.ref), detalhe: t.novaTentativaDetalhe(repetidas + 1, permitidas, status(r.status)) });
         await new Promise((resolver) => setTimeout(resolver, PAUSA_ANTES_DE_REPETIR_MS * (repetidas + 1)));
       }
 
       const passo = decidir({ estagio, tentativasNoEstagio: noEstagio, restamCandidatas: j + 1 < estagio.candidatas.length, haProximoEstagio: haProximo(i), classe });
       if (passo === 'devolver') break laco;
       if (passo === 'proximo-estagio') {
-        passos.push({ tipo: 'estagio', estado: 'info', titulo: 'Avança de estágio', detalhe: `Falha de ${classe} e o estágio ${i + 1} deixa avançar.` });
+        passos.push({ tipo: 'estagio', estado: 'info', titulo: t.avanca, detalhe: t.avancaDetalhe(classe, i + 1) });
         continue laco;
       }
     }
@@ -390,11 +400,11 @@ async function percorrer(ctx: Contexto, chaveId: string, entregarAoStream: () =>
   // Nenhuma tentativa serviu.
   const http = statusParaOCliente(ultima);
   const mensagem = !ultima
-    ? 'Nenhuma conta disponível.'
+    ? erros.nenhumaConta
     : ultima.classe === 'client' || ultima.classe === 'context'
       ? ultima.mensagem // o cliente precisa da mensagem do provedor como veio ("prompt is too long" → compactação)
-      : `Nenhuma conta conseguiu atender (${tentativas.length} ${tentativas.length === 1 ? 'tentativa' : 'tentativas'}). Última: ${ultima.ref} respondeu ${ultima.status || 'sem resposta'} · ${cortar(mensagemLegivel(ultima.mensagem), 300)}`;
-  passos.push({ tipo: 'fim', estado: 'fail', titulo: 'Nenhuma tentativa serviu', detalhe: cortar(mensagem, 300) });
+      : erros.nenhumaAtendeu(tentativas.length, ultima.ref, status(ultima.status), cortar(mensagemLegivel(ultima.mensagem, idioma), 300));
+  passos.push({ tipo: 'fim', estado: 'fail', titulo: t.nenhumaServiu, detalhe: cortar(mensagem, 300) });
   registrar({
     ...ctx.registroBase,
     status: http,
@@ -473,6 +483,7 @@ export type ChamadaAConta = {
 export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
   const { conta: candidata, prazoS } = c;
   const t0 = Date.now();
+  const idioma: Idioma = c.servidor.configuracao.prefs.idioma;
   const falhou = (status: number, mensagem: string, extra: Partial<Extract<Resultado, { ok: false }>> = {}): Resultado => ({
     ok: false,
     status,
@@ -487,8 +498,8 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
   try {
     credenciais = await garantirTokenValido(candidata.upstreamId, candidata.contaId, await lerCredenciais(candidata.contaId));
   } catch (e) {
-    if (e instanceof CredencialIlegivel) return falhou(401, e.message);
-    return falhou(0, `não foi possível ler a credencial: ${(e as Error).message}`);
+    if (e instanceof CredencialIlegivel) return falhou(401, motivoDaCredencial(e, idioma));
+    return falhou(0, textosDoProxy[idioma].credencial.naoLeu((e as Error).message));
   }
 
   const config = c.servidor.configDosProvedores.get(candidata.provedorId);
@@ -502,7 +513,7 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
   const destino = credentials.providerSpecificData?.baseUrl;
   if (typeof destino === 'string') {
     const problema = await problemaNoDestino(destino);
-    if (problema) return falhou(0, motivoDoDestino(problema, 'pt-BR'));
+    if (problema) return falhou(0, motivoDoDestino(problema, idioma));
   }
   const medida: { uso: UsoDeTokens | null } = { uso: null };
   // Prazo vencido ou cliente que saiu CANCELAM o pedido ao provedor (patch 005 do motor): sem isso ele seguia gerando
@@ -545,7 +556,7 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
     );
   // Passagem nativa: a chamada crua à API do ElevenLabs, com o mesmo prazo, cancelamento e forma de resultado.
   const chamada: Promise<ResultadoDoChatCore | ResultadoNativo> = c.nativo
-    ? chamarElevenLabs({ ...c.nativo, cabecalhos: c.cabecalhos, credenciais: credentials, sinal: cancelar.signal })
+    ? chamarElevenLabs({ ...c.nativo, cabecalhos: c.cabecalhos, credenciais: credentials, sinal: cancelar.signal, idioma })
     : chamadaPeloMotor();
 
   let relogio: ReturnType<typeof setTimeout> | undefined;
@@ -564,13 +575,13 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
         },
         () => undefined,
       );
-      return falhou(504, `sem resposta em ${prazoS} s`, { estourouTempo: true });
+      return falhou(504, textosDoUpstream[idioma].semRespostaEm(prazoS), { estourouTempo: true });
     }
-    if (!r.success) return falhou(r.status, r.error || 'erro do provedor', { renovaEm: r.resetsAtMs ?? null });
+    if (!r.success) return falhou(r.status, r.error || textosDoUpstream[idioma].erroDoProvedor, { renovaEm: r.resetsAtMs ?? null });
     return { ok: true, resposta: r.response, latenciaMs: Date.now() - t0, uso: () => medida.uso };
   } catch (e) {
     c.sinal?.removeEventListener('abort', aoSairOCliente);
-    return falhou(0, (e as Error).message || 'falha de rede');
+    return falhou(0, (e as Error).message || textosDoUpstream[idioma].falhaDeRede);
   } finally {
     clearTimeout(relogio);
   }

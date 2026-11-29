@@ -262,7 +262,7 @@ describe('nível da chave', () => {
 
 describe('caminho', () => {
   it('monta o caminho só dentro da API, com a versão na frente', () => {
-    expect(lerCaminhoElevenLabs(['v1', 'text-to-speech', 'voz 1'])).toEqual({ erro: 'Caminho inválido para a API do ElevenLabs.' });
+    expect(lerCaminhoElevenLabs(['v1', 'text-to-speech', 'voz 1'])).toEqual({ erro: 'invalido' });
     expect(lerCaminhoElevenLabs(['v1', 'text-to-speech', 'voz-1', 'stream'])).toEqual({ caminho: '/v1/text-to-speech/voz-1/stream', recurso: 'text-to-speech', geracao: true, emStream: true });
     expect(lerCaminhoElevenLabs(['v2', 'voices'])).toMatchObject({ caminho: '/v2/voices', geracao: false });
     for (const ruim of [['v1', '..', 'admin'], ['v1', ''], ['v1', 'a/b'], ['..', 'v1'], ['api', 'voices'], ['v1']]) expect(lerCaminhoElevenLabs(ruim)).toHaveProperty('erro');
