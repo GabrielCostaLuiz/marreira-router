@@ -66,6 +66,9 @@ describe('visão geral', () => {
   it('1 h só vê a última hora; período estranho na URL vira 24 h', async () => {
     expect((await resumoDaVisaoGeral('1h', AGORA)).total).toBe(1);
     expect(periodoDaUrl('30d')).toBe('24h');
+    // Nome herdado de Object passava no `in` e a página respondia 500 (`PERIODOS.constructor.ms` não existe).
+    expect(periodoDaUrl('constructor')).toBe('24h');
+    expect(periodoDaUrl('toString')).toBe('24h');
     expect(periodoDaUrl('7d')).toBe('7d');
   });
 });

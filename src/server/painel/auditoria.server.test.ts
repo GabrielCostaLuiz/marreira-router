@@ -34,6 +34,9 @@ describe('registro de auditoria', () => {
 
   it('filtra por assunto (prefixo da ação) e por pessoa; assunto desconhecido vira "tudo"', async () => {
     expect((await listarAuditoria(filtrosDaAuditoria({ assunto: 'acesso' }))).itens.map((i) => i.acao)).toEqual(['login.ok']);
+    // Assunto que não existe (inclusive nome herdado de Object, que passava no `in` e dava 500) = sem filtro.
+    expect(filtrosDaAuditoria({ assunto: 'constructor' }).assunto).toBeNull();
+    expect(filtrosDaAuditoria({ assunto: 'inexistente' }).assunto).toBeNull();
     expect((await listarAuditoria(filtrosDaAuditoria({ pessoa: 'Ana' }))).itens).toHaveLength(2);
     expect(filtrosDaAuditoria({ assunto: 'qualquer' }).assunto).toBeNull();
   });
