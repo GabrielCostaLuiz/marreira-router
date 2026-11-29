@@ -129,6 +129,9 @@ a.chip[aria-current="page"] { border-color: var(--lamp); background: var(--lamp-
 /* Pedaço de texto que só quebra inteiro (conta · modelo no Simulador): "glm-5" não vira "glm-" + "5". Mais longo
    que a linha, ainda quebra por dentro. */
 .parte-inteira { display: inline-block; max-width: 100%; }
+/* O bloco "conta · modelo" do resultado tem base de largura: com `flex: 1 1 0` ele encolhia até 13 px ao lado do custo
+   (que não quebra) e o nome saía uma letra por linha, de 1100 a 1900 px. Com a base, é o custo que desce. */
+.sim-head > .grow { flex-basis: 220px; }
 
 /* Aba que é link (a aba vive na URL, `?aba=`): o mesmo visual da aba de botão. */
 a.tab { text-decoration: none; }
