@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cabecalhoLigado, custoDoUso, estrategiaDoCabecalho, ipDoCliente, lerCorpoCru, lerObjetoJson, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
+import { cabecalhoLigado, custoDaEntrada, custoDoUso, estrategiaDoCabecalho, ipDoCliente, lerCorpoCru, lerObjetoJson, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
 
 describe('ipDoCliente', () => {
   const h = (xff: string) => new Headers({ 'x-forwarded-for': xff });
@@ -75,16 +75,22 @@ describe('custoDoUso', () => {
   const opus = { id: 'o', nome: 'o', contexto: 1, capacidades: [], precoEntrada: 5, precoSaida: 25 };
 
   it('entrada sem cache + saída', () => {
-    expect(custoDoUso({ entrada: 1_000_000, saida: 100_000, cache: 0 }, opus)).toBe(7.5);
+    expect(custoDoUso({ entrada: 1_000_000, saida: 100_000, cache: 0, escritaDeCache: 0 }, opus)).toBe(7.5);
   });
 
   it('cache sai a 10% do preço de entrada', () => {
-    expect(custoDoUso({ entrada: 1_000_000, saida: 0, cache: 800_000 }, opus)).toBe(1.4);
+    expect(custoDoUso({ entrada: 1_000_000, saida: 0, cache: 800_000, escritaDeCache: 0 }, opus)).toBe(1.4);
+  });
+
+  it('gravação de cache sai a 125%, e nunca passa do que sobrou da entrada', () => {
+    expect(custoDoUso({ entrada: 1_000_000, saida: 0, cache: 0, escritaDeCache: 800_000 }, opus)).toBe(6);
+    expect(custoDoUso({ entrada: 1_000_000, saida: 0, cache: 800_000, escritaDeCache: 900_000 }, opus)).toBe(1.65);
+    expect(custoDaEntrada({ entrada: 1_000_000, saida: 100_000, cache: 0, escritaDeCache: 0 }, opus)).toBe(5);
   });
 
   it('sem uso relatado ou sem preço no catálogo: null (nunca zero no lugar de "não sei")', () => {
     expect(custoDoUso(null, opus)).toBeNull();
-    expect(custoDoUso({ entrada: 10, saida: 10, cache: 0 }, undefined)).toBeNull();
+    expect(custoDoUso({ entrada: 10, saida: 10, cache: 0, escritaDeCache: 0 }, undefined)).toBeNull();
   });
 });
 

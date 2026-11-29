@@ -93,15 +93,29 @@ export function sessaoDoPedido(cabecalho: string | null, deduzida: () => string 
 
 export const cabecalhoLigado = (valor: string | null) => valor !== null && /^(1|true|yes|sim|on)$/i.test(valor.trim());
 
+/** O uso que entra no custo. `entrada` já inclui o que foi lido do cache e o que foi gravado nele. */
+export type UsoCobrado = { entrada: number; saida: number; cache: number; escritaDeCache: number };
+
+const LEITURA_DE_CACHE = 0.1;
+/** A gravação de 5 min da Anthropic. A OpenAI não cobra (e não relata) a gravação. */
+const ESCRITA_DE_CACHE = 1.25;
+
+const seisCasas = (usd: number) => Math.round(usd * 1e6) / 1e6;
+
+/** Só a parte da entrada do custo (US$): é por ela que se mede o que o compressor economizou. */
+export function custoDaEntrada(uso: UsoCobrado, modelo: Modelo): number {
+  const lido = Math.min(uso.cache, uso.entrada);
+  const gravado = Math.min(uso.escritaDeCache, uso.entrada - lido);
+  return ((uso.entrada - lido - gravado + lido * LEITURA_DE_CACHE + gravado * ESCRITA_DE_CACHE) * modelo.precoEntrada) / 1e6;
+}
+
 /**
  * Custo do uso pelo preço do catálogo (US$ por milhão). Leitura de cache sai a 10% do preço de entrada (a regra da
- * Anthropic e da OpenAI). `entrada` já inclui o cache. Sem preço no catálogo, sem custo calculado (null).
+ * Anthropic e da OpenAI) e gravação, a 125%. Sem preço no catálogo, sem custo calculado (null).
  */
-export function custoDoUso(uso: { entrada: number; saida: number; cache: number } | null, modelo: Modelo | undefined): number | null {
+export function custoDoUso(uso: UsoCobrado | null, modelo: Modelo | undefined): number | null {
   if (!uso || !modelo) return null;
-  const cache = Math.min(uso.cache, uso.entrada);
-  const usd = ((uso.entrada - cache) * modelo.precoEntrada + cache * modelo.precoEntrada * 0.1 + uso.saida * modelo.precoSaida) / 1e6;
-  return Math.round(usd * 1e6) / 1e6;
+  return seisCasas(custoDaEntrada(uso, modelo) + (uso.saida * modelo.precoSaida) / 1e6);
 }
 
 // ─── Corpo do pedido ─────────────────────────────────────────────────

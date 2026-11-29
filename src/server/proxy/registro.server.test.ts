@@ -9,7 +9,7 @@ import { descarregarRegistros, novoIdDeRequisicao, registrar, type Registro } fr
 const registro = (mudanca: Partial<Registro> = {}): Registro => ({
   id: novoIdDeRequisicao(), em: new Date(), chaveId: 'k1', cliente: null, userAgent: null, endpoint: '/v1/chat/completions', modeloPedido: 'claude-sonnet-5-5', comboId: null,
   regraId: null, seletor: null, status: 200, contaServidaId: 'a1', modeloServido: 'claude-sonnet-5-5', stream: false, latenciaMs: 10, primeiroTokenMs: null,
-  uso: { entrada: 100, saida: 20, cache: 0, estimado: false }, custoUsd: 0.01, equivalenteUsd: 0.01, motivoDoBloqueio: null,
+  uso: { entrada: 100, saida: 20, cache: 0, escritaDeCache: 0, estimado: false }, custoUsd: 0.01, equivalenteUsd: 0.01, motivoDoBloqueio: null,
   rastro: [{ tipo: 'fim', estado: 'ok', titulo: 'Respondido', detalhe: 'ok' }],
   tentativas: [{ estagio: 0, contaId: 'a1', modelo: 'claude-sonnet-5-5', resultado: 'ok', status: 200, erro: null, latenciaMs: 10 }],
   fuso: 'UTC', ip: null,
@@ -75,5 +75,14 @@ describe('registro em lote', () => {
 
     expect(await db().requestLog.count()).toBe(3);
     expect((await db().usageDaily.findMany({ select: { requests: true } })).map((u) => u.requests)).toEqual([3]);
+  });
+
+  it('a escrita de cache fica na requisição e soma no dia; sem uso relatado fica nula', async () => {
+    registrar(registro({ uso: { entrada: 100, saida: 20, cache: 30, escritaDeCache: 40, estimado: false } }));
+    registrar(registro({ uso: { entrada: 100, saida: 20, cache: 0, escritaDeCache: 5, estimado: false } }));
+    registrar(registro({ uso: null }));
+    await descarregarRegistros();
+    expect((await db().requestLog.findMany({ select: { cacheWriteTokens: true } })).map((r) => r.cacheWriteTokens).sort()).toEqual([40, 5, null]);
+    expect((await db().usageDaily.findMany({ select: { cacheWriteTokens: true } })).map((u) => Number(u.cacheWriteTokens))).toEqual([45]);
   });
 });

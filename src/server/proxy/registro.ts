@@ -7,6 +7,7 @@ import { logDaArea } from '@/lib/log';
 import { aceitoPeloBanco, db } from '@/server/db';
 import { unicoNoProcesso } from '@/server/unico';
 import { inicioDoDiaEDoMes } from './chave';
+import type { UsoCobrado } from './pedido-http';
 
 const log = logDaArea('registro');
 const INTERVALO_MS = 1_000;
@@ -40,7 +41,7 @@ export type Registro = {
   latenciaMs: number;
   primeiroTokenMs: number | null;
   /** null = o upstream não relatou (nunca zero no lugar de "não sei"). */
-  uso: { entrada: number; saida: number; cache: number; estimado: boolean } | null;
+  uso: (UsoCobrado & { estimado: boolean }) | null;
   custoUsd: number | null;
   equivalenteUsd: number | null;
   motivoDoBloqueio: string | null;
@@ -140,6 +141,7 @@ function operacoes(lote: Registro[]) {
         inputTokens: r.uso?.entrada ?? null,
         outputTokens: r.uso?.saida ?? null,
         cachedTokens: r.uso?.cache ?? null,
+        cacheWriteTokens: r.uso?.escritaDeCache ?? null,
         usageEstimated: r.uso?.estimado ?? false,
         costUsd: r.custoUsd,
         equivUsd: r.equivalenteUsd,
@@ -167,14 +169,15 @@ function operacoes(lote: Registro[]) {
       .map((r) => {
         const dia = inicioDoDiaEDoMes(r.em.getTime(), r.fuso).dia;
         return db().$executeRaw`
-          INSERT INTO "UsageDaily" ("day", "keyId", "accountId", "model", "requests", "inputTokens", "outputTokens", "cachedTokens", "costUsd", "equivUsd")
+          INSERT INTO "UsageDaily" ("day", "keyId", "accountId", "model", "requests", "inputTokens", "outputTokens", "cachedTokens", "cacheWriteTokens", "costUsd", "equivUsd")
           VALUES (${new Date(`${dia}T00:00:00Z`)}::date, ${r.chaveId ?? ''}, ${r.contaServidaId}, ${r.modeloServido}, 1,
-                  ${BigInt(r.uso?.entrada ?? 0)}, ${BigInt(r.uso?.saida ?? 0)}, ${BigInt(r.uso?.cache ?? 0)}, ${r.custoUsd ?? 0}, ${r.equivalenteUsd ?? 0})
+                  ${BigInt(r.uso?.entrada ?? 0)}, ${BigInt(r.uso?.saida ?? 0)}, ${BigInt(r.uso?.cache ?? 0)}, ${BigInt(r.uso?.escritaDeCache ?? 0)}, ${r.custoUsd ?? 0}, ${r.equivalenteUsd ?? 0})
           ON CONFLICT ("day", "keyId", "accountId", "model") DO UPDATE SET
             "requests" = "UsageDaily"."requests" + 1,
             "inputTokens" = "UsageDaily"."inputTokens" + EXCLUDED."inputTokens",
             "outputTokens" = "UsageDaily"."outputTokens" + EXCLUDED."outputTokens",
             "cachedTokens" = "UsageDaily"."cachedTokens" + EXCLUDED."cachedTokens",
+            "cacheWriteTokens" = "UsageDaily"."cacheWriteTokens" + EXCLUDED."cacheWriteTokens",
             "costUsd" = "UsageDaily"."costUsd" + EXCLUDED."costUsd",
             "equivUsd" = "UsageDaily"."equivUsd" + EXCLUDED."equivUsd"`;
       }),
