@@ -3,6 +3,8 @@
 // `mostrar()`; quem só muda um estado de um toque chama `avisar()`, e só quando falha.
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useTextos } from '@/i18n/cliente';
+import { textosDosModais } from '@/i18n/modais';
 import { assinarDialogos, Dialogo, dialogoDoTopo } from './dialogo';
 import { camposFaltando, irParaOCampo } from './formulario';
 import { Icone } from './icone';
@@ -39,6 +41,7 @@ type Api = {
 const Contexto = createContext<Api | null>(null);
 
 export function ProvedorDeResultado({ children }: { children: ReactNode }) {
+  const t = useTextos(textosDosModais);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   // Contador de aberturas: a MESMA recusa duas vezes seguidas precisa reabrir o modal.
   const [vez, setVez] = useState(0);
@@ -61,20 +64,18 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
 
   const conferir = useCallback(
     (formulario: HTMLFormElement) => {
-      const faltando = camposFaltando(formulario);
+      const faltando = camposFaltando(formulario, t);
       if (!faltando.length) return true;
       mostrar({
         ok: false,
         tipo: 'caution',
         // Só "Falta" quando tudo é campo vazio; valor fora da faixa ou do formato é "Revise".
-        ...(faltando.every((f) => f.motivo === 'obrigatório')
-          ? { titulo: faltando.length === 1 ? 'Falta 1 campo' : `Faltam ${faltando.length} campos`, mensagem: 'Preencha o que está listado abaixo. Clique num item para ir até ele.' }
-          : { titulo: faltando.length === 1 ? 'Revise 1 campo' : `Revise ${faltando.length} campos`, mensagem: 'Corrija o que está listado abaixo. Clique num item para ir até ele.' }),
-        itens: faltando.map((f) => ({ rotulo: `${f.rotulo}: ${f.motivo}`, elemento: f.elemento })),
+        ...(faltando.every((f) => f.vazio) ? { titulo: t.falta(faltando.length), mensagem: t.faltaTexto } : { titulo: t.revise(faltando.length), mensagem: t.reviseTexto }),
+        itens: faltando.map((f) => ({ rotulo: t.item(f.rotulo, f.motivo), elemento: f.elemento })),
       });
       return false;
     },
-    [mostrar],
+    [mostrar, t],
   );
 
   const [pergunta, setPergunta] = useState<(Confirmacao & { responder: (sim: boolean) => void }) | null>(null);
@@ -144,7 +145,7 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
               <span className={`dlg__result-icon${r.ok ? '' : r.tipo === 'caution' ? ' dlg__result-icon--caution' : ' dlg__result-icon--stop'}`}>
                 <Icone nome={icone} />
               </span>
-              <h2 id="dlg-resultado">{r.titulo ?? (r.ok ? 'Pronto' : 'Não foi possível concluir')}</h2>
+              <h2 id="dlg-resultado">{r.titulo ?? (r.ok ? t.pronto : t.naoConcluiu)}</h2>
               {r.mensagem && <p>{r.mensagem}</p>}
               {r.itens?.length ? (
                 <ul>
@@ -174,7 +175,7 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
             </div>
             <footer className="dlg__foot">
               <button type="button" className={`btn${r.ok ? ' btn--primary' : ''}`} onClick={fechar} autoFocus disabled={!!r.exigirMarcacao && !marcado}>
-                {r.botao ?? (r.ok ? 'Fechar' : 'Entendi')}
+                {r.botao ?? (r.ok ? t.fechar : t.entendi)}
               </button>
             </footer>
           </>
@@ -193,7 +194,7 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
               <div className="dlg__body">
                 <div className="field">
                   <label htmlFor="cf-digitar">
-                    Para confirmar, digite <code>{pergunta.digitar}</code>
+                    {t.paraConfirmarDigite} <code>{pergunta.digitar}</code>
                   </label>
                   <input id="cf-digitar" className="input input--mono" autoComplete="off" spellCheck={false} value={digitado} onChange={(e) => setDigitado(e.currentTarget.value)} autoFocus />
                 </div>
@@ -201,10 +202,10 @@ export function ProvedorDeResultado({ children }: { children: ReactNode }) {
             )}
             <footer className="dlg__foot">
               <button type="button" className="btn" onClick={() => responder(false)} autoFocus={!pergunta.digitar}>
-                Cancelar
+                {t.cancelar}
               </button>
               <button type="button" className={`btn ${pergunta.perigo ? 'btn--danger-solid' : 'btn--primary'}`} disabled={!!pergunta.digitar && digitado.trim() !== pergunta.digitar} onClick={() => responder(true)}>
-                {pergunta.rotulo ?? 'Confirmar'}
+                {pergunta.rotulo ?? t.confirmar}
               </button>
             </footer>
           </>
