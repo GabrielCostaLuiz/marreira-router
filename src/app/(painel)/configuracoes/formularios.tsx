@@ -8,6 +8,7 @@ import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
 import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
 import { TEMPO_LIMITE_S } from '@/engine/limites';
+import { IDIOMAS, NOME_DO_IDIOMA } from '@/i18n/idioma';
 import { ESTRATEGIA } from '@/lib/rotulos';
 import type { Geral, Padroes } from '@/server/painel/configuracoes';
 import { acaoSalvarGeral, acaoSalvarPadroes } from './acoes';
@@ -32,7 +33,7 @@ export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasi
     e.preventDefault();
     if (!conferir(e.currentTarget)) return;
     const fd = new FormData(e.currentTarget);
-    const dados = { fuso: String(fd.get('fuso')), retencaoDias: Number(fd.get('retencaoDias')), travaApos: Number(fd.get('travaApos')) };
+    const dados = { idioma: String(fd.get('idioma')), fuso: String(fd.get('fuso')), retencaoDias: Number(fd.get('retencaoDias')), travaApos: Number(fd.get('travaApos')) };
     const r = await chamar(async () => await acaoSalvarGeral(dados));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível salvar', mensagem: r.mensagem });
     mostrar({ ok: true, titulo: 'Configurações salvas', mensagem: `Datas no fuso ${dados.fuso}, registro de requisições guardado por ${dados.retencaoDias} dias e conta travada depois de ${dados.travaApos} senhas erradas seguidas.` });
@@ -49,6 +50,19 @@ export function FormularioGeral({ geral, fusos }: { geral: Geral; fusos: { brasi
       </header>
       <div className="card__body">
         <div className="form-grid">
+          <div className="field">
+            <label htmlFor="g-idioma">
+              Idioma da instância <span className="field__req">*</span>
+            </label>
+            <select className="select" id="g-idioma" name="idioma" required defaultValue={geral.idioma}>
+              {IDIOMAS.map((i) => (
+                <option key={i} value={i}>
+                  {NOME_DO_IDIOMA[i]}
+                </option>
+              ))}
+            </select>
+            <span className="field__hint">Vale para quem chega sem idioma escolhido e para o que é escrito sem ninguém olhando (rastro, auditoria, erros da API). Cada pessoa troca o próprio no menu da conta.</span>
+          </div>
           <div className="field">
             <label htmlFor="g-fuso">
               Fuso horário <span className="field__req">*</span>
