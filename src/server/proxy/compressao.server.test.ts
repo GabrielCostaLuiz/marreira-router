@@ -259,9 +259,49 @@ describe('cache de prompt', () => {
   });
 });
 
+describe('resposta concisa', () => {
+  const system = (i = provedor.pedidos.length - 1) => {
+    const corpo = provedor.pedidos[i]!.corpo as { system?: unknown; messages: Array<{ role: string; content: unknown }> };
+    return JSON.stringify(corpo.system ?? corpo.messages.filter((m) => m.role === 'system'));
+  };
+
+  it('desligada por padrão; ligada, a instrução do nível vai ao system, e o rastro e o registro dizem', async () => {
+    await chat('fa/modelo-a', conversa());
+    expect(system()).toContain('instrução');
+    const semInstrucao = system().length;
+    await politicas({ chave: { concisa: 'leve' } });
+    await chat('fa/modelo-a', conversa());
+    expect(system()).toContain('Respond tersely');
+    expect(system().length).toBeGreaterThan(semInstrucao + 500);
+    const r = await registro();
+    expect(r.compression).toMatchObject({ modo: 'desligado', concisa: 'leve', origem: { concisa: 'chave' }, tokens: null });
+    expect(r.savedTokens).toBeNull();
+    expect(r.trace).toEqual(expect.arrayContaining([expect.objectContaining({ tipo: 'compressao', titulo: 'Resposta concisa', detalhe: 'Nível leve (política da chave): a instrução foi acrescentada ao system.' })]));
+    await politicas({ chave: { concisa: 'forte' } });
+    await chat('fa/modelo-a', conversa());
+    expect(system()).toContain('Respond ultra-terse');
+  });
+
+  it('o que foi injetado para a primeira conta não vaza para a segunda', async () => {
+    await politicas({ fa: { concisa: 'media' } });
+    await chat('combo', conversa());
+    expect(system(0)).toContain('terse caveman');
+    expect(system(1)).not.toContain('terse caveman');
+  });
+
+  it('X-MR-Compress: off desliga; o cabeçalho do 9router não', async () => {
+    await politicas({ instancia: { concisa: 'leve' } });
+    await chat('fa/modelo-a', conversa(), { 'x-mr-compress': 'off' });
+    expect(system()).not.toContain('Respond tersely');
+    await chat('fa/modelo-a', conversa(), { 'x-9router-token-saver': 'off' });
+    expect(system()).toContain('Respond tersely');
+    expect(provedor.pedidos.at(-1)!.cabecalhos['x-9router-token-saver']).toBeUndefined();
+  });
+});
+
 describe('sem opção decorativa', () => {
   it('todo campo da política é lido no proxy', () => {
-    const fontes = ['executor.ts', join('compressao', 'economia.ts')].map((a) => readFileSync(join(__dirname, a), 'utf8')).join('\n');
+    const fontes = readFileSync(join(__dirname, 'executor.ts'), 'utf8');
     for (const campo of Object.keys(esquemaPoliticaDaInstancia.shape)) expect(fontes, campo).toMatch(new RegExp(`politica\\.${campo}\\b`));
   });
 });

@@ -17,6 +17,8 @@ export const compressao = {
     etapa: (nome: string, blocos: number) => `${nome} em ${qtd(blocos, 'bloco', 'blocos')}`,
     /** No modo observar, o pedido segue como veio. */
     soObservou: 'O pedido seguiu como veio.',
+    concisa: 'Resposta concisa',
+    concisaDetalhe: (nivel: string, origem: string) => `Nível ${nivel.toLowerCase()} (política ${origem}): a instrução foi acrescentada ao system.`,
   },
 };
 

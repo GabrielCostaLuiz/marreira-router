@@ -60,6 +60,9 @@ declare module 'open-sse/handlers/chatCore.js' {
     onDisconnect?: () => void;
     providerThinking?: { mode?: string } | null;
     providerOverrides?: Record<string, unknown> | null;
+    /** Instrução de resposta concisa, acrescentada ao system (o `caveman` do RTK). */
+    cavemanEnabled?: boolean;
+    cavemanLevel?: 'lite' | 'full' | 'ultra';
     /** Patch 005: cancela o pedido ao provedor (cliente que saiu, prazo do estágio vencido). */
     signal?: AbortSignal;
   };

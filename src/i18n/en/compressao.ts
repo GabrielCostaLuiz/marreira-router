@@ -15,5 +15,7 @@ export const compressao = {
     nada: (perfil, origem) => `${perfil} profile (policy ${origem}): nothing to shrink in this request.`,
     etapa: (nome, blocos) => `${nome} in ${qtd(blocos, 'block', 'blocks')}`,
     soObservou: 'The request went out as it came.',
+    concisa: 'Concise reply',
+    concisaDetalhe: (nivel, origem) => `${nivel} level (policy ${origem}): the instruction was added to the system prompt.`,
   },
 } satisfies TextosDaCompressao;
