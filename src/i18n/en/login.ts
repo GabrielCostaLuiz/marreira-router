@@ -156,5 +156,14 @@ export const login = {
     falhaNoPrimeiroAcesso: 'Internal failure while creating the account. Check the server log.',
     falhaNoConvite: 'Internal failure while creating the account. Try again in a moment.',
   },
+  retorno: {
+    aba: 'Account sign-in',
+    naoConcluido: 'The sign-in did not complete',
+    voltar: 'Back to Providers',
+    conectada: 'Account connected',
+    renovado: 'Signed in again',
+    texto: (ref) => `\`${ref}\` can serve now. You can close this tab: the panel that started the sign-in was notified too.`,
+    verProvedor: 'View the provider',
+  },
   contaTravadaAte: (hora) => `Account locked for wrong passwords until ${hora}. Sign in with the passkey or wait.`,
 } satisfies TextosDoLogin;

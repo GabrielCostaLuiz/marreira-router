@@ -5,6 +5,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Icone, type NomeDoIcone } from './icone';
 import { CabecalhoDaPagina, Cartao } from './pecas';
+import { AvisoDeCarregando, NomeDaColunaDeAcoes } from './pecas-com-texto';
 
 type Medida = string | number;
 
@@ -19,7 +20,7 @@ export function TelaCarregando({ children }: { children: ReactNode }) {
   return (
     <div className="stack-6" aria-busy="true">
       <span className="sr-only" role="status">
-        Carregando…
+        <AvisoDeCarregando />
       </span>
       {children}
     </div>
@@ -95,7 +96,7 @@ export function EsqueletoDeTabela({ colunas, linhas = 6, celula, classe = 'table
         <tr>
           {cols.map((c, i) => (
             <th key={i} className={c.num ? 'num' : undefined}>
-              {c.acoes ? <span className="sr-only">Ações</span> : c.rotulo}
+              {c.acoes ? <span className="sr-only"><NomeDaColunaDeAcoes /></span> : c.rotulo}
             </th>
           ))}
         </tr>

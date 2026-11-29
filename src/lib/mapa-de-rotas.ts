@@ -28,9 +28,10 @@ export type ArestaDoMapa = { de: string; para: string; n: number; d: string; cla
 
 export type Mapa = { altura: number; nos: NoDoMapa[]; arestas: ArestaDoMapa[]; grupos: Array<{ sigla: string; y0: number; y1: number }> };
 
-const fmt = new Intl.NumberFormat('pt-BR');
+/** O que o mapa escreve nos nós, no idioma da tela (`pecas.mapa` do dicionário, com os números já no formato dele). */
+export type TextosDoMapa = { pedidos: (n: number) => string; estagios: (n: number) => string; ultimas24h: string; direto: string; diretoExemplo: string };
 
-export function montarMapa(dados: DadosDoMapa): Mapa {
+export function montarMapa(dados: DadosDoMapa, t: TextosDoMapa): Mapa {
   let y = TOPO;
   const yDaConta = new Map<string, number>();
   const grupos: Mapa['grupos'] = [];
@@ -52,9 +53,9 @@ export function montarMapa(dados: DadosDoMapa): Mapa {
   const espalhar = (n: number, i: number) => TOPO + ((altura - TOPO - 12) / n) * (i + 0.5);
 
   const nos: NoDoMapa[] = [
-    ...dados.chaves.map((k, i): NoDoMapa => ({ coluna: 0, id: k.id, y: espalhar(dados.chaves.length, i), rotulo: k.nome, sub: `${fmt.format(k.pedidos)} pedidos · 24 h` })),
-    ...dados.combos.map((c, i): NoDoMapa => ({ coluna: 1, id: c.id, y: espalhar(dados.combos.length + 1, i), rotulo: c.id, sub: `${c.estagios} ${c.estagios === 1 ? 'estágio' : 'estágios'} · ${fmt.format(c.pedidos)} pedidos`, tipo: 'combo' })),
-    { coluna: 1, id: DIRETO, y: espalhar(dados.combos.length + 1, dados.combos.length), rotulo: 'Modelo direto', sub: 'prefixo/modelo@conta', tipo: 'direto' },
+    ...dados.chaves.map((k, i): NoDoMapa => ({ coluna: 0, id: k.id, y: espalhar(dados.chaves.length, i), rotulo: k.nome, sub: `${t.pedidos(k.pedidos)} · ${t.ultimas24h}` })),
+    ...dados.combos.map((c, i): NoDoMapa => ({ coluna: 1, id: c.id, y: espalhar(dados.combos.length + 1, i), rotulo: c.id, sub: `${t.estagios(c.estagios)} · ${t.pedidos(c.pedidos)}`, tipo: 'combo' })),
+    { coluna: 1, id: DIRETO, y: espalhar(dados.combos.length + 1, dados.combos.length), rotulo: t.direto, sub: t.diretoExemplo, tipo: 'direto' },
     ...dados.contas.map((c): NoDoMapa => ({ coluna: 2, id: c.id, y: yDaConta.get(c.id) ?? TOPO, conta: c })),
   ];
   const porId = new Map(nos.map((n) => [n.id, n]));

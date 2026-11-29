@@ -1,6 +1,8 @@
 // Gráficos do protótipo (`js/core/charts.js`), em SVG/HTML puro, renderizados no servidor. Cores dos tokens do
 // protótipo (--lamp, --go, --info, --caution, --series-N); texto sempre nas cores de texto, nunca na cor da série.
 // Hover: cada balde ou bloco leva um <title>, o tooltip nativo, sem JavaScript.
+import { textosDasPecas } from '@/i18n/pecas';
+import { textosDe } from '@/i18n/servidor';
 
 /** Sparkline de uma série só (a leitura nomeia a série; sem legenda). `rotulos[i]` descreve o balde i no hover. */
 export function Faisca({ valores, rotulos, cor = 'var(--lamp)', descricao }: { valores: number[]; rotulos: string[]; cor?: string; descricao: string }) {
@@ -46,20 +48,14 @@ export function BarrasHorizontais({ itens, formatar, cor = 'var(--series-1)' }: 
 }
 
 export type BlocoDeDisponibilidade = 'ok' | 'warn' | 'hold' | 'down' | 'off';
-export const ESTADO_DO_BLOCO: Record<BlocoDeDisponibilidade, string> = {
-  ok: 'Normal',
-  warn: 'Degradado',
-  hold: 'Em espera (cota)',
-  down: 'Fora do ar',
-  off: 'Sem tráfego',
-};
 
 /** Faixa de disponibilidade: um bloco por intervalo (48 de 30 min = 24 h). `rotulos[i]` = o horário do bloco. */
-export function FaixaDeDisponibilidade({ blocos, rotulos, descricao }: { blocos: BlocoDeDisponibilidade[]; rotulos: string[]; descricao: string }) {
+export async function FaixaDeDisponibilidade({ blocos, rotulos, descricao }: { blocos: BlocoDeDisponibilidade[]; rotulos: string[]; descricao: string }) {
+  const { bloco } = (await textosDe(textosDasPecas)).grafico;
   return (
     <div className="uptime" role="img" aria-label={descricao}>
       {blocos.map((b, i) => (
-        <span key={i} className={`uptime__c uptime__c--${b}`} title={`${rotulos[i]} · ${ESTADO_DO_BLOCO[b]}`} />
+        <span key={i} className={`uptime__c uptime__c--${b}`} title={`${rotulos[i]} · ${bloco[b]}`} />
       ))}
     </div>
   );
@@ -70,7 +66,7 @@ export function FaixaDeDisponibilidade({ blocos, rotulos, descricao }: { blocos:
  * dos eixos e a legenda são HTML, para não encolher com a largura. Balde sem dado (`null`) quebra a linha. Hover: uma
  * coluna invisível por balde com todos os valores no <title>.
  */
-export function Linhas({
+export async function Linhas({
   series,
   rotulosX,
   titulosX,
@@ -87,13 +83,14 @@ export function Linhas({
   descricao: string;
   altura?: number;
 }) {
+  const t = (await textosDe(textosDasPecas)).grafico;
   const n = rotulosX.length;
   const todos = series.flatMap((s) => s.valores.filter((v): v is number => v !== null));
-  if (!todos.length) return <p className="t-sm t-faint">Sem dados no período.</p>;
+  if (!todos.length) return <p className="t-sm t-faint">{t.semDados}</p>;
   const bruto = Math.max(...todos);
   // Teto "redondo" para as linhas de grade (1, 2 ou 5 vezes uma potência de 10).
   const ordem = 10 ** Math.floor(Math.log10(bruto || 1));
-  const teto = [1, 2, 5, 10].map((m) => m * ordem).find((t) => t >= bruto) ?? bruto;
+  const teto = [1, 2, 5, 10].map((m) => m * ordem).find((degrau) => degrau >= bruto) ?? bruto;
   const w = 100;
   const x = (i: number) => (n === 1 ? w / 2 : (i / (n - 1)) * w);
   const y = (v: number) => altura - (v / teto) * altura;
@@ -139,7 +136,7 @@ export function Linhas({
           ))}
           {rotulosX.map((_, i) => (
             <rect key={i} x={x(i) - w / Math.max(1, n - 1) / 2} y={0} width={w / Math.max(1, n - 1)} height={altura} fill="transparent">
-              <title>{`${titulosX[i]} · ${series.map((s) => `${s.rotulo} ${s.valores[i] === null ? 'sem dado' : formatar(s.valores[i]!)}`).join(' · ')}`}</title>
+              <title>{`${titulosX[i]} · ${series.map((s) => `${s.rotulo} ${s.valores[i] === null ? t.semDado : formatar(s.valores[i]!)}`).join(' · ')}`}</title>
             </rect>
           ))}
         </svg>

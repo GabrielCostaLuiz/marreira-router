@@ -4,14 +4,20 @@
 // endereço no modal. Exige sessão do painel (o proxy manda para /entrar sem ela).
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { textosDoLogin } from '@/i18n/login';
+import { rico } from '@/i18n/rico';
+import { textosDe } from '@/i18n/servidor';
 import { executar } from '@/server/painel/acao';
 import { concluirPeloRetorno } from '@/server/painel/login-oauth';
 
-export const metadata: Metadata = { title: 'Login da conta', robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await textosDe(textosDoLogin)).retorno.aba, robots: { index: false } };
+}
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function RetornoDoLogin({ searchParams }: Props) {
+  const t = (await textosDe(textosDoLogin)).retorno;
   const brutos = await searchParams;
   const params = new URLSearchParams(Object.entries(brutos).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])));
   const desfecho = await executar('roteamento.editar', (ator) => concluirPeloRetorno(params, ator));
@@ -19,12 +25,12 @@ export default async function RetornoDoLogin({ searchParams }: Props) {
     return (
       <>
         <header className="auth__head">
-          <span className="t-label">Login da conta</span>
-          <h2>{desfecho.titulo ?? 'O login não foi concluído'}</h2>
+          <span className="t-label">{t.aba}</span>
+          <h2>{desfecho.titulo ?? t.naoConcluido}</h2>
           <p>{desfecho.mensagem}</p>
         </header>
         <Link className="btn btn--block btn--lg" href="/provedores">
-          Voltar para Provedores
+          {t.voltar}
         </Link>
       </>
     );
@@ -33,14 +39,12 @@ export default async function RetornoDoLogin({ searchParams }: Props) {
   return (
     <>
       <header className="auth__head">
-        <span className="t-label">Login da conta</span>
-        <h2>{nova ? 'Conta conectada' : 'Login renovado'}</h2>
-        <p>
-          <code>{ref}</code> já pode atender. Pode fechar esta aba: o painel que começou o login também foi avisado.
-        </p>
+        <span className="t-label">{t.aba}</span>
+        <h2>{nova ? t.conectada : t.renovado}</h2>
+        <p>{rico(t.texto(ref))}</p>
       </header>
       <Link className="btn btn--block btn--lg" href={`/provedores/${provedorId}`}>
-        Ver o provedor
+        {t.verProvedor}
       </Link>
     </>
   );
