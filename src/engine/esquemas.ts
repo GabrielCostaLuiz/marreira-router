@@ -83,17 +83,13 @@ export const esquemaLimitesDaChave = z.object({
 });
 export type LimitesDaChave = z.infer<typeof esquemaLimitesDaChave>;
 
+// Só entra aqui o que o proxy LÊ. Saíram em 29/11/2026 `origins`, `pii`, `guard` e `logBodies` (e, da configuração,
+// `sessionHours`, `cors` e `panelIps`): vieram do protótipo, nenhuma tela mostrava e nenhum código lia. Uma opção de
+// segurança que existe no esquema e não faz nada é pior que não existir: quem lê o banco acha que está protegido. O que
+// já estiver gravado com essas chaves é ignorado na leitura e some na próxima gravação.
 export const esquemaSegurancaDaChave = z.object({
   /** CIDRs permitidos (vazio = qualquer IP). */
   ips: z.array(idNaoVazio).default([]),
-  /** Origens permitidas para chamada do navegador (CORS). */
-  origins: z.array(idNaoVazio).default([]),
-  /** Mascarar dados pessoais (e-mail, CPF, telefone, cartão, chaves) antes de mandar ao provedor. */
-  pii: z.boolean().default(false),
-  /** Bloquear injeção de prompt conhecida. */
-  guard: z.boolean().default(true),
-  /** Guardar o corpo das requisições (desligado por padrão: só metadados). */
-  logBodies: z.boolean().default(false),
   /**
    * Diagnóstico pela API: `X-MR-Dry-Run` (o plano) e `X-MR-Explain` (o rastro). Desligado por padrão: o rastro traz
    * nome de conta e a mensagem crua do provedor, que um app de terceiro não precisa ver.
@@ -135,11 +131,8 @@ export const esquemaConfiguracao = z.object({
     .prefault({}),
   security: z
     .object({
-      sessionHours: z.number().int().min(1).max(720).default(12),
       lockoutAfter: z.number().int().min(3).max(20).default(5),
       retentionDays: z.number().int().min(1).max(365).default(14),
-      cors: z.array(idNaoVazio).default([]),
-      panelIps: z.array(idNaoVazio).default([]),
     })
     .prefault({}),
   prefs: z

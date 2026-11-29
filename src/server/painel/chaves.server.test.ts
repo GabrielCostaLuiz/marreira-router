@@ -26,7 +26,7 @@ function formulario(extra: Partial<FormularioDaChave> = {}): FormularioDaChave {
     escopo: { providers: { pa: { mode: 'selected', accounts: ['a1'] } } },
     modelos: {},
     limites: {},
-    seguranca: { ips: [], origins: [] },
+    seguranca: { ips: [] },
     expiraEmDias: 90,
     ...extra,
   });
@@ -75,14 +75,14 @@ describe('criar', () => {
   it('API nativa do ElevenLabs: desligada por padrão; o nível escolhido vale na chave', async () => {
     const padrao = await criarChave(formulario(), ATOR);
     expect((await quemAutentica(padrao.valor))?.seguranca.elevenlabs).toBe('desligado');
-    const geradora = await criarChave(formulario({ nome: 'Gera áudio', seguranca: { ips: [], origins: [], pii: false, guard: true, logBodies: false, diagnostico: false, elevenlabs: 'gerar' } }), ATOR);
+    const geradora = await criarChave(formulario({ nome: 'Gera áudio', seguranca: { ips: [], diagnostico: false, elevenlabs: 'gerar' } }), ATOR);
     expect((await quemAutentica(geradora.valor))?.seguranca.elevenlabs).toBe('gerar');
   });
 
   it('recusa chave sem alcance, conta de outro provedor e IP inválido', async () => {
     await expect(criarChave(formulario({ escopo: { providers: {}, pools: [], clientSelect: false, autoNew: true } }), ATOR)).rejects.toThrow(/não alcança nenhuma conta/);
     await expect(criarChave(formulario({ escopo: { providers: { pa: { mode: 'selected', accounts: ['b1'] } }, pools: [], clientSelect: false, autoNew: true } }), ATOR)).rejects.toThrow(/não existe no provedor pa/);
-    expect(() => formulario({ seguranca: { ips: ['10.0.0.0/33'], origins: [], pii: false, guard: true, logBodies: false, diagnostico: false, elevenlabs: 'desligado' } })).toThrow(/IP ou rede inválida/);
+    expect(() => formulario({ seguranca: { ips: ['10.0.0.0/33'], diagnostico: false, elevenlabs: 'desligado' } })).toThrow(/IP ou rede inválida/);
     expect(await db().apiKey.count()).toBe(0);
   });
 });

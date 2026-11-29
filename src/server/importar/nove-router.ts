@@ -380,7 +380,7 @@ export async function aplicarImportacao(fonte: FonteDo9router, escolha: EscolhaD
       escopo: { providers: Object.fromEntries(prefixos.map((p) => [p, { mode: 'all' }])) },
       modelos: { combos: resultado.combos },
       limites: {},
-      seguranca: { ips: [], origins: [] },
+      seguranca: { ips: [] },
       expiraEmDias: 0,
     });
     const chave = await criarChave(dados, ator);

@@ -150,7 +150,7 @@ export async function semearDemo(): Promise<string> {
   await db().virtualModel.create({ data: { id: 'mr/opus', description: 'Opus onde houver folga.', model: 'claude-opus-5-5', targets: [{ type: 'pool', id: 'claude-time' }, { type: 'provider', id: 'ag' }] } });
   invalidarFoto();
 
-  const forma = (d: Record<string, unknown>) => esquemaFormularioDaChave.parse({ responsavel: 'Paulo Marreira', modelos: {}, limites: {}, seguranca: { ips: [], origins: [] }, expiraEmDias: 90, ...d });
+  const forma = (d: Record<string, unknown>) => esquemaFormularioDaChave.parse({ responsavel: 'Paulo Marreira', modelos: {}, limites: {}, seguranca: { ips: [] }, expiraEmDias: 90, ...d });
   const notebook = await criarChave(forma({ nome: 'Claude Code — notebook', escopo: { providers: { cc: { mode: 'all' }, ag: { mode: 'all' }, kr: { mode: 'all' } }, clientSelect: true }, limites: { rpm: 60, conc: 4, budgetMonthUsd: 0 }, seguranca: { ips: ['127.0.0.1/32', '192.168.0.0/24'], origins: [] } }), ATOR);
   const ci = await criarChave(forma({ nome: 'Codex — CI', escopo: { providers: { cx: { mode: 'selected', accounts: ['cx-pro'] } } }, modelos: { mode: 'list', list: ['gpt-5.5-codex'] }, limites: { rpm: 20, tpm: 400_000, conc: 2 }, expiraEmDias: 30 }), ATOR);
   const bots = await criarChave(forma({ nome: 'Bots internos', escopo: { providers: { glm: { mode: 'all' }, or: { mode: 'all' }, ol: { mode: 'all' }, cc: { mode: 'tag', tag: 'pessoal' } }, pools: ['baratos'] }, modelos: { mode: 'all', combos: ['barato', 'dev-pesado'] }, limites: { rpm: 120, budgetDayUsd: 2, budgetMonthUsd: 20, onBudget: 'block' }, expiraEmDias: 0 }), ATOR);
