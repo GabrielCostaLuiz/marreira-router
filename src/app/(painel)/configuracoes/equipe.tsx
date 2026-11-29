@@ -11,7 +11,10 @@ import { useResultado } from '@/components/resultado';
 import { Seletor } from '@/components/seletor';
 import { opcoesDoMapa } from '@/components/seletor-lista';
 import type { Papel } from '@/generated/prisma/client';
-import { daqui, ha } from '@/lib/formato';
+import { useFormato, useTextos } from '@/i18n/cliente';
+import { textosComuns } from '@/i18n/comum';
+import { textosDasConfiguracoes } from '@/i18n/configuracoes';
+import { rico } from '@/i18n/rico';
 import type { DadosDaEquipe } from '@/server/painel/equipe';
 import { acaoConvidar, acaoMudarPapel, acaoRemoverDaEquipe, acaoRevogarConvite } from './acoes';
 
@@ -28,25 +31,26 @@ const iniciais = (nome: string) =>
     .toUpperCase();
 
 function useConvite() {
+  const t = useTextos(textosDasConfiguracoes).equipe.convite;
   const roteador = useRouter();
   const { mostrar } = useResultado();
   return async (dados: { nome: string; email: string; papel: PapelDaEquipe }, papeis: RotulosDosPapeis, depois?: () => void) => {
     const r = await tentar(() => acaoConvidar(dados));
     if (!r.ok) {
-      mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível convidar', mensagem: r.mensagem });
+      mostrar({ ok: false, titulo: r.titulo ?? t.naoFoi, mensagem: r.mensagem });
       return false;
     }
     depois?.();
     mostrar({
       ok: true,
-      titulo: 'Convite criado',
+      titulo: t.criado,
       mensagem: (
         <div className="stack-3">
           <p>
-            Mande este link para {dados.nome} ({papeis[dados.papel].rotulo.toLowerCase()}). Ele vale uma vez, por 3 dias, e <strong>não aparece de novo</strong>: se perder, gere outro.
+            {t.mande(dados.nome, papeis[dados.papel].rotulo.toLowerCase())} {rico(t.vale)}
           </p>
-          <CopiaEmLinha texto={r.dados.link} rotulo="Copiar o link do convite" />
-          <p className="t-sm t-muted">Quem abrir o link escolhe a própria senha; o e-mail e o papel já vêm do convite.</p>
+          <CopiaEmLinha texto={r.dados.link} rotulo={t.copiar} />
+          <p className="t-sm t-muted">{t.depois}</p>
         </div>
       ),
     });
@@ -56,6 +60,8 @@ function useConvite() {
 }
 
 export function BotaoConvidar({ papeis, podeConvidar }: { papeis: RotulosDosPapeis; podeConvidar: PapelDaEquipe[] }) {
+  const t = useTextos(textosDasConfiguracoes).equipe;
+  const c = useTextos(textosComuns);
   const { conferir } = useResultado();
   const convidar = useConvite();
   const [aberto, setAberto] = useState(false);
@@ -82,45 +88,45 @@ export function BotaoConvidar({ papeis, podeConvidar }: { papeis: RotulosDosPape
         }}
       >
         <Icone nome="plus" />
-        Convidar
+        {t.convidar}
       </button>
       <Dialogo aberto={aberto} aoFechar={() => setAberto(false)} rotuloId="dlg-convite">
         <form key={vez} noValidate onSubmit={enviar} className="dlg__form">
           <header className="dlg__head">
             <div className="grow">
-              <h2 id="dlg-convite">Convidar para a equipe</h2>
-              <p>Gera um link de uso único. Quem abrir escolhe a própria senha.</p>
+              <h2 id="dlg-convite">{t.convite.titulo}</h2>
+              <p>{t.convite.texto}</p>
             </div>
-            <button type="button" className="btn btn--ghost btn--icon" aria-label="Fechar" onClick={() => setAberto(false)}>
+            <button type="button" className="btn btn--ghost btn--icon" aria-label={c.fechar} onClick={() => setAberto(false)}>
               <Icone nome="x" />
             </button>
           </header>
           <div className="dlg__body">
             <div className="field">
               <label htmlFor="cv-nome">
-                Nome <span className="field__req">*</span>
+                {c.nome} <span className="field__req">*</span>
               </label>
               <input className="input" id="cv-nome" name="nome" required minLength={2} maxLength={80} autoComplete="off" />
             </div>
             <div className="field">
               <label htmlFor="cv-email">
-                E-mail <span className="field__req">*</span>
+                {t.convite.email} <span className="field__req">*</span>
               </label>
               <input className="input" id="cv-email" name="email" type="email" required autoComplete="off" spellCheck={false} />
             </div>
             <div className="field">
-              <label htmlFor="cv-papel">Papel</label>
+              <label htmlFor="cv-papel">{t.convite.papel}</label>
               <Seletor id="cv-papel" valor={papel} aoMudar={(v) => setPapel(v as PapelDaEquipe)} opcoes={opcoesDoMapa(papeis, podeConvidar)} />
               <span className="field__hint">{papeis[papel].descricao}</span>
             </div>
           </div>
           <footer className="dlg__foot">
             <button type="button" className="btn" onClick={() => setAberto(false)}>
-              Cancelar
+              {c.cancelar}
             </button>
             <button type="submit" className="btn btn--primary" disabled={enviando}>
               <Icone nome="send" />
-              {enviando ? 'Gerando…' : 'Gerar convite'}
+              {enviando ? t.convite.gerando : t.convite.gerar}
             </button>
           </footer>
         </form>
@@ -130,30 +136,33 @@ export function BotaoConvidar({ papeis, podeConvidar }: { papeis: RotulosDosPape
 }
 
 export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe: DadosDaEquipe; papeis: RotulosDosPapeis; podeConvidar: PapelDaEquipe[]; agora: number }) {
+  const t = useTextos(textosDasConfiguracoes).equipe;
+  const c = useTextos(textosComuns);
+  const { daqui, ha, plural } = useFormato();
   const roteador = useRouter();
   const { mostrar, avisar, confirmar } = useResultado();
   const convidar = useConvite();
 
   async function trocar(id: string, nome: string, papel: PapelDaEquipe) {
     const r = await tentar(() => acaoMudarPapel(id, papel));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível mudar o papel', mensagem: r.mensagem });
-    avisar(`${nome} agora é ${papeis[papel].rotulo.toLowerCase()}`);
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.mudarPapel.naoFoi, mensagem: r.mensagem });
+    avisar(t.mudarPapel.mudou(nome, papeis[papel].rotulo.toLowerCase()));
     roteador.refresh();
   }
   async function remover(id: string, nome: string, email: string) {
-    const sim = await confirmar({ titulo: `Remover ${nome}?`, mensagem: 'A pessoa sai do painel na hora (as sessões abertas caem) e perde a verificação em duas etapas e as chaves de acesso. Para voltar, só com um convite novo.', rotulo: 'Remover da equipe', perigo: true, digitar: email });
+    const sim = await confirmar({ titulo: t.remover.pergunta(nome), mensagem: t.remover.consequencia, rotulo: t.remover.confirmar, perigo: true, digitar: email });
     if (!sim) return;
     const r = await tentar(() => acaoRemoverDaEquipe(id));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível remover', mensagem: r.mensagem });
-    avisar(`${nome} saiu da equipe`);
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? c.naoFoiPossivelRemover, mensagem: r.mensagem });
+    avisar(t.remover.saiu(nome));
     roteador.refresh();
   }
   async function revogar(id: string, nome: string) {
-    const sim = await confirmar({ titulo: `Revogar o convite de ${nome}?`, mensagem: 'O link deixa de funcionar. Dá para convidar de novo quando quiser.', rotulo: 'Revogar convite', perigo: true });
+    const sim = await confirmar({ titulo: t.revogar.pergunta(nome), mensagem: t.revogar.consequencia, rotulo: t.revogar.confirmar, perigo: true });
     if (!sim) return;
     const r = await tentar(() => acaoRevogarConvite(id));
-    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? 'Não foi possível revogar', mensagem: r.mensagem });
-    avisar('Convite revogado');
+    if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? t.revogar.naoFoi, mensagem: r.mensagem });
+    avisar(t.revogar.revogado);
     roteador.refresh();
   }
 
@@ -162,12 +171,12 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
       <table className="table">
         <thead>
           <tr>
-            <th>Pessoa</th>
-            <th>Papel</th>
-            <th>Duas etapas</th>
-            <th>Último acesso</th>
+            <th>{t.colunas.pessoa}</th>
+            <th>{t.colunas.papel}</th>
+            <th>{t.colunas.duasEtapas}</th>
+            <th>{t.colunas.ultimoAcesso}</th>
             <th>
-              <span className="sr-only">Ações</span>
+              <span className="sr-only">{c.acoes}</span>
             </th>
           </tr>
         </thead>
@@ -182,7 +191,7 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
                   <span className="cell-main">
                     <strong>
                       {m.nome}
-                      {m.voce ? <span className="t-faint"> (você)</span> : null}
+                      {m.voce ? <span className="t-faint"> {t.voce}</span> : null}
                     </strong>
                     <span>{m.email}</span>
                   </span>
@@ -192,31 +201,32 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
                 {m.papel === 'owner' || m.voce ? (
                   <span className={m.papel === 'owner' ? 'badge badge--lamp' : 'badge'}>{papeis[m.papel].rotulo}</span>
                 ) : (
-                  <Seletor tamanho="sm" rotulo={`Papel de ${m.nome}`} valor={m.papel} aoMudar={(v) => trocar(m.id, m.nome, v as PapelDaEquipe)} opcoes={opcoesDoMapa(papeis, podeConvidar)} />
+                  <Seletor tamanho="sm" rotulo={t.papelDe(m.nome)} valor={m.papel} aoMudar={(v) => trocar(m.id, m.nome, v as PapelDaEquipe)} opcoes={opcoesDoMapa(papeis, podeConvidar)} />
                 )}
               </td>
               <td>
                 {m.travadaAte ? (
                   <span className="badge badge--stop">
                     <Icone nome="lock" />
-                    Travada, volta {daqui(m.travadaAte, agora)}
+                    {t.travada(daqui(m.travadaAte, agora))}
                   </span>
                 ) : m.doisFatores ? (
                   <span className="badge badge--go">
                     <Icone nome="check" />
-                    Ativa{m.chavesDeAcesso ? ` · ${m.chavesDeAcesso === 1 ? '1 chave de acesso' : `${m.chavesDeAcesso} chaves de acesso`}` : ''}
+                    {t.ativa}
+                    {m.chavesDeAcesso ? ` · ${plural(m.chavesDeAcesso, ...t.chaveDeAcesso)}` : ''}
                   </span>
                 ) : (
                   <span className="badge badge--caution">
                     <Icone nome="alert" />
-                    Sem
+                    {t.sem}
                   </span>
                 )}
               </td>
               <td className="t-sm t-nowrap">{m.ultimoAcesso ? ha(m.ultimoAcesso, agora) : '—'}</td>
               <td className="min">
                 {m.papel === 'owner' || m.voce ? null : (
-                  <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Remover ${m.nome}`} onClick={() => remover(m.id, m.nome, m.email)}>
+                  <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.removerAria(m.nome)} onClick={() => remover(m.id, m.nome, m.email)}>
                     <Icone nome="trash" />
                   </button>
                 )}
@@ -239,15 +249,15 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
               <td>
                 <span className="badge">{papeis[c.papel].rotulo}</span>
               </td>
-              <td>{c.vencido ? <span className="badge badge--caution">Convite vencido</span> : <span className="badge">Convite pendente</span>}</td>
-              <td className="t-sm t-nowrap">{c.vencido ? 'venceu' : `vence ${daqui(c.expiraEm, agora)}`}</td>
+              <td>{c.vencido ? <span className="badge badge--caution">{t.conviteVencido}</span> : <span className="badge">{t.convitePendente}</span>}</td>
+              <td className="t-sm t-nowrap">{c.vencido ? t.venceu : t.vence(daqui(c.expiraEm, agora))}</td>
               <td className="min">
                 <div className="row-2">
                   <button type="button" className="btn btn--ghost btn--sm" onClick={() => convidar({ nome: c.nome, email: c.email, papel: c.papel as PapelDaEquipe }, papeis)}>
                     <Icone nome="refresh" />
-                    Novo link
+                    {t.novoLink}
                   </button>
-                  <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={`Revogar o convite de ${c.nome}`} onClick={() => revogar(c.id, c.nome)}>
+                  <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label={t.revogarAria(c.nome)} onClick={() => revogar(c.id, c.nome)}>
                     <Icone nome="x" />
                   </button>
                 </div>
