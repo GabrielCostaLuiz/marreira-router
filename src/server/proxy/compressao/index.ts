@@ -8,7 +8,8 @@
 //   4. Falha aberta: exceção numa etapa deixa o bloco como estava, e nada devolve bloco maior.
 import type { PerfilDeCompressao } from '@/engine/esquemas';
 import { logDaArea } from '@/lib/log';
-import { caracteresDoCorpo, lerBlocos, type Bloco, type Edicao } from './blocos';
+import { medirCorpo } from '../tamanho';
+import { lerBlocos, type Bloco, type Edicao } from './blocos';
 import { copiasDe, podeApontar, ponteiro } from './dedupe';
 import { BLOCO_MAXIMO_SEM_PERDA, ETAPAS, VERSAO, type Etapa } from './etapas';
 import { chaveDoBloco, guardarNoCache, lerDoCache, type BlocoComprimido } from './lru';
@@ -61,8 +62,11 @@ function comprimirBloco(bloco: Bloco, perfil: PerfilDeCompressao): BlocoComprimi
   return resultado;
 }
 
-/** As trocas que um perfil faz neste corpo, e a conta delas. O corpo não é tocado: ver `aplicarEdicoes`. */
-export function comprimirCorpo(corpo: Record<string, unknown>, formato: string, perfil: PerfilDeCompressao): ResultadoDaCompressao {
+/**
+ * As trocas que um perfil faz neste corpo, e a conta delas. O corpo não é tocado: ver `aplicarEdicoes`. `caracteres`:
+ * os de texto do corpo, quando quem chama já os contou.
+ */
+export function comprimirCorpo(corpo: Record<string, unknown>, formato: string, perfil: PerfilDeCompressao, caracteres?: number): ResultadoDaCompressao {
   const inicio = performance.now();
   const edicoes: Edicao[] = [];
   const etapas: ResultadoDaCompressao['etapas'] = {};
@@ -71,10 +75,10 @@ export function comprimirCorpo(corpo: Record<string, unknown>, formato: string, 
     e.blocos += 1;
     e.caracteres += caracteres;
   };
-  let antes = 0;
+  let antes = caracteres ?? 0;
   let tirados = 0;
   try {
-    antes = caracteresDoCorpo(corpo);
+    antes = caracteres ?? medirCorpo(corpo).caracteres;
     const blocos = lerBlocos(corpo, formato);
     const copias = podeApontar(corpo) ? copiasDe(blocos, BLOCO_MINIMO) : [];
     for (const [i, bloco] of blocos.entries()) {

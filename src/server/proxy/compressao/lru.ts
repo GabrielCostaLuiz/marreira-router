@@ -15,7 +15,8 @@ const estado = unicoNoProcesso('compressao-lru', () => ({ mapa: new Map<string, 
 
 const tamanho = (b: BlocoComprimido) => FIXO + (b ? b.texto.length * 2 : 0);
 
-export const chaveDoBloco = (prefixo: string, texto: string) => hash('sha256', `${prefixo}\n${texto}`, 'base64');
+// O texto vai direto ao hash: colado ao prefixo, cada bloco seria copiado inteiro só para isso.
+export const chaveDoBloco = (prefixo: string, texto: string) => `${prefixo}|${hash('sha256', texto, 'base64')}`;
 
 export function lerDoCache(chave: string): BlocoComprimido | undefined {
   const valor = estado.mapa.get(chave);

@@ -15,6 +15,9 @@ const GIT_QUE_LE = /\bgit\b[^|;&\n]*\b(?:show|cat-file|blame|annotate)\b/i;
 /** Script de uma linha que abre arquivo (`python -c "print(open('x').read())"`). */
 const SCRIPT_QUE_LE = /\bopen\s*\(|\.read\s*\(|read_text|readfile|file_get_contents|file\.read/i;
 
+/** Quantas linhas cheias se olha, e que fração delas precisa ser numerada. */
+const LINHAS_OLHADAS = 40;
+const FRACAO_NUMERADA = 0.6;
 /** `   12→texto`, `12|texto`, `12: texto`, `12\ttexto`: despejo numerado. Hora (`12:30:45`) não conta. */
 const LINHA_NUMERADA = /^\s*\d+(?:→|\||:(?!\d{2}:)|\t| {2})/;
 
@@ -22,7 +25,9 @@ function despejoNumerado(texto: string): boolean {
   let cheias = 0;
   let numeradas = 0;
   let inicio = 0;
-  while (inicio <= texto.length && cheias < 40) {
+  // Com tantas linhas sem número, nem todas as restantes numeradas chegariam à fração: não há o que procurar.
+  const semNumeroDemais = LINHAS_OLHADAS * (1 - FRACAO_NUMERADA);
+  while (inicio <= texto.length && cheias < LINHAS_OLHADAS && cheias - numeradas <= semNumeroDemais) {
     const fim = texto.indexOf('\n', inicio);
     const linha = texto.slice(inicio, Math.min(fim < 0 ? texto.length : fim, inicio + 200));
     if (linha.trim()) {
@@ -32,7 +37,7 @@ function despejoNumerado(texto: string): boolean {
     if (fim < 0) break;
     inicio = fim + 1;
   }
-  return cheias >= 3 && numeradas / cheias >= 0.6;
+  return cheias >= 3 && numeradas / cheias >= FRACAO_NUMERADA;
 }
 
 /** O que foi rodado, procurado nos campos em que os clientes põem o comando (texto ou lista de argumentos). */

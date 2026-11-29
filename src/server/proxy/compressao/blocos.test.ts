@@ -1,6 +1,6 @@
 // O que o compressor enxerga em cada formato, o que ele não pode enxergar, e a troca sem tocar no original.
 import { describe, expect, it } from 'vitest';
-import { aplicarEdicoes, caracteresDoCorpo, copiaDasMensagens, lerBlocos } from './blocos';
+import { aplicarEdicoes, copiaDasMensagens, lerBlocos } from './blocos';
 import { leituraDeArquivo } from './leitura';
 
 /** Congela em profundidade: qualquer escrita no original vira exceção. */
@@ -162,14 +162,5 @@ describe('copiaDasMensagens', () => {
     (copia.messages[1]!.content as Array<{ text: string }>)[0]!.text = 'mudou';
     copia.input[0]!.content = 'mudou';
     expect(corpo).toEqual(antes);
-  });
-});
-
-describe('caracteresDoCorpo', () => {
-  it('conta o texto e ignora imagem e raciocínio cifrado', () => {
-    const base = caracteresDoCorpo({ messages: [{ role: 'user', content: 'abc' }] });
-    expect(caracteresDoCorpo({ messages: [{ role: 'user', content: 'abcdef' }] })).toBe(base + 3);
-    const comImagem = (dado: string) => caracteresDoCorpo({ messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', data: dado } }, { type: 'image_url', image_url: { url: dado } }] }], input: [{ encrypted_content: dado }] });
-    expect(comImagem('A'.repeat(50_000))).toBe(comImagem(''));
   });
 });

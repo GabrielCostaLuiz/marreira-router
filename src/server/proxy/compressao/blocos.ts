@@ -149,27 +149,3 @@ export function copiaDasMensagens(corpo: Objeto): Objeto {
   }
   return novo;
 }
-
-const DADO_BINARIO = new Set(['data', 'image_url', 'file_data', 'encrypted_content', 'signature']);
-
-/**
- * Caracteres de texto do corpo inteiro, sem imagem, áudio e blocos cifrados (o provedor não os conta por caractere). É o
- * denominador da conta "tokens por caractere" do pedido.
- */
-export function caracteresDoCorpo(corpo: unknown): number {
-  let total = 0;
-  const pilha: unknown[] = [corpo];
-  while (pilha.length) {
-    const no = pilha.pop();
-    if (typeof no === 'string') total += no.length;
-    else if (Array.isArray(no)) for (const item of no) pilha.push(item);
-    else if (ehObjeto(no)) {
-      for (const [chave, valor] of Object.entries(no)) {
-        if (DADO_BINARIO.has(chave)) continue;
-        total += chave.length;
-        pilha.push(valor);
-      }
-    } else if (no !== null && no !== undefined) total += 4;
-  }
-  return total;
-}
