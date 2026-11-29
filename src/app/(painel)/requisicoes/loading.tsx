@@ -1,6 +1,7 @@
 // Esqueleto de Requisições: filtros com as opções de verdade e a tabela com as 9 colunas da página.
 import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeSeg, EsqueletoDeTabela, Osso, OssoDeSelo, TelaCarregando } from '@/components/esqueleto';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosDasRequisicoes } from '@/i18n/requisicoes';
 import { textosDe } from '@/i18n/servidor';
 
 const DUAS_LINHAS = (
@@ -11,7 +12,9 @@ const DUAS_LINHAS = (
 );
 
 export default async function CarregandoRequisicoes() {
-  const cabecalhos = await textosDe(textosDosCabecalhos);
+  const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasRequisicoes)]);
+  const { status } = t.filtros;
+  const c = t.colunas;
   return (
     <TelaCarregando>
       <EsqueletoDeCabecalho
@@ -27,7 +30,7 @@ export default async function CarregandoRequisicoes() {
         <span className="input-affix grow">
           <span className="sk-campo sk-campo--pilula" />
         </span>
-        <EsqueletoDeSeg opcoes={['Todas', 'Sucesso', 'Com desvio', 'Bloqueadas', 'Falharam']} />
+        <EsqueletoDeSeg opcoes={[status.todas, status.sucesso, status.desvio, status.bloqueadas, status.falharam]} />
         <span className="select sk-campo" />
         <span className="select sk-campo" />
       </div>
@@ -37,7 +40,7 @@ export default async function CarregandoRequisicoes() {
             semEnvelope
             classe="table table--requests"
             linhas={10}
-            colunas={['Hora', 'Cliente', 'Pedido', 'Rota final', { rotulo: 'Tentativas', num: true }, { rotulo: 'Tokens', num: true }, { rotulo: 'Custo', num: true }, { rotulo: 'Latência', num: true }, 'Status']}
+            colunas={[c.hora, c.cliente, c.pedido, c.rotaFinal, { rotulo: c.tentativas, num: true }, { rotulo: c.tokens, num: true }, { rotulo: c.custo, num: true }, { rotulo: c.latencia, num: true }, c.status]}
             celula={(c) => (c === 1 || c === 3 ? DUAS_LINHAS : c === 8 ? <OssoDeSelo /> : null)}
           />
         </div>

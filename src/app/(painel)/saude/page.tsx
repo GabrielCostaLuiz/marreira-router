@@ -3,15 +3,17 @@ import { Osso } from '@/components/esqueleto';
 import { FaixaDeDisponibilidade, Linhas, type BlocoDeDisponibilidade } from '@/components/graficos';
 import { CabecalhoDaPagina, EsperasDosModelos, EstadoDaConta, EstadoDoCircuito, Lampada, Vazio } from '@/components/pecas';
 import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
-import { daqui, ha, ms, noFuso, pct } from '@/lib/formato';
 import { urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
 import { saudeDasContas } from '@/server/painel/saude-das-contas';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
+import { textosComuns } from '@/i18n/comum';
+import { textosDasContas } from '@/i18n/contas';
 import { textosDasPecas } from '@/i18n/pecas';
-import { textosDe } from '@/i18n/servidor';
+import { textosDaSaude } from '@/i18n/saude';
+import { formatoDoPedido, textosDe } from '@/i18n/servidor';
 import { BotaoReligar } from './religar';
 import { tituloDaTela } from '../titulo';
 
@@ -22,7 +24,14 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 const ORDEM_DA_LEGENDA: BlocoDeDisponibilidade[] = ['ok', 'warn', 'hold', 'down', 'off'];
 
 export default async function Saude({ searchParams }: Props) {
-  const [cabecalhos, pecas] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasPecas)]);
+  const [cabecalhos, pecas, t, comum, { acoes }, { daqui, ha, ms, noFuso, pct }] = await Promise.all([
+    textosDe(textosDosCabecalhos),
+    textosDe(textosDasPecas),
+    textosDe(textosDaSaude),
+    textosDe(textosComuns),
+    textosDe(textosDasContas),
+    formatoDoPedido(),
+  ]);
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
   const params = await searchParams;
@@ -38,34 +47,34 @@ export default async function Saude({ searchParams }: Props) {
       <CabecalhoDaPagina
         {...cabecalhos.saude}
       />
-      <section className="readouts" aria-label="Circuitos e esperas">
+      <section className="readouts" aria-label={t.leituras.rotulo}>
         <div className="readout">
-          <span className="t-label">Circuito fechado</span>
+          <span className="t-label">{t.leituras.fechado.rotulo}</span>
           <span className="readout__value t-go">{s.circuitos.closed ?? 0}</span>
-          <span className="readout__meta">contas com tráfego normal</span>
+          <span className="readout__meta">{t.leituras.fechado.meta}</span>
         </div>
         <div className="readout">
-          <span className="t-label">Meio-aberto</span>
+          <span className="t-label">{t.leituras.meioAberto.rotulo}</span>
           <span className="readout__value t-caution">{s.circuitos.half ?? 0}</span>
-          <span className="readout__meta">a próxima requisição testa a conta</span>
+          <span className="readout__meta">{t.leituras.meioAberto.meta}</span>
         </div>
         <div className="readout">
-          <span className="t-label">Aberto</span>
+          <span className="t-label">{t.leituras.aberto.rotulo}</span>
           <span className="readout__value t-stop">{s.circuitos.open ?? 0}</span>
-          <span className="readout__meta">fora da rota</span>
+          <span className="readout__meta">{t.leituras.aberto.meta}</span>
         </div>
         <div className="readout">
-          <span className="t-label">Em espera</span>
+          <span className="t-label">{t.leituras.emEspera.rotulo}</span>
           <span className="readout__value t-hold">{s.emEspera}</span>
-          <span className="readout__meta">aguardando a cota renovar</span>
+          <span className="readout__meta">{t.leituras.emEspera.meta}</span>
         </div>
       </section>
 
       <section className="card">
         <div className="card__head">
           <div className="card__title">
-            <h2>Contas nas últimas 24 horas</h2>
-            <p>Cada bloco é meia hora, pelas tentativas reais. Passe o mouse para ver o horário.</p>
+            <h2>{t.contas.titulo}</h2>
+            <p>{t.contas.texto}</p>
           </div>
           <div className="legend">
             {ORDEM_DA_LEGENDA.map((b) => (
@@ -81,20 +90,20 @@ export default async function Saude({ searchParams }: Props) {
             <table className="table table--health">
               <thead>
                 <tr>
-                  <th>Conta</th>
-                  <th>Circuito</th>
-                  <th>Últimas 24 h</th>
+                  <th>{t.contas.colunas.conta}</th>
+                  <th>{t.contas.colunas.circuito}</th>
+                  <th>{t.contas.colunas.ultimas24h}</th>
                   <th className="num">p50 / p95</th>
-                  <th className="num">Sucesso</th>
+                  <th className="num">{t.contas.colunas.sucesso}</th>
                   <th>
-                    <span className="sr-only">Ações</span>
+                    <span className="sr-only">{comum.acoes}</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {s.contas.map((c) => {
                   // Conta com erro (401) volta à rota por decisão de quem opera; o rótulo não promete que o circuito vai aguentar.
-                  const religar = c.status === 'paused' ? null : c.status === 'error' ? 'Tentar de novo' : c.circuito !== 'closed' ? 'Fechar circuito' : c.status === 'cooldown' ? 'Tirar da espera' : null;
+                  const religar = c.status === 'paused' ? null : c.status === 'error' ? comum.tentarDeNovo : c.circuito !== 'closed' ? acoes.fecharCircuito : c.status === 'cooldown' ? acoes.tirarDaEspera : null;
                   return (
                     <tr key={c.id}>
                       <td>
@@ -118,10 +127,10 @@ export default async function Saude({ searchParams }: Props) {
                         <EstadoDoCircuito circuito={c.circuito} />
                       </td>
                       <td>
-                        <FaixaDeDisponibilidade blocos={c.blocos} rotulos={rotulosDosBlocos} descricao={`Disponibilidade de ${c.ref} nas últimas 24 horas`} />
+                        <FaixaDeDisponibilidade blocos={c.blocos} rotulos={rotulosDosBlocos} descricao={t.contas.disponibilidade(c.ref)} />
                       </td>
                       <td className="num t-nowrap">{c.p50 !== null ? `${ms(c.p50)} / ${ms(c.p95 ?? c.p50)}` : '—'}</td>
-                      <td className="num" title={`${c.tentativas} tentativa(s) em 24 h`}>
+                      <td className="num" title={t.contas.tentativas(c.tentativas)}>
                         {c.sucesso !== null ? pct(c.sucesso) : '—'}
                       </td>
                       <td className="min">{religar && operar ? <BotaoReligar contaId={c.id} conta={c.ref} rotulo={religar} /> : null}</td>
@@ -133,7 +142,7 @@ export default async function Saude({ searchParams }: Props) {
           </div>
         ) : (
           <div className="card__body">
-            <Vazio icone="activity" titulo="Nenhuma conta" texto="Conecte um provedor para acompanhar a saúde das contas aqui." />
+            <Vazio icone="activity" titulo={t.contas.vazio.titulo} texto={t.contas.vazio.texto} />
           </div>
         )}
       </section>
@@ -142,14 +151,14 @@ export default async function Saude({ searchParams }: Props) {
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Latência · 24 h</h2>
-              <p>Mediana e p95 por hora, das tentativas que deram certo.</p>
+              <h2>{t.latencia.titulo}</h2>
+              <p>{t.latencia.texto}</p>
             </div>
           </div>
           <div className="card__body stack-4">
             <TrocaNaUrl ativo={s.provedorDoGrafico ?? ''}>
               {comTrafego.length > 1 ? (
-                <nav className="chip-list" aria-label="Provedor do gráfico">
+                <nav className="chip-list" aria-label={t.latencia.provedorDoGrafico}>
                   {comTrafego.map((p) => (
                     <LinkDaTroca key={p.id} alvo={p.id} className="chip chip--btn" href={`/saude?provedor=${encodeURIComponent(p.id)}`}>
                       {p.nome}
@@ -166,7 +175,7 @@ export default async function Saude({ searchParams }: Props) {
                   rotulosX={s.latenciaPorHora.map((h) => `${datas.hm(h.inicio).slice(0, 2)}h`)}
                   titulosX={s.latenciaPorHora.map((h) => datas.diaHora(h.inicio))}
                   formatar={(v) => (v ? ms(v) : '0 ms')}
-                  descricao={`Latência mediana e p95 por hora nas últimas 24 horas${s.provedorDoGrafico ? ` (${s.provedores.find((p) => p.id === s.provedorDoGrafico)?.nome})` : ''}`}
+                  descricao={t.latencia.descricao(s.provedorDoGrafico ? (s.provedores.find((p) => p.id === s.provedorDoGrafico)?.nome ?? null) : null)}
                 />
               </CorpoDaTroca>
             </TrocaNaUrl>
@@ -175,8 +184,8 @@ export default async function Saude({ searchParams }: Props) {
         <section className="card">
           <div className="card__head">
             <div className="card__title">
-              <h2>Últimas falhas</h2>
-              <p>Tentativas que não deram certo nas últimas 24 h.</p>
+              <h2>{t.falhas.titulo}</h2>
+              <p>{t.falhas.texto}</p>
             </div>
           </div>
           <div className="card__body">
@@ -187,7 +196,7 @@ export default async function Saude({ searchParams }: Props) {
                     <Lampada tipo={f.status === 429 ? 'hold' : 'stop'} />
                     <div className="grow">
                       <strong className="t-mono">
-                        {f.conta} · {f.status ?? 'sem resposta'}
+                        {f.conta} · {f.status ?? t.falhas.semResposta}
                       </strong>
                       <p className="t-sm t-muted acc-err" title={f.erro ?? undefined}>
                         {f.erro ?? f.modelo}
@@ -204,7 +213,7 @@ export default async function Saude({ searchParams }: Props) {
                 ))}
               </ol>
             ) : (
-              <Vazio icone="check" titulo="Nenhuma falha" texto="Nenhuma tentativa falhou nas últimas 24 horas." />
+              <Vazio icone="check" titulo={t.falhas.vazio.titulo} texto={t.falhas.vazio.texto} />
             )}
           </div>
         </section>
@@ -213,24 +222,21 @@ export default async function Saude({ searchParams }: Props) {
       <section className="card">
         <div className="card__head">
           <div className="card__title">
-            <h2>Como o roteador reage a falhas</h2>
+            <h2>{t.reacao.titulo}</h2>
           </div>
         </div>
         <div className="card__body">
           <dl className="kv">
-            <dt>429 / cota</dt>
-            <dd>
-              A conta entra em espera por no máximo {s.esperaMaximaMin} min, mesmo quando o provedor anuncia dias; a requisição segue na hora para a próxima candidata.
-              A primeira tentativa depois da espera confirma se a cota voltou.
-            </dd>
-            <dt>5xx e tempo esgotado</dt>
-            <dd>Tenta a próxima conta do estágio. Três falhas seguidas na mesma conta abrem o circuito por até {Math.min(s.esperaMaximaMin, 5)} min.</dd>
-            <dt>Circuito aberto</dt>
-            <dd>A conta sai da rota. Passada a espera, fica meio-aberta: volta como última candidata, e a primeira resposta boa fecha o circuito.</dd>
+            <dt>{t.reacao.cota.termo}</dt>
+            <dd>{t.reacao.cota.texto(s.esperaMaximaMin)}</dd>
+            <dt>{t.reacao.erroDoProvedor.termo}</dt>
+            <dd>{t.reacao.erroDoProvedor.texto(Math.min(s.esperaMaximaMin, 5))}</dd>
+            <dt>{t.reacao.circuitoAberto.termo}</dt>
+            <dd>{t.reacao.circuitoAberto.texto}</dd>
             <dt>401</dt>
-            <dd>Depois de o motor tentar renovar o token, a conta fica com erro: precisa de login ou chave nova e não volta sozinha.</dd>
+            <dd>{t.reacao.naoAutorizado}</dd>
             <dt>403</dt>
-            <dd>Só espera ({s.esperaMaximaMin} min): alguns provedores respondem 403 para modelo fora do plano, e a conta continua boa para os outros.</dd>
+            <dd>{t.reacao.proibido(s.esperaMaximaMin)}</dd>
           </dl>
         </div>
       </section>
