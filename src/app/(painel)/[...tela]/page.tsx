@@ -1,24 +1,15 @@
+// Todo endereço do painel que não é de nenhuma página cai aqui e responde 404 DENTRO da casca (o `not-found.tsx` do
+// painel), depois de o layout conferir a sessão. Sem esta rota, o endereço desconhecido sairia pelo `not-found.tsx` da
+// raiz, fora da casca.
+//
+// Já foi a tela provisória ("Esta tela chega na etapa E6"). Com todas as telas prontas, ela respondia 200 a qualquer
+// subcaminho de uma tela que existe (`/pools/qualquer-coisa`), com um aviso que deixou de ser verdade. Não tem
+// `loading.tsx` de propósito: ninguém chega aqui por link, e sem o esqueleto a resposta sai com o status 404.
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { EmConstrucao } from '@/components/em-construcao';
-import { exigirPermissao } from '@/server/auth/sessao';
-import { areaDa, telaDoCaminho } from '../navegacao';
-import { O_QUE_VEM } from '../o-que-vem';
 
-type Parametros = { params: Promise<{ tela: string[] }> };
+export const metadata: Metadata = { title: 'Página não encontrada' };
 
-async function telaDe(params: Parametros['params']) {
-  const tela = telaDoCaminho(`/${(await params).tela.join('/')}`);
-  if (!tela) notFound();
-  return tela;
-}
-
-export async function generateMetadata({ params }: Parametros): Promise<Metadata> {
-  return { title: (await telaDe(params)).rotulo };
-}
-
-export default async function TelaProvisoria({ params }: Parametros) {
-  const tela = await telaDe(params);
-  await exigirPermissao(tela.permissao);
-  return <EmConstrucao area={areaDa(tela)} tela={tela} oQueVem={O_QUE_VEM[tela.id] ?? ''} />;
+export default function EnderecoDesconhecido(): never {
+  notFound();
 }
