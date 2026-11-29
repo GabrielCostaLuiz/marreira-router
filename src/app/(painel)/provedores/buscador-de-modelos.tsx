@@ -10,6 +10,7 @@ import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
 import { tentar } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
 import { FRASE_DO_TESTE_DE_FALA, SEM_TESTE_DE_TRANSCRICAO } from '@/lib/conta-do-teste';
 import { ms, tokens } from '@/lib/formato';
 import type { ModeloEncontrado, ModelosDoProvedor, SituacaoAoVivo, TesteDoModelo } from '@/server/painel/modelos-do-provedor';
@@ -130,14 +131,7 @@ export function SeletorDeConta({
   return (
     <div className="field">
       <label htmlFor={id}>{rotulo}</label>
-      <select id={id} className="select" value={valor} onChange={(e) => aoMudar(e.currentTarget.value)}>
-        {contas.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.ref}
-            {c.status === 'paused' ? ' (pausada)' : c.status === 'error' ? ' (com erro)' : c.status === 'cooldown' ? ' (em espera)' : ''}
-          </option>
-        ))}
-      </select>
+      <Seletor id={id} valor={valor} aoMudar={aoMudar} opcoes={contas.map((c) => ({ valor: c.id, rotulo: `${c.ref}${c.status === 'paused' ? ' (pausada)' : c.status === 'error' ? ' (com erro)' : c.status === 'cooldown' ? ' (em espera)' : ''}` }))} />
     </div>
   );
 }
@@ -343,14 +337,7 @@ export function BuscadorDeModelos({
               </button>
             </div>
             {escopo.tipo === 'todos' && grupos && grupos.length > 1 ? (
-              <select className="select" aria-label="Provedor" value={filtro} onChange={(e) => setFiltro(e.currentTarget.value)}>
-                <option value="">Todos os provedores</option>
-                {grupos.map((g) => (
-                  <option key={g.provedorId} value={g.provedorId}>
-                    {g.nome}
-                  </option>
-                ))}
-              </select>
+              <Seletor rotulo="Provedor" valor={filtro} aoMudar={setFiltro} opcoes={[{ valor: '', rotulo: 'Todos os provedores' }, ...grupos.map((g) => ({ valor: g.provedorId, rotulo: g.nome }))]} />
             ) : null}
           </div>
           <div className="row row-wrap busca-modelos__opcoes">

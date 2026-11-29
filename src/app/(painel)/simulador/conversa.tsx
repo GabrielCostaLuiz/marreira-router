@@ -8,6 +8,9 @@ import { Vazio } from '@/components/pecas';
 import { Rastro } from '@/components/rastro';
 import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { SeletorDeModelo } from '@/components/seletor-de-modelo';
+import type { FontesDeModelo } from '@/components/seletor-lista';
 import { dinheiro, ms, num } from '@/lib/formato';
 import { urlDasRequisicoes } from '@/lib/url';
 import type { RespostaDaConversa } from '@/server/painel/conversa';
@@ -15,7 +18,7 @@ import { acaoConversar } from './acoes';
 
 type Mensagem = { papel: 'user' | 'assistant'; texto: string; erro?: boolean };
 
-type Props = { chaves: Array<{ id: string; nome: string }>; sugestoes: string[]; inicial: { chave: string; modelo: string } };
+type Props = { chaves: Array<{ id: string; nome: string }>; sugestoes: FontesDeModelo; inicial: { chave: string; modelo: string } };
 
 export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
   const { mostrar } = useResultado();
@@ -72,28 +75,8 @@ export function ConversaDeTeste({ chaves, sugestoes, inicial }: Props) {
             <p>Passa pelo roteador de verdade, com a chave escolhida.</p>
           </div>
           <div className="row row-wrap play__alvo">
-            <select className="select select--sm" aria-label="Chave" value={chave} onChange={(e) => setChave(e.currentTarget.value)}>
-              {chaves.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.nome}
-                </option>
-              ))}
-            </select>
-            <input
-              className="input input--sm input--mono"
-              aria-label="Modelo"
-              list="conversa-modelos"
-              value={modelo}
-              onChange={(e) => setModelo(e.currentTarget.value)}
-              placeholder="modelo ou combo"
-              spellCheck={false}
-              autoComplete="off"
-            />
-            <datalist id="conversa-modelos">
-              {sugestoes.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
+            <Seletor tamanho="sm" rotulo="Chave" valor={chave} aoMudar={setChave} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))} />
+            <SeletorDeModelo tamanho="sm" classe="play__modelo" rotulo="Modelo" valor={modelo} aoMudar={setModelo} vazio="modelo ou combo" fontes={sugestoes} />
           </div>
         </div>
         <div className="card__body play__log" ref={registro} aria-live="polite">

@@ -9,6 +9,7 @@ import { Icone } from '@/components/icone';
 import { Selo, Vazio } from '@/components/pecas';
 import { useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
 import { plural } from '@/lib/formato';
 import { TIPO_DE_PROVEDOR } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
@@ -199,13 +200,7 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
                     </div>
                     <div className="field">
                       <label htmlFor="c-formato">Formato</label>
-                      <select className="select" id="c-formato" name="formato" defaultValue="openai-chat">
-                        {FORMATOS.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.rotulo}
-                          </option>
-                        ))}
-                      </select>
+                      <Seletor id="c-formato" name="formato" valorInicial="openai-chat" opcoes={FORMATOS.map((f) => ({ valor: f.id, rotulo: f.rotulo }))} />
                     </div>
                     <div className="field">
                       <label htmlFor="c-url">

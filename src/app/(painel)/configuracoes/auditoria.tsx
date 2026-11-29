@@ -5,6 +5,8 @@ import Form from 'next/form';
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
 import { Cartao, Vazio } from '@/components/pecas';
+import { Seletor } from '@/components/seletor';
+import { opcoesDoMapa, opcoesSimples } from '@/components/seletor-lista';
 import { ASSUNTOS_DA_AUDITORIA, diferencas } from '@/lib/auditoria-texto';
 import { noFuso } from '@/lib/formato';
 import { urlDaAuditoria } from '@/lib/url';
@@ -30,25 +32,11 @@ export async function RegistroDeAuditoria({ filtros, fuso }: { filtros: FiltrosD
         <input type="hidden" name="aba" value="auditoria" />
         <div className="field">
           <label htmlFor="a-assunto">Assunto</label>
-          <select className="select" id="a-assunto" name="assunto" defaultValue={filtros.assunto ?? ''}>
-            <option value="">Tudo</option>
-            {Object.entries(ASSUNTOS_DA_AUDITORIA).map(([id, a]) => (
-              <option key={id} value={id}>
-                {a.rotulo}
-              </option>
-            ))}
-          </select>
+          <Seletor id="a-assunto" name="assunto" valorInicial={filtros.assunto ?? ''} opcoes={[{ valor: '', rotulo: 'Tudo' }, ...opcoesDoMapa(ASSUNTOS_DA_AUDITORIA)]} />
         </div>
         <div className="field">
           <label htmlFor="a-pessoa">Quem</label>
-          <select className="select" id="a-pessoa" name="pessoa" defaultValue={filtros.pessoa ?? ''}>
-            <option value="">Todo mundo</option>
-            {pessoas.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+          <Seletor id="a-pessoa" name="pessoa" valorInicial={filtros.pessoa ?? ''} opcoes={[{ valor: '', rotulo: 'Todo mundo' }, ...opcoesSimples(pessoas)]} />
         </div>
         <button type="submit" className="btn">
           <Icone nome="filter" />

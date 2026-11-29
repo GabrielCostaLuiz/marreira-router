@@ -107,7 +107,9 @@ describe('simulador', () => {
 
   it('exemplos e sugestões saem da configuração de verdade', async () => {
     const d = await dadosDoSimulador();
-    expect(d.sugestoes).toEqual(expect.arrayContaining(['combo-x', 'fa/modelo-a', 'fb/modelo-a@assinatura', 'modelo-a']));
+    expect(d.sugestoes.combos).toContain('combo-x');
+    expect(d.sugestoes.diretos).toEqual(expect.arrayContaining(['fa/modelo-a', 'fb/modelo-a@assinatura']));
+    expect(d.sugestoes.modelos).toContainEqual(expect.objectContaining({ id: 'modelo-a' }));
     expect(d.exemplos.map((e) => e.rotulo)).toEqual(expect.arrayContaining(['Combo combo-x', 'Conta específica', 'Chave revogada']));
     expect(d.padrao?.modelo).toBe('combo-x');
     expect(d.chaves[0]?.status).toBe('active');

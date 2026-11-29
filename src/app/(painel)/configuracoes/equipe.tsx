@@ -8,6 +8,8 @@ import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { opcoesDoMapa } from '@/components/seletor-lista';
 import type { Papel } from '@/generated/prisma/client';
 import { daqui, ha } from '@/lib/formato';
 import type { DadosDaEquipe } from '@/server/painel/equipe';
@@ -108,13 +110,7 @@ export function BotaoConvidar({ papeis, podeConvidar }: { papeis: RotulosDosPape
             </div>
             <div className="field">
               <label htmlFor="cv-papel">Papel</label>
-              <select className="select" id="cv-papel" value={papel} onChange={(e) => setPapel(e.currentTarget.value as PapelDaEquipe)}>
-                {podeConvidar.map((p) => (
-                  <option key={p} value={p}>
-                    {papeis[p].rotulo}
-                  </option>
-                ))}
-              </select>
+              <Seletor id="cv-papel" valor={papel} aoMudar={(v) => setPapel(v as PapelDaEquipe)} opcoes={opcoesDoMapa(papeis, podeConvidar)} />
               <span className="field__hint">{papeis[papel].descricao}</span>
             </div>
           </div>
@@ -196,13 +192,7 @@ export function TabelaDaEquipe({ equipe, papeis, podeConvidar, agora }: { equipe
                 {m.papel === 'owner' || m.voce ? (
                   <span className={m.papel === 'owner' ? 'badge badge--lamp' : 'badge'}>{papeis[m.papel].rotulo}</span>
                 ) : (
-                  <select className="select select--sm" aria-label={`Papel de ${m.nome}`} value={m.papel} onChange={(e) => trocar(m.id, m.nome, e.currentTarget.value as PapelDaEquipe)}>
-                    {podeConvidar.map((p) => (
-                      <option key={p} value={p}>
-                        {papeis[p].rotulo}
-                      </option>
-                    ))}
-                  </select>
+                  <Seletor tamanho="sm" rotulo={`Papel de ${m.nome}`} valor={m.papel} aoMudar={(v) => trocar(m.id, m.nome, v as PapelDaEquipe)} opcoes={opcoesDoMapa(papeis, podeConvidar)} />
                 )}
               </td>
               <td>

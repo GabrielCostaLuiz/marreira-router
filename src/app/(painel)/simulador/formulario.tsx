@@ -7,11 +7,14 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { Icone } from '@/components/icone';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { SeletorDeModelo } from '@/components/seletor-de-modelo';
+import { opcoesSimples, type FontesDeModelo } from '@/components/seletor-lista';
 import { urlDoSimulador, type SimulacaoNaUrl } from '@/lib/url';
 
 type Props = {
   chaves: Array<{ id: string; name: string; status: string }>;
-  sugestoes: string[];
+  sugestoes: FontesDeModelo;
   clientes: string[];
   exemplos: Array<{ rotulo: string; href: string }>;
   valores: Required<SimulacaoNaUrl> | null;
@@ -58,28 +61,13 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
             <label htmlFor="s-chave">
               Chave de API <span className="field__req">*</span>
             </label>
-            <select className="select" id="s-chave" name="chave" required defaultValue={valores?.chave ?? ''}>
-              <option value="" disabled>
-                Escolha uma chave
-              </option>
-              {chaves.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                  {k.status !== 'active' ? ' (revogada)' : ''}
-                </option>
-              ))}
-            </select>
+            <Seletor id="s-chave" name="chave" obrigatorio vazio="Escolha uma chave" valorInicial={valores?.chave ?? ''} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: `${k.name}${k.status !== 'active' ? ' (revogada)' : ''}` }))} />
           </div>
           <div className="field">
             <label htmlFor="s-modelo">
               Modelo pedido <span className="field__req">*</span>
             </label>
-            <input className="input input--mono" id="s-modelo" name="modelo" list="s-modelos" required maxLength={300} defaultValue={valores?.modelo ?? ''} autoComplete="off" spellCheck={false} />
-            <datalist id="s-modelos">
-              {sugestoes.map((x) => (
-                <option key={x} value={x} />
-              ))}
-            </datalist>
+            <SeletorDeModelo id="s-modelo" name="modelo" obrigatorio tamanhoMaximo={300} valorInicial={valores?.modelo ?? ''} fontes={sugestoes} />
             <span className="field__hint">
               Combo, modelo virtual, <code>prefixo/modelo</code> ou com conta: <code>cc/modelo@principal</code>, <code>@{'{'}principal,time-b{'}'}</code>, <code>@tag:time</code>.
             </span>
@@ -87,11 +75,7 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
           <div className="form-grid">
             <div className="field">
               <label htmlFor="s-cliente">Cliente (User-Agent)</label>
-              <select className="select" id="s-cliente" name="cliente" defaultValue={cliente}>
-                {[...new Set([cliente, ...clientes].filter(Boolean))].map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-              </select>
+              <Seletor id="s-cliente" name="cliente" valorInicial={cliente} opcoes={opcoesSimples([...new Set([cliente, ...clientes].filter(Boolean))])} />
             </div>
             <div className="field">
               <label htmlFor="s-tokens">Tokens de entrada</label>

@@ -10,6 +10,7 @@ import { textosDe } from '@/i18n/servidor';
 import { GruposDeFerramentas, LinkDaSkill } from './moldura';
 import { CartaoDaFerramenta } from './perfil';
 import { tituloDaTela } from '../titulo';
+import type { FontesDeModelo } from '@/components/seletor-lista';
 
 export const generateMetadata = tituloDaTela('integrations');
 
@@ -23,7 +24,11 @@ export default async function Integracoes() {
   ]);
   const chaves = linhas.map((k) => ({ id: k.id, nome: k.name, mascara: `${k.prefix}…${k.last4}` }));
   // Combos ativos primeiro (o jeito de chamar com desvio), depois modelos virtuais e o catálogo.
-  const modelos = [...new Set([...foto.combos.filter((c) => c.ativo).map((c) => c.id), ...foto.modelosVirtuais.map((v) => v.id), ...foto.modelos.map((m) => m.id)])];
+  const modelos: FontesDeModelo = {
+    combos: foto.combos.filter((c) => c.ativo).map((c) => c.id),
+    virtuais: foto.modelosVirtuais.map((v) => v.id),
+    modelos: foto.modelos.map((m) => ({ id: m.id, nome: m.nome })),
+  };
   // O terminal padrão segue o sistema de quem abriu o painel; a gaveta deixa trocar.
   const sistema: Sistema = /windows/i.test(doPedido.get('user-agent') ?? '') ? 'powershell' : 'bash';
   const origem = urlPublica();

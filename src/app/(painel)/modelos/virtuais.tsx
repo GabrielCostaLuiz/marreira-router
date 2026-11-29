@@ -9,6 +9,9 @@ import { Icone, type NomeDoIcone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
 import { useResultado } from '@/components/resultado';
+import { Seletor } from '@/components/seletor';
+import { SeletorDeModelo } from '@/components/seletor-de-modelo';
+import { opcoesDoMapa } from '@/components/seletor-lista';
 import { plural } from '@/lib/formato';
 import type { AlvoDoModeloVirtual } from '@/engine/esquemas';
 import type { DadosDosModelosVirtuais } from '@/server/painel/modelos';
@@ -110,12 +113,14 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
             </div>
             <div className="field">
               <label htmlFor={`${rotuloId}-modelo`}>Modelo entregue{soCombos ? '' : <span className="field__req"> *</span>}</label>
-              <input className="input input--mono" id={`${rotuloId}-modelo`} name="modelo" list={`${rotuloId}-modelos`} required={!soCombos} defaultValue={virtual?.modelo ?? ''} placeholder={soCombos ? 'o de cada estágio do combo' : 'claude-opus-5-5'} autoComplete="off" spellCheck={false} />
-              <datalist id={`${rotuloId}-modelos`}>
-                {opcoes.modelos.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
+              <SeletorDeModelo
+                id={`${rotuloId}-modelo`}
+                name="modelo"
+                obrigatorio={!soCombos}
+                valorInicial={virtual?.modelo ?? ''}
+                antes={soCombos ? [{ valor: '', rotulo: 'o de cada estágio do combo' }] : undefined}
+                fontes={{ modelos: opcoes.modelos }}
+              />
               <span className="field__hint">O modelo pedido nos alvos que não são combo.</span>
             </div>
             <div className="field span-2">
@@ -154,32 +159,16 @@ function EditorDoVirtual({ virtual, opcoes, aberto, aoFechar }: { virtual: Virtu
               <p className="t-sm t-faint">Nenhum alvo ainda. Se o primeiro falhar, o pedido segue para o próximo.</p>
             )}
             <div className="row-2 row-wrap">
-              <select
-                className="select"
-                aria-label="Tipo de alvo"
-                value={tipo}
-                onChange={(e) => {
-                  setTipo(e.currentTarget.value as AlvoDoModeloVirtual['type']);
+              <Seletor
+                rotulo="Tipo de alvo"
+                valor={tipo}
+                aoMudar={(v) => {
+                  setTipo(v as AlvoDoModeloVirtual['type']);
                   setEscolha('');
                 }}
-              >
-                {(Object.keys(TIPO) as Array<AlvoDoModeloVirtual['type']>).map((t) => (
-                  <option key={t} value={t}>
-                    {TIPO[t]}
-                  </option>
-                ))}
-              </select>
-              <select className="select grow" aria-label="Alvo" value={escolha || itens[0]?.valor || ''} onChange={(e) => setEscolha(e.currentTarget.value)} disabled={!itens.length}>
-                {itens.length ? (
-                  itens.map((x) => (
-                    <option key={x.valor} value={x.valor}>
-                      {x.rotulo}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">Nada deste tipo ainda</option>
-                )}
-              </select>
+                opcoes={opcoesDoMapa(TIPO)}
+              />
+              <Seletor classe="grow" rotulo="Alvo" valor={escolha || itens[0]?.valor || ''} aoMudar={setEscolha} desabilitado={!itens.length} vazio="Nada deste tipo ainda" opcoes={itens} />
               <button type="button" className="btn" onClick={adicionar} disabled={!itens.length}>
                 <Icone nome="plus" />
                 Adicionar alvo

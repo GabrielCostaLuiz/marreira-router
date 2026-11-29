@@ -175,7 +175,10 @@ a.tab { text-decoration: none; }
 
 /* Conversa de teste (Simulador): chave e modelo no topo do cartão, quebrando linha no celular. */
 .play__alvo { align-items: center; }
-.play__alvo .input { width: 220px; max-width: 100%; }
+/* O campo de modelo tem largura própria: com a do conteúdo, os dois controles cabiam ao lado do título e o espremiam
+   no celular (o views.css dá `width: auto` a todo .select deste cabeçalho, daí a regra do botão). */
+.play .card__head .seletor.play__modelo { width: 220px; max-width: 100%; }
+.play .card__head .seletor.play__modelo .select { width: 100%; }
 .play__input .row { flex-shrink: 0; }
 
 /* Auditoria (Configurações): filtros no topo do cartão, o antes/depois aberto sob o detalhe, paginação no rodapé. */
