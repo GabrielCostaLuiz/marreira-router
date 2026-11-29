@@ -2,16 +2,19 @@
 // Aparece dentro da casca, com o caminho de volta.
 import Link from 'next/link';
 import { Icone } from '@/components/icone';
+import { textosGerais } from '@/i18n/geral';
+import { textosDe } from '@/i18n/servidor';
 
-export default function NaoEncontradaNoPainel() {
+export default async function NaoEncontradaNoPainel() {
+  const t = (await textosDe(textosGerais)).naoEncontrada;
   return (
     <div className="card">
       <div className="empty">
         <Icone nome="search" />
-        <strong>Página não encontrada</strong>
-        <p>Este endereço não existe no painel, ou o seu papel não tem acesso a ele.</p>
+        <strong>{t.titulo}</strong>
+        <p>{t.doPainel}</p>
         <Link className="btn btn--primary" href="/">
-          Ir para a Visão geral
+          {t.irParaAVisaoGeral}
         </Link>
       </div>
     </div>

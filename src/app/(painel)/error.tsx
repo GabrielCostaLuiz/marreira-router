@@ -6,10 +6,13 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { Icone } from '@/components/icone';
+import { useTextos } from '@/i18n/cliente';
+import { textosGerais } from '@/i18n/geral';
 import { registrarErroDaTela } from './erro-da-tela';
 
 export default function ErroDaTela({ error, retry }: { error: unknown; retry: () => void }) {
   const caminho = usePathname();
+  const t = useTextos(textosGerais).erro;
   const erro = error instanceof Error ? error : null;
   const mensagem = erro?.message ?? String(error);
   const pilha = erro?.stack ?? null;
@@ -24,20 +27,20 @@ export default function ErroDaTela({ error, retry }: { error: unknown; retry: ()
     <div className="card" role="alert">
       <div className="empty">
         <Icone nome="alert" />
-        <strong>Algo quebrou nesta tela</strong>
-        <p>O erro foi registrado. O resto do painel continua funcionando: tente de novo ou abra outra tela pelo menu.</p>
+        <strong>{t.naTela}</strong>
+        <p>{t.naTelaTexto}</p>
         {codigo ? (
           <p className="t-xs t-faint">
-            Código do erro: <code>{codigo}</code>
+            {t.codigo} <code>{codigo}</code>
           </p>
         ) : null}
         <div className="row-2 row-wrap">
           <button type="button" className="btn btn--primary" onClick={() => retry()}>
             <Icone nome="refresh" />
-            Tentar de novo
+            {t.tentarDeNovo}
           </button>
           <Link className="btn" href="/">
-            Ir para a Visão geral
+            {t.irParaAVisaoGeral}
           </Link>
         </div>
       </div>

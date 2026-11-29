@@ -7,8 +7,12 @@
 // `loading.tsx` de propósito: ninguém chega aqui por link, e sem o esqueleto a resposta sai com o status 404.
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { textosGerais } from '@/i18n/geral';
+import { textosDe } from '@/i18n/servidor';
 
-export const metadata: Metadata = { title: 'Página não encontrada' };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await textosDe(textosGerais)).naoEncontrada.titulo };
+}
 
 export default function EnderecoDesconhecido(): never {
   notFound();
