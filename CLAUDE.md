@@ -45,7 +45,7 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 
 ## Mapa
 
-- Plano da fase 1 (etapas E0-E8): seção "Etapas da fase 1" do `README.md`.
+- Uso, instalação, endpoints e variáveis: `README.md` (inglês) e `README.pt-BR.md`, sempre os dois juntos.
 - Motor do 9router (cópia, sync, patches, adaptadores, armadilhas do bundler e do uso de tokens): `.claude/rules/upstream.md`.
 - ElevenLabs além da fala e da transcrição do motor (créditos, API nativa, vozes): `.claude/rules/elevenlabs.md`.
 - Cofre de credenciais e chaves de API (hierarquia de chaves, AAD por conta, rotação): `.claude/rules/cofre.md`.
@@ -54,7 +54,7 @@ gera no Prisma 7). Testes `*.server.test.ts` rodam no banco `mrouter_teste` (cri
 - Compressor (política em cadeia, perfis, o que nunca é tocado, economia medida): `.claude/rules/compressao.md`.
 - Login do painel (primeiro acesso, trava, 2FA, papéis, seed de dev): `.claude/rules/login.md`.
 - Importação do 9router (de/para, o que não vem, proteção da rota de envio): `.claude/rules/importar.md`.
-- Produção (imagem, compose, deploy, backup validado e restauração): `.claude/rules/producao.md` + README, "Produção".
+- Produção (imagem, compose, deploy, backup validado e restauração): `.claude/rules/producao.md` + `README.pt-BR.md`, "Produção".
   Publicar passo a passo (portão, medição da troca, conferência): `/deploy` (`.claude/skills/deploy/`).
 - Tarefas de fundo (faxina do registro pela retenção; como entra uma tarefa nova): `.claude/rules/tarefas.md`.
 - Painel (casca, navegação como fonte única, modais, dropdown próprio, CSS do protótipo, como conferir a tela): `.claude/rules/painel.md`.

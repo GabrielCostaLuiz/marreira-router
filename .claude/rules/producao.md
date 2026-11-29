@@ -12,7 +12,7 @@ paths:
 
 # Produção (Docker Compose num VPS)
 
-Como subir, atualizar, fazer backup e restaurar: seção "Produção" do `README.md`. Aqui ficam as decisões.
+Como subir, atualizar, fazer backup e restaurar: seção "Produção" do `README.pt-BR.md` ("Production" no `README.md`). Aqui ficam as decisões.
 
 Onde ESTA instalação roda (servidor, domínio, particularidades): `.claude/rules/producao-local.md`, fora do git. Sem esse
 arquivo, pergunte antes de qualquer comando por SSH.

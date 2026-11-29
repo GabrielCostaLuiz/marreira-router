@@ -9,7 +9,7 @@
 #   MANTER=14 TETO_GB=5 bash scripts/backup.sh   # rotação: no máximo 14 arquivos E no máximo 5 GB
 #
 # O dump traz as credenciais das contas CIFRADAS: restaurar em outro servidor exige a MESMA MR_MASTER_KEY.
-# Restaurar: ver README, "Produção → Restaurar um backup".
+# Restaurar: ver README.pt-BR.md, "Produção".
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
