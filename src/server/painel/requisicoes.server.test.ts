@@ -106,5 +106,7 @@ describe('CSV', () => {
     expect(linhas[0]).toMatch(/^id,quando,cliente,chave,pedido,conta/);
     expect(linhas).toHaveLength(2);
     expect(linhas[1]).toMatch(/^req_desvio,.*,Codex,Notebook,dev-pesado,glm@coding,glm-5,200,2,/);
+    expect(linhas[0]).toMatch(/tokens_escrita_cache,compressao,tokens_economizados,economizado_usd$/);
+    expect(linhas[1]!.split(',')).toHaveLength(linhas[0]!.split(',').length);
   });
 });

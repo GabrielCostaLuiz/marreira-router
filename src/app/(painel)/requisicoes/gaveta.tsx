@@ -10,6 +10,7 @@ import { SeloDeStatus } from '@/components/pecas';
 import { Rastro } from '@/components/rastro';
 import { useFormato, useRotulos, useTextos } from '@/i18n/cliente';
 import { textosComuns } from '@/i18n/comum';
+import { textosDaCompressao } from '@/i18n/compressao';
 import { textosDasRequisicoes } from '@/i18n/requisicoes';
 import type { DetalheDaRequisicao } from '@/server/painel/requisicoes';
 
@@ -82,7 +83,7 @@ export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRe
               <span className="t-faint">{t.gaveta.semUso}</span>
             ) : (
               <>
-                {t.gaveta.tokens(num(r.entrada ?? 0), num(r.saida ?? 0), r.cache ? num(r.cache) : null)}
+                {t.gaveta.tokens(num(r.entrada ?? 0), num(r.saida ?? 0), r.cache ? num(r.cache) : null, r.escritaDeCache ? num(r.escritaDeCache) : null)}
                 {r.estimado ? <span className="t-faint"> · {t.gaveta.estimado}</span> : null}
               </>
             )}
@@ -92,6 +93,14 @@ export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRe
             {r.custoUsd ? dinheiro(r.custoUsd) : t.gaveta.semCusto}
             {r.equivalenteUsd ? <span className="t-faint"> · {t.gaveta.equivalente(dinheiro(r.equivalenteUsd))}</span> : null}
           </dd>
+          {r.compressao ? (
+            <>
+              <dt>{t.gaveta.compressao}</dt>
+              <dd>
+                <Compressao c={r.compressao} />
+              </dd>
+            </>
+          ) : null}
           <dt>{t.gaveta.tempo}</dt>
           <dd>
             {t.gaveta.noTotal(ms(r.latenciaMs))}
@@ -169,4 +178,20 @@ export function GavetaDaRequisicao({ r, fuso, aoFecharIrPara }: { r: DetalheDaRe
       </footer>
     </Dialogo>
   );
+}
+
+/** O que o compressor fez (ou faria) no pedido, e a resposta concisa. */
+function Compressao({ c }: { c: NonNullable<DetalheDaRequisicao['compressao']> }) {
+  const t = useTextos(textosDasRequisicoes).gaveta;
+  const nomes = useTextos(textosDaCompressao);
+  const { num, pct, dinheiro } = useFormato();
+  const perfil = nomes.perfil[c.perfil];
+  const tirados = c.antes - c.depois;
+  const partes: string[] = [];
+  if (c.modo !== 'desligado') {
+    partes.push(tirados ? (c.modo === 'aplicar' ? t.comprimiu : t.observou)(perfil, num(c.antes), num(c.depois), pct((tirados / c.antes) * 100, 1)) : t.nadaAEncolher(perfil));
+    if (tirados && c.tokens) partes.push((c.modo === 'aplicar' ? t.economizou : t.economizaria)(num(c.tokens), c.usd ? dinheiro(c.usd) : null) + (c.estimado ? ` (${t.estimado})` : ''));
+  }
+  if (c.concisa !== 'desligada') partes.push(t.concisa(nomes.concisa[c.concisa]));
+  return <>{partes.join(' · ')}</>;
 }

@@ -99,6 +99,11 @@ export const inicio = {
     custoReal: 'Actual variable cost',
     fontes: { assinatura: 'Subscriptions instead of API', gratis: 'Free accounts', local: 'Local models' },
     sobra: (valor) => `${valor} that never left your pocket.`,
+    compressor: 'Compressor',
+    compressorPoupou: (tokens, usd) => `${tokens} fewer input tokens${usd ? ` (${usd})` : ''}`,
+    compressorPouparia: (tokens, usd) => `observing: ${tokens} tokens would be saved${usd ? ` (${usd})` : ''}`,
+    cache: 'Prompt cache',
+    cacheLido: (lido, gravado) => `${lido} of the input read from cache, ${gravado} written`,
     nota: 'Subscription, free account and local model count as zero variable cost; the value is what the same call would cost through the API.',
   },
 

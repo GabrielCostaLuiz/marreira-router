@@ -111,6 +111,12 @@ export const inicio = {
     custoReal: 'Custo variável real',
     fontes: { assinatura: 'Assinaturas no lugar de API', gratis: 'Contas grátis', local: 'Modelos locais' },
     sobra: (valor: string) => `${valor} que não saíram do bolso.`,
+    /** O compressor: só aparece quando houve o que medir no período. */
+    compressor: 'Compressor',
+    compressorPoupou: (tokens: string, usd: string | null) => `${tokens} tokens de entrada a menos${usd ? ` (${usd})` : ''}`,
+    compressorPouparia: (tokens: string, usd: string | null) => `em observação: ${tokens} tokens sairiam${usd ? ` (${usd})` : ''}`,
+    cache: 'Cache de prompt',
+    cacheLido: (lido: string, gravado: string) => `${lido} da entrada lida do cache, ${gravado} gravada`,
     nota: 'Assinatura, conta grátis e modelo local contam como custo variável zero; o valor é o que custaria a mesma chamada por API.',
   },
 

@@ -57,9 +57,19 @@ export const requisicoes = {
     modeloPedido: 'Requested model',
     seletor: 'selector',
     semUso: 'the provider did not report it',
-    tokens: (entrada, saida, cache) => `${entrada} input${cache ? ` (${cache} cached)` : ''} · ${saida} output`,
+    tokens: (entrada, saida, cache, gravado) => {
+      const doCache = [cache && `${cache} cached`, gravado && `${gravado} written to the cache`].filter(Boolean).join(', ');
+      return `${entrada} input${doCache ? ` (${doCache})` : ''} · ${saida} output`;
+    },
     estimado: 'estimated',
     semCusto: 'No per-use cost (subscription, free or local)',
+    compressao: 'Compression',
+    comprimiu: (perfil, antes, depois, pct) => `${perfil} profile: ${antes} → ${depois} characters (${pct} less)`,
+    observou: (perfil, antes, depois, pct) => `Observing, ${perfil.toLowerCase()} profile: ${antes} → ${depois} characters (${pct} less). The request went out as it came.`,
+    nadaAEncolher: (perfil) => `${perfil} profile: nothing to shrink in this request`,
+    economizou: (tokens, usd) => `≈ ${tokens} fewer input tokens${usd ? ` (${usd})` : ''}`,
+    economizaria: (tokens, usd) => `≈ ${tokens} input tokens would be saved${usd ? ` (${usd})` : ''}`,
+    concisa: (nivel) => `${nivel.toLowerCase()} concise reply`,
     equivalente: (valor) => `API equivalent: ${valor}`,
     tempo: 'Time',
     noTotal: (tempo) => `${tempo} total`,
@@ -96,6 +106,10 @@ export const requisicoes = {
       custo_usd: 'cost_usd',
       latencia_ms: 'latency_ms',
       bloqueio: 'block_reason',
+      tokens_escrita_cache: 'cache_write_tokens',
+      compressao: 'compression',
+      tokens_economizados: 'saved_tokens',
+      economizado_usd: 'saved_usd',
     },
   },
 } satisfies TextosDasRequisicoes;

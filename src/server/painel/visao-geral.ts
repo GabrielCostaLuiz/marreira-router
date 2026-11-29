@@ -19,7 +19,7 @@ export const periodoDaUrl = (v: unknown): Periodo => (typeof v === 'string' && O
 
 const BALDES = 24;
 
-type Totais = { total: bigint; ok: bigint; bloqueadas: bigint; p95: number | null; ttft: number | null; tokens: bigint | null; entrada: bigint | null; cache: bigint | null; custo: string | null; equiv: string | null };
+type Totais = { total: bigint; ok: bigint; bloqueadas: bigint; p95: number | null; ttft: number | null; tokens: bigint | null; entrada: bigint | null; cache: bigint | null; custo: string | null; equiv: string | null; gravado: bigint | null; poupados: bigint | null; poupadosUsd: string | null; observados: string | null; observadosUsd: string | null };
 type Balde = { i: number; total: bigint; ok: bigint; p95: number | null; tokens: bigint | null; custo: string | null };
 
 export type Atencao = { lamp: 'stop' | 'hold' | 'caution' | 'info'; titulo: string; texto: string; href: string; acao: string };
@@ -44,7 +44,12 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
              sum(coalesce("inputTokens", 0)) AS entrada,
              sum(coalesce("cachedTokens", 0)) AS cache,
              sum("costUsd")::text AS custo,
-             sum("equivUsd")::text AS equiv
+             sum("equivUsd")::text AS equiv,
+             sum(coalesce("cacheWriteTokens", 0)) AS gravado,
+             sum(coalesce("savedTokens", 0)) AS poupados,
+             sum("savedEquivUsd")::text AS "poupadosUsd",
+             (sum((compression->>'tokens')::numeric) FILTER (WHERE compression->>'modo' = 'observar'))::text AS observados,
+             (sum((compression->>'usd')::numeric) FILTER (WHERE compression->>'modo' = 'observar'))::text AS "observadosUsd"
       FROM "RequestLog" WHERE at >= ${inicio}`,
     db().$queryRaw<Array<{ total: bigint }>>`SELECT count(*) AS total FROM "RequestLog" WHERE at >= ${anterior} AND at < ${inicio}`,
     db().$queryRaw<Balde[]>`
@@ -154,6 +159,14 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
     primeiroToken: totais?.ttft === null || totais?.ttft === undefined ? null : Number(totais.ttft),
     tokens: n(totais?.tokens),
     cachePct: entrada ? (n(totais?.cache) / entrada) * 100 : null,
+    cacheGravadoPct: entrada ? (n(totais?.gravado) / entrada) * 100 : null,
+    /** Entrada que o compressor tirou (`aplicar`) e a que tiraria (`observar`), em tokens e US$. */
+    compressor: {
+      poupados: n(totais?.poupados),
+      poupadosUsd: n(totais?.poupadosUsd),
+      observados: n(totais?.observados),
+      observadosUsd: n(totais?.observadosUsd),
+    },
     custo: n(totais?.custo),
     equivalente: n(totais?.equiv),
     economia: [

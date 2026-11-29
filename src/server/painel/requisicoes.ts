@@ -1,5 +1,6 @@
 // Registro de requisições no painel: a lista com filtros (todos pela URL, para o link ser compartilhável) e o
 // detalhe com as tentativas e o rastro da decisão. Só metadados: o conteúdo da conversa não é guardado.
+import { esquemaCompressaoDoPedido } from '@/engine/esquemas';
 import { z } from 'zod';
 import type { PassoDoRastro } from '@/engine/tipos';
 import type { Idioma } from '@/i18n/idioma';
@@ -137,7 +138,10 @@ export async function detalheDaRequisicao(id: string) {
     entrada: r.inputTokens,
     saida: r.outputTokens,
     cache: r.cachedTokens,
+    escritaDeCache: r.cacheWriteTokens,
     estimado: r.usageEstimated,
+    /** O que o compressor fez (ou faria) neste pedido. */
+    compressao: esquemaCompressaoDoPedido.safeParse(r.compression).data ?? null,
     custoUsd: num(r.costUsd),
     equivalenteUsd: num(r.equivUsd),
     status: r.status,
@@ -205,6 +209,10 @@ export async function requisicoesEmCsv(f: Filtros, idioma: Idioma): Promise<stri
       num(r.costUsd),
       r.latencyMs,
       r.blockReason,
+      r.cacheWriteTokens,
+      esquemaCompressaoDoPedido.safeParse(r.compression).data?.modo ?? '',
+      r.savedTokens,
+      num(r.savedEquivUsd),
     ]
       .map(celulaCsv)
       .join(','),

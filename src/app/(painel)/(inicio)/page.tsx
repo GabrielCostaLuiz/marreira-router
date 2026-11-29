@@ -227,6 +227,21 @@ export default async function VisaoGeral({ searchParams }: Props) {
                   </div>
                 </div>
                 <BarrasHorizontais itens={r.economia.map((e) => ({ rotulo: t.poupou.fontes[e.fonte], valor: e.valor }))} formatar={dinheiro} cor="var(--series-3)" />
+                {r.compressor.poupados || r.compressor.observados ? (
+                  <dl className="kv">
+                    <dt>{t.poupou.compressor}</dt>
+                    <dd>
+                      {[
+                        r.compressor.poupados ? t.poupou.compressorPoupou(tokens(r.compressor.poupados), r.compressor.poupadosUsd ? dinheiro(r.compressor.poupadosUsd) : null) : null,
+                        r.compressor.observados ? t.poupou.compressorPouparia(tokens(r.compressor.observados), r.compressor.observadosUsd ? dinheiro(r.compressor.observadosUsd) : null) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </dd>
+                    <dt>{t.poupou.cache}</dt>
+                    <dd>{t.poupou.cacheLido(pct(r.cachePct ?? 0), pct(r.cacheGravadoPct ?? 0))}</dd>
+                  </dl>
+                ) : null}
                 <p className="t-xs t-faint">
                   {sobra > 0 ? `${t.poupou.sobra(dinheiro(sobra))} ` : ''}{t.poupou.nota}
                 </p>
