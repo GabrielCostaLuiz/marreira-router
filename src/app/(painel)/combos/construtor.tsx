@@ -3,7 +3,7 @@
 // motivo desce para o próximo. A prévia conta, por estágio, as contas que servem o modelo e as que atendem agora (o
 // mesmo critério do servidor, que recusa estágio sem conta válida).
 import { useRouter } from 'next/navigation';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Interruptor, Lampada, Selo, Vazio } from '@/components/pecas';
@@ -25,9 +25,6 @@ const ALVOS: Array<[Alvo['type'], string]> = [
 ];
 const ATENDENDO = new Set(['ok', 'warn']);
 const PORTOES = Object.keys(PORTAO) as Array<keyof typeof PORTAO>;
-
-let proximaChave = 1;
-const comChave = (e: EstagioDoCombo): Estagio => ({ ...e, chave: proximaChave++ });
 
 export function ConstrutorDeCombo({
   dados,
@@ -68,12 +65,17 @@ export function ConstrutorDeCombo({
     tentativas: 2,
     sticky: true,
   });
-  const [estagios, setEstagios] = useState<Estagio[]>(() => (inicial?.estagios.length ? inicial.estagios : [primeiro()]).map(comChave));
-
-  const mudar = (chave: number, mudanca: (e: Estagio) => Estagio) => setEstagios((atual) => atual.map((e) => (e.chave === chave ? mudanca(e) : e)));
+  // A chave de cada estágio vira `id`, `htmlFor` e `name` dos campos. As iniciais saem da posição (iguais no servidor e
+  // no navegador: um contador de módulo seguia contando entre requisições no servidor e recomeçava do 1 no navegador);
+  // as novas, de um contador desta tela, lido SÓ dentro de evento.
+  const [estagios, setEstagios] = useState<Estagio[]>(() => (inicial?.estagios.length ? inicial.estagios : [primeiro()]).map((e, i) => ({ ...e, chave: i + 1 })));
+  const proximaChave = useRef(estagios.length + 1);
+  const comChave = (e: EstagioDoCombo): Estagio => ({ ...e, chave: proximaChave.current++ });
 
   // `mudanca` roda DEPOIS do evento (o React a guarda e executa no render quando já há atualização pendente): tudo que
   // vem do evento (`ev.currentTarget.value`) precisa ser lido antes, numa constante. Lido lá dentro, é `null`.
+  const mudar = (chave: number, mudanca: (e: Estagio) => Estagio) => setEstagios((atual) => atual.map((e) => (e.chave === chave ? mudanca(e) : e)));
+
   function trocarModelo(e: Estagio, modelo: string): Estagio {
     // Provedor que não serve o modelo novo: passa para o primeiro que serve (como o protótipo).
     if (e.alvo.type === 'provider' && modelo && !serve(e.alvo.id, modelo)) {
@@ -92,14 +94,17 @@ export function ConstrutorDeCombo({
   }
 
   function adicionar() {
+    const novo = comChave({ modelo: '', alvo: { type: 'provider', id: dados.provedores[0]?.id ?? '' }, estrategia: 'priority', avancaEm: ['quota', '5xx', 'timeout'], timeoutS: 60, tentativas: 1, sticky: false });
     setEstagios((atual) => {
       const ultimo = atual[atual.length - 1];
       const ajustados = ultimo && !ultimo.avancaEm.length ? atual.map((e) => (e === ultimo ? { ...e, avancaEm: ['quota', '5xx'] as EstagioDoCombo['avancaEm'] } : e)) : atual;
-      return [
-        ...ajustados,
-        comChave({ modelo: '', alvo: { type: 'provider', id: dados.provedores[0]?.id ?? '' }, estrategia: 'priority', avancaEm: ['quota', '5xx', 'timeout'], timeoutS: 60, tentativas: 1, sticky: false }),
-      ];
+      return [...ajustados, novo];
     });
+  }
+
+  function duplicar(e: Estagio, i: number) {
+    const copia = comChave(e);
+    setEstagios((atual) => [...atual.slice(0, i + 1), copia, ...atual.slice(i + 1)]);
   }
 
   function mover(i: number, d: -1 | 1) {
@@ -225,7 +230,7 @@ export function ConstrutorDeCombo({
                               className="btn btn--ghost btn--icon btn--sm"
                               aria-label={`Duplicar o estágio ${i + 1}`}
                               disabled={estagios.length >= 8}
-                              onClick={() => setEstagios((atual) => [...atual.slice(0, i + 1), comChave(e), ...atual.slice(i + 1)])}
+                              onClick={() => duplicar(e, i)}
                             >
                               <Icone nome="copy" />
                             </button>
