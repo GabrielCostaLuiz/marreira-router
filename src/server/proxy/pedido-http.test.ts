@@ -52,6 +52,7 @@ describe('cabeçalhos e cliente', () => {
   it('nomeDoCliente', () => {
     expect(nomeDoCliente('claude-cli/2.4.1 (external, cli)')).toBe('Claude Code');
     expect(nomeDoCliente('codex_cli_rs/0.80.0')).toBe('Codex');
+    expect(nomeDoCliente('GeminiCLI/0.71.1/gemini-4-neon-high (linux; x64; terminal)')).toBe('Gemini CLI');
     expect(nomeDoCliente('Mozilla/5.0')).toBeNull();
   });
 

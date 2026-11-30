@@ -67,7 +67,8 @@ configuração global nunca é tocada. Na mão, é isto:
 | Claude Code | `ANTHROPIC_BASE_URL=https://router.exemplo.com` | `ANTHROPIC_AUTH_TOKEN=mr_live_…` |
 | Codex CLI | um `model_provider` com `base_url = "https://router.exemplo.com/v1"` e `wire_api = "responses"` | a variável do `env_key` |
 | Cursor, Cline, Roo, Continue, Kilo, SDKs OpenAI | `https://router.exemplo.com/v1` | `mr_live_…` |
-| SDK do Google, Gemini CLI | `https://router.exemplo.com` (sem `/v1`) | `x-goog-api-key: mr_live_…` |
+| Gemini CLI | `GOOGLE_GEMINI_BASE_URL=https://router.exemplo.com`, com `security.auth.selectedType` = `gemini-api-key` no `settings.json` dele (sem isso o `gemini -p` recusa) | `GEMINI_API_KEY=mr_live_…` |
+| SDK do Google | `https://router.exemplo.com` (sem `/v1`) | `x-goog-api-key: mr_live_…` |
 | SDK do ElevenLabs | `https://router.exemplo.com/v1/elevenlabs` | `xi-api-key: mr_live_…` |
 
 ```bash

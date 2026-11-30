@@ -57,6 +57,7 @@ const CLIENTES: Array<[RegExp, string]> = [
   [/roo-?code/i, 'Roo Code'],
   [/kilo/i, 'Kilo Code'],
   [/opencode/i, 'OpenCode'],
+  [/geminicli|gemini-cli/i, 'Gemini CLI'],
   [/continue/i, 'Continue'],
   [/aider/i, 'Aider'],
   [/openai\/js|openai-node/i, 'SDK OpenAI (Node)'],

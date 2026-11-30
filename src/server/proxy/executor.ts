@@ -33,6 +33,7 @@ import {
   juntarSseGemini,
   logParaOMotor,
   pedeJsonSchema,
+  pedidoGeminiParaOMotor,
   motivoDoDestino,
   problemaNoDestino,
   serveOServico,
@@ -239,7 +240,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   const gasto = await gastoDaChave(chave.id, foto.padroes.fuso, agora);
   fases.fechar('budget');
 
-  // Gemini entra como Antigravity: o tradutor dele aceita o corpo Gemini puro e tem ida e volta no motor.
+  // Gemini entra como Antigravity: o tradutor dele tem ida e volta no motor (o envelope é posto a cada tentativa).
   const formato = gemini ? FORMATS.ANTIGRAVITY : (detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI);
   const pedeSchema = pedeJsonSchema(corpo, formato);
   // Nativo: o "modelo" é o recurso da API, com o prefixo do provedor (explícito, o planejador aceita fora da lista).
@@ -624,8 +625,8 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
 
   const conversar = () =>
     handleChatCore({
-      // Gemini: o corpo segue sem `model` (a API do Google recusa campo que não conhece; o modelo vai no modelInfo).
-      body: gemini ? c.corpo : { ...c.corpo, model: `${candidata.upstreamId}/${c.modelo}` },
+      // Gemini: o corpo vai no envelope do Antigravity, sem `model` (o modelo vai no modelInfo).
+      body: gemini ? pedidoGeminiParaOMotor(c.corpo, { upstreamId: candidata.upstreamId, modelo: c.modelo }) : { ...c.corpo, model: `${candidata.upstreamId}/${c.modelo}` },
       modelInfo: { provider: candidata.upstreamId, model: c.modelo },
       credentials,
       log: logParaOMotor,

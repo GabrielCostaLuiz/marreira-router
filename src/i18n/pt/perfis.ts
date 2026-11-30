@@ -30,6 +30,11 @@ export const perfis = {
     criar: (pasta: string) => `Pasta nova em ${pasta}, com um opencode.json só do roteador. A configuração global do OpenCode não é tocada.`,
     abra: 'Abra o OpenCode pelo perfil',
   },
+  geminiCli: {
+    criar: (pasta: string) => `Pasta nova em ${pasta}, com o .gemini/settings.json do perfil (modelo e entrada por chave de API) e a chave num arquivo à parte. O seu ~/.gemini não é tocado.`,
+    abra: 'Abra o Gemini CLI pelo perfil',
+    abrir: (variaveis: string) => `${variaveis} Sem essas variáveis, o Gemini CLI abre como sempre.`,
+  },
   colar: {
     titulo: 'Cole na ferramenta',
     texto: (onde: string | null, mascara: string) => `${onde ? `Onde: ${onde}. ` : ''}A chave é a que você copiou ao criá-la (${mascara}); o painel não mostra o valor de novo.`,

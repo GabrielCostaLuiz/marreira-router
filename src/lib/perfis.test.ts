@@ -21,7 +21,8 @@ describe('perfis isolados', () => {
         const tudo = passosDoPerfil(f.id, { ...base, sistema }, idioma)
           .map((p) => `${p.arquivo ?? ''}\n${p.codigo}`)
           .join('\n');
-        expect(tudo).not.toMatch(/~\/\.claude\b|\\\.claude\\|~\/\.codex\b|\\\.codex\\|\.config\/opencode/);
+        // O `.gemini` DENTRO da pasta do perfil é o do perfil; o proibido é o da pasta pessoal.
+        expect(tudo).not.toMatch(/~\/\.claude\b|\\\.claude\\|~\/\.codex\b|\\\.codex\\|\.config\/opencode|~\/\.gemini\b|\$HOME\\\.gemini\b/);
         expect(tudo).not.toContain(CHAVE);
       }
     }
@@ -51,6 +52,17 @@ describe('perfis isolados', () => {
     expect(abrir?.codigo.split('\n').at(-1)).toBe('codex');
   });
 
+  it('Gemini CLI: pasta pessoal própria, entrada por chave de API explícita e base sem /v1beta', () => {
+    const [criar, abrir] = passosDoPerfil('gemini-cli', base, 'pt-BR');
+    // Sem o tipo explícito, o `gemini -p` recusa a configuração quando o endereço é trocado.
+    expect(criar?.codigo).toContain('"selectedType": "gemini-api-key"');
+    expect(criar?.arquivo).toBe('~/.gabriel/gemini-cli/.gemini/settings.json');
+    expect(abrir?.codigo).toContain('GEMINI_CLI_HOME=~/.gabriel/gemini-cli ');
+    expect(abrir?.codigo).toContain('GOOGLE_GEMINI_BASE_URL=https://router.exemplo.com ');
+    expect(abrir?.codigo).toContain('GEMINI_API_KEY="$(cat ~/.gabriel/gemini-cli/chave.txt)"');
+    expect(abrir?.codigo.split('\n').at(-1)?.trim()).toBe('gemini');
+  });
+
   it('ferramenta de colar: endereço com /v1, a chave só mascarada', () => {
     const [p] = passosDoPerfil('cursor', base, 'pt-BR');
     expect(p?.codigo).toContain('Base URL:  https://router.exemplo.com/v1');
@@ -61,13 +73,13 @@ describe('perfis isolados', () => {
   it.skipIf(!temBash).each(IDIOMAS)('bash: o script cria a pasta, a configuração legível e a chave à parte (%s)', (idioma) => {
     const casa = mkdtempSync(join(tmpdir(), 'mr-perfil-'));
     try {
-      for (const id of ['claude-code', 'codex', 'opencode'] as const) {
+      for (const id of ['claude-code', 'codex', 'opencode', 'gemini-cli'] as const) {
         const [criar] = passosDoPerfil(id, base, idioma);
         const r = spawnSync('bash', ['-c', criar!.codigo], { input: `${CHAVE}\n`, env: { ...process.env, HOME: casa }, encoding: 'utf8' });
         expect(r.status, r.stderr).toBe(0);
         const pasta = join(casa, '.gabriel', id);
         expect(readFileSync(join(pasta, 'chave.txt'), 'utf8')).toBe(CHAVE);
-        const arquivo = { 'claude-code': 'settings.json', codex: 'config.toml', opencode: 'opencode.json' }[id];
+        const arquivo = { 'claude-code': 'settings.json', codex: 'config.toml', opencode: 'opencode.json', 'gemini-cli': '.gemini/settings.json' }[id];
         const texto = readFileSync(join(pasta, arquivo), 'utf8');
         expect(texto).not.toContain(CHAVE);
         if (arquivo.endsWith('.json')) expect(() => JSON.parse(texto)).not.toThrow();
@@ -94,6 +106,15 @@ describe('perfis isolados', () => {
       expect(bytes[0]).not.toBe(0xef);
       expect(JSON.parse(bytes.toString('utf8')).env.ANTHROPIC_MODEL).toBe('dev-pesado');
       expect(readFileSync(join(pasta, 'chave.txt'), 'utf8')).toBe(CHAVE);
+
+      // O Gemini CLI tem o arquivo numa subpasta: o script precisa criá-la.
+      const [criarGemini] = passosDoPerfil('gemini-cli', { ...base, sistema: 'powershell' }, idioma);
+      writeFileSync(arquivo, `﻿${criarGemini!.codigo.replaceAll('$HOME', casa)}`);
+      const g = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', arquivo], { input: `${CHAVE}\n`, encoding: 'utf8' });
+      const pastaDoGemini = join(casa, '.gabriel', 'gemini-cli');
+      expect(existsSync(join(pastaDoGemini, '.gemini', 'settings.json')), g.stderr).toBe(true);
+      expect(JSON.parse(readFileSync(join(pastaDoGemini, '.gemini', 'settings.json'), 'utf8')).model.name).toBe('dev-pesado');
+      expect(readFileSync(join(pastaDoGemini, 'chave.txt'), 'utf8')).toBe(CHAVE);
     } finally {
       rmSync(casa, { recursive: true, force: true });
     }
