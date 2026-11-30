@@ -142,6 +142,7 @@ declare module 'open-sse/providers/capabilities.js' {
   export type CapacidadesDoMotor = { vision: boolean; tools: boolean; reasoning: boolean; contextWindow: number; maxOutput: number; [outra: string]: unknown };
   /** Sempre devolve algo: o que não é conhecido cai no piso (`DEFAULT_CAPABILITIES`, 200 mil de contexto). */
   export function getCapabilitiesForModel(provider: string | null, model: string): CapacidadesDoMotor;
+  export function isGemini4Model(model: string): boolean;
 }
 
 declare module 'open-sse/config/ttsModels.js' {

@@ -1,8 +1,106 @@
-// Resposta no formato Gemini (`/v1beta/models/{modelo}:generateContent` e `:streamGenerateContent`). O pedido Gemini
-// entra no motor do 9router como Antigravity (o tradutor dele aceita o corpo Gemini puro e é o mais completo: thinking,
-// topK, imagem), e a resposta volta em SSE Antigravity, com o objeto dentro de `{"response": …}`. O cliente Gemini
-// (SDK @google/genai, Gemini CLI) espera o objeto sem o envelope: no stream, um `data:` por pedaço; sem stream, um
-// GenerateContentResponse só, juntando os pedaços.
+// Formato Gemini (`/v1beta/models/{modelo}:generateContent` e `:streamGenerateContent`) nos dois sentidos. O pedido
+// entra no motor do 9router como Antigravity (o tradutor dele é o mais completo: thinking, topK, imagem), e a resposta
+// volta em SSE Antigravity, com o objeto dentro de `{"response": …}`. O cliente Gemini (SDK @google/genai, Gemini CLI)
+// espera o objeto sem o envelope: no stream, um `data:` por pedaço; sem stream, um GenerateContentResponse só,
+// juntando os pedaços.
+//
+// Na ida o corpo vai no envelope `{"request": …}`. Numa conta Antigravity a origem e o destino são o mesmo formato, e o
+// motor NÃO traduz: o executor dele lê `body.request` e manda o resto do topo como veio. O que o tradutor arrumaria no
+// caminho (e o executor não arruma) é arrumado aqui.
+import { isGemini4Model } from 'open-sse/providers/capabilities.js';
+import { getTargetFormat } from 'open-sse/services/provider.js';
+import { FORMATS } from 'open-sse/translator/formats.js';
+
+type Objeto = Record<string, unknown>;
+const objeto = (v: unknown): Objeto | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Objeto) : null);
+/** O JSON do Google aceita um item solto onde o campo é lista; o motor só entende a lista. */
+const emLista = (v: unknown): unknown => (v === undefined || Array.isArray(v) ? v : [v]);
+
+/** Onde um JSON schema guarda outros: por nome (`properties`) ou direto (`items`, `anyOf`…). */
+const SCHEMAS_POR_NOME = ['properties', '$defs', 'definitions'];
+const SCHEMAS_DIRETOS = ['items', 'additionalProperties', 'anyOf', 'oneOf', 'allOf', 'prefixItems'];
+
+/**
+ * `OBJECT` → `object`. O SDK do Google manda o tipo em maiúsculas, e a limpeza de schema do motor, que só conhece
+ * minúsculas, apagaria `properties` e `items`. Só a palavra-chave `type`: um campo CHAMADO `type` continua campo.
+ */
+function tiposEmMinusculas(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(tiposEmMinusculas);
+  const original = objeto(schema);
+  if (!original) return schema;
+  const novo: Objeto = { ...original };
+  const minusculo = (t: unknown) => (typeof t === 'string' ? t.toLowerCase() : t);
+  if (novo.type !== undefined) novo.type = Array.isArray(novo.type) ? novo.type.map(minusculo) : minusculo(novo.type);
+  for (const campo of SCHEMAS_POR_NOME) {
+    const porNome = objeto(novo[campo]);
+    if (porNome) novo[campo] = Object.fromEntries(Object.entries(porNome).map(([nome, s]) => [nome, tiposEmMinusculas(s)]));
+  }
+  for (const campo of SCHEMAS_DIRETOS) if (novo[campo] !== undefined) novo[campo] = tiposEmMinusculas(novo[campo]);
+  return novo;
+}
+
+/**
+ * Os parâmetros de uma ferramenta vêm em `parameters` ou em `parametersJsonSchema` (o Gemini CLI usa o segundo em
+ * todas). O motor só lê o primeiro: sem a troca, a ferramenta chegava ao modelo sem nenhum parâmetro.
+ */
+function declaracaoDeFerramenta(declaracao: unknown): unknown {
+  const original = objeto(declaracao);
+  if (!original) return declaracao;
+  const { parametersJsonSchema, ...resto } = original;
+  const parametros = parametersJsonSchema ?? resto.parameters;
+  return parametros === undefined ? resto : { ...resto, parameters: tiposEmMinusculas(parametros) };
+}
+
+/**
+ * O corpo Gemini do cliente como o motor o espera. Devolve objetos novos no que o motor muda por dentro (conteúdos,
+ * instrução de sistema, `generationConfig`): a conta seguinte parte do pedido original.
+ */
+export function pedidoGeminiParaOMotor(corpo: Objeto, destino: { upstreamId: string; modelo: string }): { request: Objeto } {
+  const pedido: Objeto = { ...corpo };
+  // O modelo vem do caminho (vai ao motor no `modelInfo`) e o stream também; a API do Google recusa campo a mais.
+  delete pedido.model;
+  delete pedido.stream;
+  if (pedido.systemInstruction === undefined && pedido.system_instruction !== undefined) {
+    pedido.systemInstruction = pedido.system_instruction;
+    delete pedido.system_instruction;
+  }
+
+  const sistema = objeto(pedido.systemInstruction);
+  const partesDoSistema = emLista(sistema?.parts);
+  if (sistema) pedido.systemInstruction = { ...sistema, ...(Array.isArray(partesDoSistema) ? { parts: partesDoSistema.map((p) => ({ ...objeto(p) })) } : {}) };
+
+  if (pedido.contents !== undefined) {
+    pedido.contents = (emLista(pedido.contents) as unknown[]).map((item) => {
+      const conteudo = objeto(item);
+      if (!conteudo) return item;
+      const parts = emLista(conteudo.parts);
+      // `role` é opcional na API do Google, mas o executor do Antigravity descarta o conteúdo que não o tem.
+      const chamaFerramenta = Array.isArray(parts) && parts.some((p) => objeto(p)?.functionCall);
+      return { ...conteudo, role: conteudo.role || (chamaFerramenta ? 'model' : 'user'), ...(parts === undefined ? {} : { parts }) };
+    });
+  }
+
+  const geracao = objeto(pedido.generationConfig);
+  if (geracao) {
+    const nova: Objeto = { ...geracao };
+    // O Gemini 4 recusa os parâmetros de amostragem. O tradutor do motor os tira; sem tradução, saem aqui.
+    if (isGemini4Model(destino.modelo) && getTargetFormat(destino.upstreamId) === FORMATS.ANTIGRAVITY) {
+      delete nova.temperature;
+      delete nova.topP;
+      delete nova.topK;
+    }
+    pedido.generationConfig = nova;
+  }
+
+  if (Array.isArray(pedido.tools)) {
+    pedido.tools = pedido.tools.map((item) => {
+      const grupo = objeto(item);
+      return grupo && Array.isArray(grupo.functionDeclarations) ? { ...grupo, functionDeclarations: grupo.functionDeclarations.map(declaracaoDeFerramenta) } : item;
+    });
+  }
+
+  return { request: pedido };
+}
 
 type Parte = Record<string, unknown> & { text?: string; thought?: boolean };
 export type PedacoGemini = {
