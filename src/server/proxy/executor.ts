@@ -4,7 +4,7 @@
 // keep-alive, os cabeçalhos X-MR-* e o registro em lote.
 //
 // O que corrige do 9router: pedido sem `stream` responde JSON (lá, SSE); erro de credencial do PROVEDOR não volta
-// como 401 (o Claude Code acharia que a chave do Marreira Router morreu e pediria login); a mensagem de "prompt is
+// como 401 (o Claude Code acharia que a chave do Gabriel Router morreu e pediria login); a mensagem de "prompt is
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
 import { politicaEfetiva } from '@/engine/compressao';
 import type { NivelDaRespostaConcisa, PerfilDeCompressao } from '@/engine/esquemas';
@@ -85,7 +85,7 @@ const MAX_TENTATIVAS = 10;
 /** Sem stream, o motor só devolve quando a geração inteira acabou: o prazo do estágio não pode cortar resposta longa. */
 const PRAZO_MINIMO_SEM_STREAM_S = 300;
 /**
- * Cabeçalhos do cliente que nunca seguem (a chave do Marreira Router, cookies, os nossos X-MR-*). O `x-9router-token-saver`
+ * Cabeçalhos do cliente que nunca seguem (a chave do Gabriel Router, cookies, os nossos X-MR-*). O `x-9router-token-saver`
  * é lido pelo motor e desligaria a resposta concisa por fora da política: quem desliga aqui é o `X-MR-Compress`.
  */
 const CABECALHOS_QUE_NAO_SEGUEM = /^(authorization|x-api-key|x-goog-api-key|xi-api-key|cookie|x-mr-.*|x-9router-token-saver)$/i;

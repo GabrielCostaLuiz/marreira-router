@@ -37,7 +37,7 @@ fi
 
 git init -q -b main
 git add -A
-git commit -q -m "Marreira Router $(grep -m1 '"version"' package.json | cut -d'"' -f4)"
+git commit -q -m "Gabriel Router $(grep -m1 '"version"' package.json | cut -d'"' -f4)"
 cat <<FIM
 
 Retrato pronto em $(pwd): $(git ls-files | wc -l | tr -d ' ') arquivos, 1 commit, nada publicado.

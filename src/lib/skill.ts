@@ -42,10 +42,10 @@ export const ARQUIVO_DA_SKILL = 'SKILL.md';
 export const instalacaoDaSkill = (md: string): Array<{ titulo: string; codigo: string }> => [
   {
     titulo: 'Claude Code · Linux, macOS, Git Bash',
-    codigo: `mkdir -p ~/.claude/skills/marreira-router\ncurl -fsSL '${md}' -o ~/.claude/skills/marreira-router/${ARQUIVO_DA_SKILL}`,
+    codigo: `mkdir -p ~/.claude/skills/gabriel-router\ncurl -fsSL '${md}' -o ~/.claude/skills/gabriel-router/${ARQUIVO_DA_SKILL}`,
   },
   {
     titulo: 'Claude Code · PowerShell',
-    codigo: `New-Item -ItemType Directory -Force "$HOME\\.claude\\skills\\marreira-router" | Out-Null\nInvoke-WebRequest '${md}' -OutFile "$HOME\\.claude\\skills\\marreira-router\\${ARQUIVO_DA_SKILL}"`,
+    codigo: `New-Item -ItemType Directory -Force "$HOME\\.claude\\skills\\gabriel-router" | Out-Null\nInvoke-WebRequest '${md}' -OutFile "$HOME\\.claude\\skills\\gabriel-router\\${ARQUIVO_DA_SKILL}"`,
   },
 ];

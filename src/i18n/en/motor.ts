@@ -54,7 +54,7 @@ export const motor = {
     chaveExpirada: (chave) => `The key "${chave}" has expired.`,
     ipFora: (ip, chave) => `The IP ${ip} is not on the list of the key "${chave}".`,
     ipDesconhecido: (chave) =>
-      `The key "${chave}" only accepts the IPs on its list, and the client IP is unknown: the list only works with Marreira Router behind a trusted proxy (MR_PROXIES_CONFIAVEIS).`,
+      `The key "${chave}" only accepts the IPs on its list, and the client IP is unknown: the list only works with Gabriel Router behind a trusted proxy (MR_PROXIES_CONFIAVEIS).`,
     modeloAusente: 'The request did not set the "model" field.',
     seletorRecusado: (seletor) => `This key does not allow choosing accounts (${seletor}).`,
     modeloForaDaChave: (modelo) => `The key does not allow the model ${modelo}.`,

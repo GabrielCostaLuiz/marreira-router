@@ -8,7 +8,7 @@ describe.each(IDIOMAS)('skill para agentes (%s)', (idioma) => {
   const texto = textoDaSkill('https://roteador.exemplo.com/', idioma);
 
   it('é um SKILL.md: frontmatter com name e description, e o endereço da instância', () => {
-    expect(texto.startsWith('---\nname: marreira-router\ndescription: ')).toBe(true);
+    expect(texto.startsWith('---\nname: gabriel-router\ndescription: ')).toBe(true);
     expect(texto.split('\n---\n')[0]).not.toContain('\n\n');
     expect(texto).toContain('https://roteador.exemplo.com/v1');
     expect(texto).not.toContain('exemplo.com//');

@@ -81,7 +81,7 @@ cat >"$DESTINO/$nome.json" <<JSON
 {
   "formatVersion": 1,
   "generatedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "projectSlug": "marreira-router",
+  "projectSlug": "gabriel-router",
   "appCommit": "$commit",
   "dbType": "postgres",
   "postgresVersion": "$versao_pg",

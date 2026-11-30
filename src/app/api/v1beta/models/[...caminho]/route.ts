@@ -1,5 +1,5 @@
 // POST /v1beta/models/{modelo}:generateContent | :streamGenerateContent | :countTokens (formato Gemini): SDK do Google
-// e Gemini CLI. O modelo vem no caminho; a chave do Marreira Router em `x-goog-api-key`.
+// e Gemini CLI. O modelo vem no caminho; a chave do Gabriel Router em `x-goog-api-key`.
 import { atenderGemini } from '@/server/proxy/gemini';
 
 export const dynamic = 'force-dynamic';

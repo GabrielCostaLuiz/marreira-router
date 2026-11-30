@@ -5,7 +5,7 @@ export const TAMANHO_MINIMO = 12;
 /** A cor de cada nível (0 a 4). O nome de cada um mora no dicionário (`senha.niveis`, em `src/i18n/pt/login.ts`). */
 export const LAMPADA_DO_NIVEL = ['stop', 'stop', 'caution', 'go', 'go'] as const;
 
-const OBVIAS = /^(123456|12345678|senha|password|admin|qwerty|marreira|router)/i;
+const OBVIAS = /^(123456|12345678|senha|password|admin|qwerty|gabriel|marreira|router)/i;
 
 export function nivelDaSenha(senha: string, email = ''): number {
   if (OBVIAS.test(senha)) return 0;

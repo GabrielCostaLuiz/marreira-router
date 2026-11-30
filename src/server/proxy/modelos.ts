@@ -53,6 +53,6 @@ export function respostaDeModelos(modelos: ModeloListado[], formato: 'openai' | 
   const created = Math.floor(criadoEm.getTime() / 1000);
   return {
     object: 'list',
-    data: modelos.map((m) => ({ id: m.id, object: 'model', created, owned_by: 'marreira-router', ...(m.contexto ? { context_length: m.contexto } : {}) })),
+    data: modelos.map((m) => ({ id: m.id, object: 'model', created, owned_by: 'gabriel-router', ...(m.contexto ? { context_length: m.contexto } : {}) })),
   };
 }

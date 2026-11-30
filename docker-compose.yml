@@ -4,7 +4,7 @@
 # Porta alta e só em 127.0.0.1 (não colide com os Postgres dos outros projetos da máquina e não fica exposta na rede).
 # Sem senha de propósito: só escuta em loopback. Credencial de conta (inclusive as importadas de um 9router) fica
 # cifrada com a MR_MASTER_KEY do .env. Produção é outro compose, com senha (docker-compose.prod.yml).
-name: marreira-router
+name: gabriel-router
 
 services:
   postgres:

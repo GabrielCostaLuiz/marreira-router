@@ -57,7 +57,7 @@ export const motor = {
     chaveExpirada: (chave: string) => `A chave "${chave}" expirou.`,
     ipFora: (ip: string, chave: string) => `O IP ${ip} está fora da lista da chave "${chave}".`,
     ipDesconhecido: (chave: string) =>
-      `A chave "${chave}" só aceita os IPs da lista dela, e o IP do cliente é desconhecido: a lista só vale com o Marreira Router atrás de um proxy confiável (MR_PROXIES_CONFIAVEIS).`,
+      `A chave "${chave}" só aceita os IPs da lista dela, e o IP do cliente é desconhecido: a lista só vale com o Gabriel Router atrás de um proxy confiável (MR_PROXIES_CONFIAVEIS).`,
     modeloAusente: 'O pedido não informou o campo "model".',
     seletorRecusado: (seletor: string) => `Esta chave não permite escolher contas (${seletor}).`,
     modeloForaDaChave: (modelo: string) => `A chave não libera o modelo ${modelo}.`,

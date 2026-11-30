@@ -18,8 +18,8 @@ export const geral = {
     codigo: 'Error code:',
     tentarDeNovo: 'Try again',
     irParaAVisaoGeral: 'Go to Overview',
-    tituloDaAba: 'Error · Marreira Router',
-    global: 'Marreira Router could not open',
+    tituloDaAba: 'Error · Gabriel Router',
+    global: 'Gabriel Router could not open',
     globalTexto: 'Something failed before the page loaded. Try again; if it keeps happening, check the server log.',
   },
 } satisfies TextosGerais;

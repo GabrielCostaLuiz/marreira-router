@@ -24,7 +24,7 @@ export const CAMINHOS_MASCARADOS = SEGREDOS.flatMap((nome) => (ehIdentificador(n
 
 export const logger = pino({
   level: nivel(),
-  base: { app: 'marreira-router' },
+  base: { app: 'gabriel-router' },
   // Nunca deixar segredo vazar por descuido.
   redact: { paths: CAMINHOS_MASCARADOS, censor: '****' },
 });

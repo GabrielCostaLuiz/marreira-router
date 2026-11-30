@@ -1,5 +1,5 @@
 // Adaptador de `@/lib/dataDir.js` do 9router: a pasta de dados do motor (catálogo de modelos sobrescrito, runtime de
-// navegador, perfis). É a pasta do MARREIRA ROUTER, nunca a do 9router instalado na máquina (`%APPDATA%\9router` ou
+// navegador, perfis). É a pasta do GABRIEL ROUTER, nunca a do 9router instalado na máquina (`%APPDATA%\9router` ou
 // `~/.9router`): rodando lado a lado, o motor não pode escrever na pasta do outro.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -12,7 +12,7 @@ export default async function LayoutPublico({ children }: { children: ReactNode 
       <header className="publico__topo">
         <Marca />
         <span className="brand-name">
-          <strong>Marreira Router</strong>
+          <strong>Gabriel Router</strong>
           <span>{(await textosDe(textosPublicos)).assinatura}</span>
         </span>
       </header>

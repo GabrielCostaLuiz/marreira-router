@@ -14,7 +14,7 @@ import { Recusa, type Ator } from './acao';
 import { regra } from './validacao';
 
 /** O nome do cliente em Requisições: dá para filtrar e separar o teste do tráfego de verdade. */
-export const AGENTE_DA_CONVERSA = 'marreira-router-painel/conversa-de-teste';
+export const AGENTE_DA_CONVERSA = 'gabriel-router-painel/conversa-de-teste';
 
 export const esquemaConversa = z.object({
   chave: z.string().trim().min(1, regra('escolhaAChave')).max(100),

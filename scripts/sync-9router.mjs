@@ -11,7 +11,7 @@
 // sobrescrito. Depois do sync: revisar o diff e rodar `pnpm test` (a suíte de contrato em `src/upstream/`).
 //
 // Os logotipos dos provedores (`public/providers` do upstream, um arquivo por id do motor) vão para o `public/logos/` do
-// app, e o mapa "id do provedor no Marreira Router → arquivo" é gerado em `src/lib/logos-dos-provedores.json`.
+// app, e o mapa "id do provedor no Gabriel Router → arquivo" é gerado em `src/lib/logos-dos-provedores.json`.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,7 +89,7 @@ function aplicarPatches() {
 }
 
 /**
- * Copia os logotipos e gera o mapa. A chave principal é o PREFIXO (`uiAlias || alias`, o id do provedor no Marreira
+ * Copia os logotipos e gera o mapa. A chave principal é o PREFIXO (`uiAlias || alias`, o id do provedor no Gabriel Router
  * Router, como em `src/upstream/catalogo.ts`); os outros apelidos e os ids sem entrada no registro entram só onde a
  * chave está livre, para o prefixo de um provedor nunca pegar o logotipo de outro.
  */

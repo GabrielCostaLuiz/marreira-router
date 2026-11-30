@@ -37,7 +37,7 @@ export function fluxoDoLogin(upstreamId: string): FluxoDoLogin | null {
 
 /**
  * Para onde o provedor manda o navegador depois do login. Os client ids das assinaturas só aceitam `localhost`: com o
- * painel aberto na própria máquina, o retorno cai na rota `/callback` do Marreira Router e conclui sozinho; com o
+ * painel aberto na própria máquina, o retorno cai na rota `/callback` do Gabriel Router e conclui sozinho; com o
  * painel num servidor, a página não abre e a pessoa cola o endereço (o mesmo jeito do 9router).
  */
 export function retornoDoLogin(upstreamId: string, urlPublica: string): string {

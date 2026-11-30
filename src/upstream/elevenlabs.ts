@@ -1,4 +1,4 @@
-// O que o Marreira Router faz direto na API do ElevenLabs, fora do motor do 9router (que só tem fala e transcrição):
+// O que o Gabriel Router faz direto na API do ElevenLabs, fora do motor do 9router (que só tem fala e transcrição):
 // a cota de créditos da conta e a passagem nativa (`/v1/elevenlabs/*`, qualquer chamada da API oficial). Endereço e
 // cabeçalho vêm do registro do motor (`ttsConfig`), a fonte única; a chave da conta vai só no `xi-api-key`.
 import type { Idioma } from '@/i18n/idioma';

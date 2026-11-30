@@ -1,6 +1,6 @@
 // Rotas do formato Gemini (`/v1beta/models/{modelo}:{método}`): o SDK do Google (@google/genai) e o Gemini CLI com
 // `GOOGLE_GEMINI_BASE_URL` apontando para o roteador. O modelo vem no CAMINHO e pode ter barra (`cc/claude-opus-5-5`
-// chega como `models/cc/claude-opus-5-5:generateContent`); a chave do Marreira Router vai em `x-goog-api-key` (chave na
+// chega como `models/cc/claude-opus-5-5:generateContent`); a chave do Gabriel Router vai em `x-goog-api-key` (chave na
 // URL, `?key=`, não é aceita: ficaria no log de qualquer proxy no caminho).
 import { textosDoProxy } from '@/i18n/proxy';
 import { idiomaDaInstancia } from '@/server/foto';

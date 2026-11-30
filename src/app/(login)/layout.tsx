@@ -19,7 +19,7 @@ export default async function LayoutDeEntrada({ children }: { children: ReactNod
         <div className="auth__brand">
           <Marca />
           <span className="brand-name">
-            <strong>Marreira Router</strong>
+            <strong>Gabriel Router</strong>
             <span>{t.lema}</span>
           </span>
         </div>

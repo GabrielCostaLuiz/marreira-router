@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploy do Marreira Router num VPS com Docker Compose, num comando só:
-#   ssh -p <porta> <usuario>@<host> "bash /srv/marreira-router/scripts/deploy.sh"
+# Deploy do Gabriel Router num VPS com Docker Compose, num comando só:
+#   ssh -p <porta> <usuario>@<host> "bash /srv/gabriel-router/scripts/deploy.sh"
 #
 # Idempotente. O servidor nunca recebe arquivo do PC: o código vem do git. Passos:
 #   1. git fetch + reset para origin/$BRANCH (.env.prod, backups e volumes ficam: estão fora do git);
@@ -15,12 +15,13 @@
 # antiga sai (termina os streams em curso; conexão nova cai na ponte), a nova sobe no lugar dela, e só então a ponte
 # sai. Sem o edge (proxy reverso pela porta do host), o passo 5 troca direto, com a queda de alguns segundos.
 #
-# Variáveis: BRANCH (main), ENV_FILE (.env.prod), APP_DIR (a pasta do repositório), SEM_GIT=1 (pula o passo 1:
-# só para testar uma cópia local sem remoto), MR_SEM_PODA=1 (no fim, não poda imagem órfã nem cache de build da máquina).
+# Variáveis: BRANCH (gabriel-router), ENV_FILE (.env.prod), APP_DIR (a pasta do repositório), SEM_GIT=1 (pula o passo 1:
+# só para testar uma cópia local sem remoto), MR_SEM_PODA=0 (no fim, poda imagem órfã e cache de build
+# da máquina INTEIRA; desligado por padrão, porque o servidor pode ter projetos de outras pessoas).
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-BRANCH="${BRANCH:-main}"
+BRANCH="${BRANCH:-gabriel-router}"
 cd "$APP_DIR"
 export ENV_FILE="${ENV_FILE:-.env.prod}"
 
@@ -105,7 +106,7 @@ for _ in $(seq 1 45); do
       echo "  Vale até criar o proprietário; um reinício da app gera outro."
     fi
     # Imagens antigas sem nome e cache de build de mais de 7 dias: o disco do VPS não cresce a cada deploy.
-    if [[ "${MR_SEM_PODA:-0}" != 1 ]]; then
+    if [[ "${MR_SEM_PODA:-1}" == 0 ]]; then
       docker image prune -f >/dev/null 2>&1 || true
       docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
     fi

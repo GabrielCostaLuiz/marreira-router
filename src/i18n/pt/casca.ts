@@ -29,7 +29,7 @@ export const casca = {
 
   trilho: {
     rotulo: 'Áreas do painel',
-    marca: 'Marreira Router, visão geral',
+    marca: 'Gabriel Router, visão geral',
     dicaDaArea: (grupo: string, descricao: string) => `${grupo}: ${descricao}`,
     usarTemaClaro: 'Usar tema claro',
     usarTemaEscuro: 'Usar tema escuro',

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
-const ESTILO = readFileSync(join(SRC, 'app/estilos/marreira.css'), 'utf8');
+const ESTILO = readFileSync(join(SRC, 'app/estilos/gabriel.css'), 'utf8');
 
 /** As classes de fieldset com `margin-bottom` no legend, lidas do CSS. */
 const COM_DISTANCIA = [...ESTILO.matchAll(/\.([\w-]+) > legend \{[^}]*margin-bottom/g)].map((m) => m[1]!);

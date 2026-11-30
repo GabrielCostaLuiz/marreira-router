@@ -16,15 +16,15 @@ export const proxy = {
   },
 
   erros: {
-    faltaChave: (onde: string) => `Falta a chave de API do Marreira Router (${onde}).`,
+    faltaChave: (onde: string) => `Falta a chave de API do Gabriel Router (${onde}).`,
     ondeVaiAChave: {
       gemini: 'cabeçalho x-goog-api-key',
       elevenlabs: 'cabeçalho xi-api-key, como o SDK do ElevenLabs manda, ou Authorization: Bearer',
       padrao: 'Authorization: Bearer mr_live_… ou x-api-key',
     },
     chaveInvalida: 'Chave de API inválida.',
-    semChaveValida: 'Falta uma chave de API válida do Marreira Router (Authorization: Bearer mr_live_…, x-api-key ou xi-api-key).',
-    semChaveValidaGemini: 'Falta uma chave de API válida do Marreira Router (cabeçalho x-goog-api-key).',
+    semChaveValida: 'Falta uma chave de API válida do Gabriel Router (Authorization: Bearer mr_live_…, x-api-key ou xi-api-key).',
+    semChaveValidaGemini: 'Falta uma chave de API válida do Gabriel Router (cabeçalho x-goog-api-key).',
     corpoGrande: (mb: number) => `O corpo do pedido passa de ${mb} MB, o teto de um pedido em JSON.`,
     audioGrande: (mb: number) => `O arquivo passa de ${mb} MB, o teto da transcrição.`,
     corpoInvalido: 'O corpo do pedido precisa ser um objeto JSON.',
@@ -36,7 +36,7 @@ export const proxy = {
       rpm: (max: number) => `limite de ${max} requisições por minuto da chave`,
       tpm: (max: number) => `limite de ${max} tokens por minuto da chave`,
     },
-    interno: 'Falha interna do Marreira Router ao atender o pedido.',
+    interno: 'Falha interna do Gabriel Router ao atender o pedido.',
     clienteDesistiu: 'O cliente fechou a conexão antes da resposta.',
     nenhumaConta: 'Nenhuma conta disponível.',
     nenhumaAtendeu: (tentativas: number, conta: string, status: string, mensagem: string) =>

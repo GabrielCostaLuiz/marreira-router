@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Imagem de produção do Marreira Router: Next.js standalone em Node 24, usuário não-root.
+# Imagem de produção do Gabriel Router: Next.js standalone em Node 24, usuário não-root.
 #
 #   deps      → pnpm install (lockfile congelado)
 #   build     → prisma generate + next build (webpack)

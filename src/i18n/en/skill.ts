@@ -19,11 +19,11 @@ const ERROS: string[][] = [
 
 export const skill = {
   documento: ({ host, base, v1, tabela, bloco, rotas, seletor, cabecalhos, perfil, colar }) => `---
-name: marreira-router
-description: How to use the Marreira Router at ${host} (AI router compatible with OpenAI, Anthropic and Gemini, over many accounts from many providers). Use it when pointing Claude Code, Codex, OpenCode, Cursor, Cline or an SDK at this router; when choosing a model, combo or account; when reading the X-MR-* headers; and when making sense of an error it returned.
+name: gabriel-router
+description: How to use the Gabriel Router at ${host} (AI router compatible with OpenAI, Anthropic and Gemini, over many accounts from many providers). Use it when pointing Claude Code, Codex, OpenCode, Cursor, Cline or an SDK at this router; when choosing a model, combo or account; when reading the X-MR-* headers; and when making sense of an error it returned.
 ---
 
-# Marreira Router at ${host}
+# Gabriel Router at ${host}
 
 A single endpoint that speaks the OpenAI, Anthropic and Gemini formats and decides, on every request, which account of
 which provider serves it (subscription, API key, local server), moving to another account by itself when one fails. To
@@ -101,7 +101,7 @@ ${tabela(['HTTP', 'Code', 'What to do'], ERROS)}
 
 ## Pointing the tools here
 
-Isolated profiles: each tool opens from its own folder under \`~/.marreira/\`, with the key in a separate file. Without
+Isolated profiles: each tool opens from its own folder under \`~/.gabriel/\`, with the key in a separate file. Without
 the profile variable, the tool opens as usual. Replace \`cc/claude-sonnet-5-5\` with an id from \`GET /v1/models\`.
 
 ### Claude Code

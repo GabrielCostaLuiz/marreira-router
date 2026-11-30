@@ -1,4 +1,4 @@
-// Suíte de CONTRATO do motor do 9router: o que o executor do Marreira Router assume que o motor faz. Roda contra um
+// Suíte de CONTRATO do motor do 9router: o que o executor do Gabriel Router assume que o motor faz. Roda contra um
 // provedor de mentira local (sem conta real). Depois de um `scripts/sync-9router.mjs`, se algo aqui quebrar, o motor
 // novo mudou de comportamento: decidir se adapta a fachada ou se segura o sync.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

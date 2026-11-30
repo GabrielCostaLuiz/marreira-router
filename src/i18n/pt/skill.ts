@@ -42,11 +42,11 @@ const ERROS: string[][] = [
 
 export const skill = {
   documento: ({ host, base, v1, tabela, bloco, rotas, seletor, cabecalhos, perfil, colar }: DadosDaSkill) => `---
-name: marreira-router
-description: Como usar o Marreira Router em ${host} (roteador de IA compatível com OpenAI, Anthropic e Gemini, sobre várias contas de vários provedores). Use ao apontar Claude Code, Codex, OpenCode, Cursor, Cline ou um SDK para este roteador; ao escolher modelo, combo ou conta; ao ler os cabeçalhos X-MR-*; e ao entender um erro que ele devolveu.
+name: gabriel-router
+description: Como usar o Gabriel Router em ${host} (roteador de IA compatível com OpenAI, Anthropic e Gemini, sobre várias contas de vários provedores). Use ao apontar Claude Code, Codex, OpenCode, Cursor, Cline ou um SDK para este roteador; ao escolher modelo, combo ou conta; ao ler os cabeçalhos X-MR-*; e ao entender um erro que ele devolveu.
 ---
 
-# Marreira Router em ${host}
+# Gabriel Router em ${host}
 
 Um endpoint só, que fala os formatos da OpenAI, da Anthropic e do Gemini e escolhe, a cada pedido, qual conta de qual
 provedor atende (assinatura, chave de API, servidor local), trocando de conta sozinho quando uma falha. Para o seu
@@ -123,7 +123,7 @@ ${tabela(['HTTP', 'Código', 'O que fazer'], ERROS)}
 
 ## Apontar as ferramentas
 
-Perfis isolados: cada ferramenta abre por uma pasta própria em \`~/.marreira/\`, com a chave num arquivo à parte. Sem a
+Perfis isolados: cada ferramenta abre por uma pasta própria em \`~/.gabriel/\`, com a chave num arquivo à parte. Sem a
 variável do perfil, a ferramenta abre como sempre. Troque \`cc/claude-sonnet-5-5\` por um id de \`GET /v1/models\`.
 
 ### Claude Code

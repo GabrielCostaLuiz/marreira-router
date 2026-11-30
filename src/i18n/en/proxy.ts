@@ -21,15 +21,15 @@ export const proxy = {
   },
 
   erros: {
-    faltaChave: (onde) => `The Marreira Router API key is missing (${onde}).`,
+    faltaChave: (onde) => `The Gabriel Router API key is missing (${onde}).`,
     ondeVaiAChave: {
       gemini: 'x-goog-api-key header',
       elevenlabs: 'xi-api-key header, as the ElevenLabs SDK sends it, or Authorization: Bearer',
       padrao: 'Authorization: Bearer mr_live_… or x-api-key',
     },
     chaveInvalida: 'Invalid API key.',
-    semChaveValida: 'A valid Marreira Router API key is missing (Authorization: Bearer mr_live_…, x-api-key or xi-api-key).',
-    semChaveValidaGemini: 'A valid Marreira Router API key is missing (x-goog-api-key header).',
+    semChaveValida: 'A valid Gabriel Router API key is missing (Authorization: Bearer mr_live_…, x-api-key or xi-api-key).',
+    semChaveValidaGemini: 'A valid Gabriel Router API key is missing (x-goog-api-key header).',
     corpoGrande: (mb) => `The request body is over ${mb} MB, the cap for a JSON request.`,
     audioGrande: (mb) => `The file is over ${mb} MB, the cap for transcription.`,
     corpoInvalido: 'The request body must be a JSON object.',
@@ -41,7 +41,7 @@ export const proxy = {
       rpm: (max) => `limit of ${max} requests per minute`,
       tpm: (max) => `limit of ${max} tokens per minute`,
     },
-    interno: 'Marreira Router internal failure while serving the request.',
+    interno: 'Gabriel Router internal failure while serving the request.',
     clienteDesistiu: 'The client closed the connection before the response.',
     nenhumaConta: 'No account available.',
     nenhumaAtendeu: (tentativas, conta, status, mensagem) =>

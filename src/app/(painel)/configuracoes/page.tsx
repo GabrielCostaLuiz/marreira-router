@@ -66,7 +66,7 @@ export default async function Configuracoes({ searchParams }: Props) {
             <Cartao titulo={t.sobre.titulo}>
               <dl className="kv">
                 <dt>{t.sobre.versao}</dt>
-                <dd>Marreira Router {pacote.version}</dd>
+                <dd>Gabriel Router {pacote.version}</dd>
                 <dt>{t.sobre.noAr}</dt>
                 <dd title={new Date(agora - noAr).toISOString()}>{formato.duracao(noAr)}</dd>
                 <dt>{t.sobre.dados}</dt>

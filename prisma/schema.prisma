@@ -1,4 +1,4 @@
-// Modelo de dados do Marreira Router. Fonte do desenho: `js/data/seed.js` do protótipo (Prototipos/marreira-router).
+// Modelo de dados do Gabriel Router. Fonte do desenho: `js/data/seed.js` do protótipo (Prototipos/gabriel-router).
 // Prisma 7: a URL do banco vem do `prisma.config.ts`.
 //
 // Colunas `Json` têm forma validada por Zod em `src/engine/esquemas.ts` (fonte única, usada pelo motor e pelo

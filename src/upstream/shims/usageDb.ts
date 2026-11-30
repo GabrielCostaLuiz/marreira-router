@@ -2,7 +2,7 @@
 // No 9router isso grava no SQLite dele; aqui só entrega à tentativa em andamento (ver `../contexto.ts`). Quem grava no
 // banco é o executor do proxy, que já sabe chave, conta, estágio e rastro.
 //
-// O detalhe do 9router traz o corpo do pedido e da resposta: é DESCARTADO aqui de propósito (por padrão o Marreira
+// O detalhe do 9router traz o corpo do pedido e da resposta: é DESCARTADO aqui de propósito (por padrão o Gabriel Router
 // Router guarda só metadados, nunca o conteúdo das conversas).
 import { lerUso, tentativaAtual } from '../contexto';
 

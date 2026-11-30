@@ -26,7 +26,7 @@ const st = () => `st-${logins}`;
 
 const dono: Ator = { id: 'dono', nome: 'Paulo', email: 'dono@exemplo.com', papel: 'owner', doisFatores: true, ip: '127.0.0.1' };
 const outro: Ator = { ...dono, id: 'outro', nome: 'Ana' };
-const tokens = { accessToken: 'at-1', refreshToken: 'rt-1', expiresIn: 3600, email: 'paulo.marreira@exemplo.com' };
+const tokens = { accessToken: 'at-1', refreshToken: 'rt-1', expiresIn: 3600, email: 'pessoa.teste@exemplo.com' };
 
 beforeAll(async () => {
   await db().$executeRawUnsafe('TRUNCATE "Account", "DataKey", "Provider", "AuditLog" RESTART IDENTITY CASCADE');
@@ -68,12 +68,12 @@ describe('login pelo navegador', () => {
     const inicio = await comecarLogin('claude', { tipo: 'nova', alias: '', rotulo: '' }, dono);
     expect(inicio).toMatchObject({ fluxo: 'navegador', retorno: 'http://localhost:20140/callback', voltaSozinho: true });
     const feito = await concluirComEndereco(inicio.id, `http://localhost:20140/callback?code=cod&state=${st()}`, dono);
-    expect(feito).toMatchObject({ provedorId: 'cc', ref: 'cc@paulo-marreira', nova: true });
+    expect(feito).toMatchObject({ provedorId: 'cc', ref: 'cc@pessoa-teste', nova: true });
     expect(motor.trocarCodigoPorToken).toHaveBeenCalledWith('claude', 'cod', { state: st(), codeVerifier: 'cv-1', retorno: 'http://localhost:20140/callback' });
     const { conta, credencial } = await credencialGravada(feito.contaId);
     expect(credencial).toMatchObject({ accessToken: 'at-1', refreshToken: 'rt-1', authType: 'oauth' });
     expect(credencial).not.toHaveProperty('expiresIn');
-    expect(conta.email).toBe('paulo.marreira@exemplo.com');
+    expect(conta.email).toBe('pessoa.teste@exemplo.com');
     expect(conta.tokenExpiresAt?.getTime()).toBeGreaterThan(Date.now() + 3_500_000);
   });
 
@@ -105,7 +105,7 @@ describe('login pelo navegador', () => {
   });
 
   it('apelido repetido ganha sufixo em vez de falhar', async () => {
-    for (const esperado of ['cc@paulo-marreira', 'cc@paulo-marreira-2']) {
+    for (const esperado of ['cc@pessoa-teste', 'cc@pessoa-teste-2']) {
       const inicio = await comecarLogin('claude', { tipo: 'nova', alias: '', rotulo: '' }, dono);
       await expect(concluirComEndereco(inicio.id, `cod#${st()}`, dono)).resolves.toMatchObject({ ref: esperado });
     }

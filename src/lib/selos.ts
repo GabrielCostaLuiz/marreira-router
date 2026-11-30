@@ -1,4 +1,4 @@
-// Selo visual de cada provedor (sigla e cor do `MR.reg.catalog` do protótipo). Chave = id do provedor no Marreira
+// Selo visual de cada provedor (sigla e cor do `MR.reg.catalog` do protótipo). Chave = id do provedor no Gabriel Router
 // Router (o alias do 9router). Provedor fora da lista (compatível criado pela pessoa) ganha sigla do id e cor neutra.
 // O logotipo vem do 9router: `public/logos/` e o mapa `logos-dos-provedores.json` são gerados pelo
 // `scripts/sync-9router.mjs` (não editar à mão). Sem logotipo, fica a sigla.
@@ -43,7 +43,7 @@ const CATALOGO: Record<string, [sigla: string, cor: string]> = {
 
 const ARQUIVOS: Record<string, string | undefined> = LOGOS;
 
-/** Caminho do logotipo de um provedor pelo id dele no Marreira Router (o prefixo do 9router), ou null. */
+/** Caminho do logotipo de um provedor pelo id dele no Gabriel Router (o prefixo do 9router), ou null. */
 export function logoDoProvedor(id: string): string | null {
   const arquivo = Object.hasOwn(ARQUIVOS, id) ? ARQUIVOS[id] : undefined;
   return arquivo ? `/logos/${arquivo}` : null;

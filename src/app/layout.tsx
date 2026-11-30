@@ -11,14 +11,14 @@ import { COOKIE_DO_TEMA, temaValido } from '@/lib/tema';
 import './estilos/tokens.css';
 import './estilos/base.css';
 import './estilos/components.css';
-import './estilos/marreira.css';
+import './estilos/gabriel.css';
 
 const ICONE =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230e1316'/%3E%3Cpath d='M3 16h8c4.5 0 6.5-8 11.5-8H29' stroke='%232cc4b2' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Cpath d='M11 16c4.5 0 6.5 8 11.5 8H29' stroke='%235d6b73' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='11' cy='16' r='3.8' fill='%232cc4b2'/%3E%3C/svg%3E";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: { default: 'Marreira Router', template: '%s · Marreira Router' },
+    title: { default: 'Gabriel Router', template: '%s · Gabriel Router' },
     description: (await textosDe(textosGerais)).descricao,
     icons: { icon: ICONE },
     robots: { index: false, follow: false },

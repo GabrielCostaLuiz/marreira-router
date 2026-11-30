@@ -1,4 +1,4 @@
-# Marreira Router
+# Gabriel Router
 
 [English](README.md) · **Português (Brasil)**
 
@@ -40,8 +40,8 @@ estágios, chaves com escopo por conta e o rastro de cada decisão.
 Precisa de Docker com Compose v2. Num servidor ou na sua máquina (no Windows, pelo Git Bash ou WSL):
 
 ```bash
-git clone https://github.com/marreiradigital/marreira-router.git
-cd marreira-router
+git clone -b gabriel-router https://github.com/GabrielCostaLuiz/marreira-router.git gabriel-router
+cd gabriel-router
 bash scripts/instalar.sh
 ```
 
@@ -59,7 +59,7 @@ Importar), **Chaves de API** (crie uma chave) e **Integrações** (o perfil pron
 
 ## Conectar suas ferramentas
 
-A tela **Integrações** gera um perfil isolado para cada ferramenta (pasta própria em `~/.marreira/<ferramenta>`): a sua
+A tela **Integrações** gera um perfil isolado para cada ferramenta (pasta própria em `~/.gabriel/<ferramenta>`): a sua
 configuração global nunca é tocada. Na mão, é isto:
 
 | Ferramenta | Endereço | Chave |
@@ -231,7 +231,7 @@ versão nova sobe antes como ponte, com o mesmo nome, e sai depois da troca). Do
 **Atualizar** (um comando, do seu PC):
 
 ```bash
-ssh -p <porta> <usuario>@<host> "bash /srv/marreira-router/scripts/deploy.sh"
+ssh -p <porta> <usuario>@<host> "bash /srv/gabriel-router/scripts/deploy.sh"
 ```
 
 Ele faz `git fetch` + `git reset --hard origin/main` (mudança local no código do servidor se perde; `.env.prod`, backups e
@@ -243,7 +243,7 @@ fim, poda imagens órfãs e cache de build com mais de 7 dias.
 repositório, marque a tentativa como desfeita e rode o deploy de novo. O backup validado dessa execução está em `backups/`.
 
 ```bash
-cd /srv/marreira-router
+cd /srv/gabriel-router
 export ENV_FILE=.env.prod; source scripts/compose.sh
 dc --profile ferramentas run --rm migrar \
   ./node_modules/.bin/prisma migrate resolve --rolled-back <nome_da_migracao>
@@ -252,7 +252,7 @@ dc --profile ferramentas run --rm migrar \
 **Backup:** o deploy faz um antes de migrar. Para o diário, um cron no servidor:
 
 ```bash
-0 7 * * * cd /srv/marreira-router && bash scripts/backup.sh >> backups/backup.log 2>&1
+0 7 * * * cd /srv/gabriel-router && bash scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
 Cada backup é restaurado num banco descartável e conferido tabela a tabela antes de entrar na pasta `backups/`, com um
@@ -262,7 +262,7 @@ contas cifradas: **sem a mesma `MR_MASTER_KEY` elas não abrem**. Copiar para fo
 **Restaurar um backup** (troca o banco inteiro pelo do arquivo):
 
 ```bash
-cd /srv/marreira-router
+cd /srv/gabriel-router
 export ENV_FILE=.env.prod; source scripts/compose.sh  # o `dc` dos scripts, com os extras do MR_COMPOSE_EXTRA
 bash scripts/backup.sh                       # rede de segurança: o estado de agora, validado
 dc stop app
@@ -306,6 +306,8 @@ relatar uma falha, veja o [SECURITY.md](SECURITY.md).
 que você conecta, e as consequências de usá-la aqui, é com você.
 
 ## Licença
+
+O Gabriel Router é um fork do [Marreira Router](https://github.com/marreiradigital/marreira-router), de Paulo Marreira.
 
 [MIT](LICENSE) © Paulo Marreira. O código em `vendor/9router/` é do 9router (© decolua, MIT); ver
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,19 @@
+# Tetos de recursos, para um servidor compartilhado. Ligue no .env.prod:
+#   MR_COMPOSE_EXTRA=docker-compose.limites.yml
+# Ajuste ali mesmo: MR_MEMORIA, MR_CPUS, MR_MEMORIA_BANCO e MR_CPUS_BANCO.
+x-log: &log
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  app:
+    mem_limit: ${MR_MEMORIA:-768m}
+    cpus: ${MR_CPUS:-1}
+    logging: *log
+
+  postgres:
+    mem_limit: ${MR_MEMORIA_BANCO:-384m}
+    cpus: ${MR_CPUS_BANCO:-0.5}
+    logging: *log

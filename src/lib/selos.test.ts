@@ -1,5 +1,5 @@
 // Logotipos dos provedores: o mapa gerado pelo `scripts/sync-9router.mjs` aponta para arquivos que existem, e cada
-// provedor do catálogo mostra o PRÓPRIO logotipo pelo prefixo (o id dele no Marreira Router), nunca o de outro.
+// provedor do catálogo mostra o PRÓPRIO logotipo pelo prefixo (o id dele no Gabriel Router), nunca o de outro.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

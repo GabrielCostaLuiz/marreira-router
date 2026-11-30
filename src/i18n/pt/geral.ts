@@ -19,8 +19,8 @@ export const geral = {
     tentarDeNovo: 'Tentar de novo',
     irParaAVisaoGeral: 'Ir para a Visão geral',
     // Erro no layout da raiz: a página que o mostra não recebe o idioma do servidor (ver `global-error.tsx`).
-    tituloDaAba: 'Erro · Marreira Router',
-    global: 'O Marreira Router não conseguiu abrir',
+    tituloDaAba: 'Erro · Gabriel Router',
+    global: 'O Gabriel Router não conseguiu abrir',
     globalTexto: 'Algo falhou antes de a página carregar. Tente de novo; se continuar, veja o log do servidor.',
   },
 };

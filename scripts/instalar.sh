@@ -7,7 +7,8 @@
 # imagens, aplica as migrações, sobe a app e mostra o link do primeiro acesso. Idempotente: .env.prod que já existe é
 # usado como está, nunca regravado (a chave-mestra dele é a que abre as credenciais guardadas).
 #
-# Variáveis: MR_URL_PUBLICA, MR_PORTA (20140), MR_PROXIES_CONFIAVEIS (1 com https, 0 com http), ENV_FILE (.env.prod).
+# Variáveis: MR_URL_PUBLICA, MR_PORTA (20140), MR_PROXIES_CONFIAVEIS (1 com https, 0 com http), MR_COMPOSE_EXTRA
+# (ex.: docker-compose.limites.yml, num servidor compartilhado), ENV_FILE (.env.prod).
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -49,6 +50,7 @@ else
     -e "s|^MR_URL_PUBLICA=.*|MR_URL_PUBLICA=$url|" \
     -e "s|^MR_PROXIES_CONFIAVEIS=.*|MR_PROXIES_CONFIAVEIS=$proxies|" \
     -e "s|^MR_PORTA=.*|MR_PORTA=${MR_PORTA:-20140}|" \
+    -e "s|^MR_COMPOSE_EXTRA=.*|MR_COMPOSE_EXTRA=${MR_COMPOSE_EXTRA:-}|" \
     .env.prod.example >"$ENV_FILE.novo"
   mv "$ENV_FILE.novo" "$ENV_FILE"
   t "Created $ENV_FILE. Keep a copy of MR_MASTER_KEY OFF this server: without it, not even a backup opens the accounts' credentials." \

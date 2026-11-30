@@ -38,8 +38,8 @@ describe('perfis isolados', () => {
     expect(criar?.codigo).toContain('"ANTHROPIC_BASE_URL": "https://router.exemplo.com"');
     expect(criar?.codigo).toContain('"ANTHROPIC_DEFAULT_HAIKU_MODEL": "rapido"');
     expect(criar?.codigo).not.toContain('AUTH_TOKEN');
-    expect(abrir?.codigo).toContain('CLAUDE_CONFIG_DIR=~/.marreira/claude-code');
-    expect(abrir?.codigo).toContain('ANTHROPIC_AUTH_TOKEN="$(cat ~/.marreira/claude-code/chave.txt)"');
+    expect(abrir?.codigo).toContain('CLAUDE_CONFIG_DIR=~/.gabriel/claude-code');
+    expect(abrir?.codigo).toContain('ANTHROPIC_AUTH_TOKEN="$(cat ~/.gabriel/claude-code/chave.txt)"');
   });
 
   it('Codex: provedor próprio na API Responses, chave pela variável MR_KEY', () => {
@@ -47,7 +47,7 @@ describe('perfis isolados', () => {
     expect(criar?.codigo).toContain('base_url = "https://router.exemplo.com/v1"');
     expect(criar?.codigo).toContain('wire_api = "responses"');
     expect(criar?.codigo).toContain('env_key = "MR_KEY"');
-    expect(abrir?.codigo).toContain('$env:CODEX_HOME = "$HOME\\.marreira\\codex"');
+    expect(abrir?.codigo).toContain('$env:CODEX_HOME = "$HOME\\.gabriel\\codex"');
     expect(abrir?.codigo.split('\n').at(-1)).toBe('codex');
   });
 
@@ -65,13 +65,13 @@ describe('perfis isolados', () => {
         const [criar] = passosDoPerfil(id, base, idioma);
         const r = spawnSync('bash', ['-c', criar!.codigo], { input: `${CHAVE}\n`, env: { ...process.env, HOME: casa }, encoding: 'utf8' });
         expect(r.status, r.stderr).toBe(0);
-        const pasta = join(casa, '.marreira', id);
+        const pasta = join(casa, '.gabriel', id);
         expect(readFileSync(join(pasta, 'chave.txt'), 'utf8')).toBe(CHAVE);
         const arquivo = { 'claude-code': 'settings.json', codex: 'config.toml', opencode: 'opencode.json' }[id];
         const texto = readFileSync(join(pasta, arquivo), 'utf8');
         expect(texto).not.toContain(CHAVE);
         if (arquivo.endsWith('.json')) expect(() => JSON.parse(texto)).not.toThrow();
-        else expect(texto).toContain('[model_providers.marreira]');
+        else expect(texto).toContain('[model_providers.gabriel]');
       }
     } finally {
       rmSync(casa, { recursive: true, force: true });
@@ -88,7 +88,7 @@ describe('perfis isolados', () => {
       const arquivo = join(casa, 'criar.ps1');
       writeFileSync(arquivo, `﻿${criar!.codigo.replaceAll('$HOME', casa)}`);
       const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', arquivo], { input: `${CHAVE}\n`, encoding: 'utf8' });
-      const pasta = join(casa, '.marreira', 'claude-code');
+      const pasta = join(casa, '.gabriel', 'claude-code');
       expect(existsSync(join(pasta, 'settings.json')), r.stderr).toBe(true);
       const bytes = readFileSync(join(pasta, 'settings.json'));
       expect(bytes[0]).not.toBe(0xef);

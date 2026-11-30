@@ -1,5 +1,5 @@
 // GET /skill.md — a skill do roteador em texto cru (formato SKILL.md, com frontmatter), para um agente baixar e instalar
-// (`~/.claude/skills/marreira-router/SKILL.md`) ou ler direto. Pública: só leva o endereço público da instância.
+// (`~/.claude/skills/gabriel-router/SKILL.md`) ou ler direto. Pública: só leva o endereço público da instância.
 //
 // O idioma: `?lang=en` ou `?lang=pt-BR` → o `Accept-Language` de quem pede → o da instância. Sem cookie: quem baixa é um
 // programa, e o cookie é da pessoa que usa o painel neste navegador.

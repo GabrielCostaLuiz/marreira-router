@@ -39,7 +39,7 @@ export const integracoes = {
     chaveDeExemplo: 'mr_live_…',
     nadaGlobal: 'Nothing global changes.',
     chaveMascarada: 'The key shows masked.',
-    nadaGlobalTexto: 'The tool’s own configuration stays yours; the profile lives in its own folder in ~/.marreira. To undo it, delete the folder. The key is typed into the terminal and kept in a file of its own, outside the configuration and the history.',
+    nadaGlobalTexto: 'The tool’s own configuration stays yours; the profile lives in its own folder in ~/.gabriel. To undo it, delete the folder. The key is typed into the terminal and kept in a file of its own, outside the configuration and the history.',
     chaveMascaradaTexto: 'The panel keeps only the key’s hash: paste the value you copied when you created it. Lost it? Rotate the key in API keys.',
   },
 } satisfies TextosDasIntegracoes;

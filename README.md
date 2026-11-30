@@ -1,4 +1,4 @@
-# Marreira Router
+# Gabriel Router
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
@@ -40,8 +40,8 @@ combos, keys scoped per account and the trace of every decision.
 You need Docker with Compose v2. On a server or on your own machine (on Windows, use Git Bash or WSL):
 
 ```bash
-git clone https://github.com/marreiradigital/marreira-router.git
-cd marreira-router
+git clone -b gabriel-router https://github.com/GabrielCostaLuiz/marreira-router.git gabriel-router
+cd gabriel-router
 bash scripts/instalar.sh
 ```
 
@@ -59,7 +59,7 @@ Next steps in the panel: **Providers & accounts** (connect an account, or import
 
 ## Connect your tools
 
-The **Integrations** screen generates an isolated profile for each tool (its own folder in `~/.marreira/<tool>`): your
+The **Integrations** screen generates an isolated profile for each tool (its own folder in `~/.gabriel/<tool>`): your
 global configuration is never touched. By hand, it comes down to:
 
 | Tool | Address | Key |
@@ -231,7 +231,7 @@ new version comes up first as a bridge with the same name and leaves after the s
 **Update** (one command, from your computer):
 
 ```bash
-ssh -p <port> <user>@<host> "bash /srv/marreira-router/scripts/deploy.sh"
+ssh -p <port> <user>@<host> "bash /srv/gabriel-router/scripts/deploy.sh"
 ```
 
 It does `git fetch` + `git reset --hard origin/main` (local changes to the code on the server are discarded; `.env.prod`,
@@ -243,7 +243,7 @@ while the new one is built. At the end it prunes dangling images and build cache
 in the repository, mark the attempt as rolled back and deploy again. The validated backup of that run is in `backups/`.
 
 ```bash
-cd /srv/marreira-router
+cd /srv/gabriel-router
 export ENV_FILE=.env.prod; source scripts/compose.sh
 dc --profile ferramentas run --rm migrar \
   ./node_modules/.bin/prisma migrate resolve --rolled-back <migration_name>
@@ -252,7 +252,7 @@ dc --profile ferramentas run --rm migrar \
 **Backup:** the deploy makes one before migrating. For a daily one, a cron on the server:
 
 ```bash
-0 7 * * * cd /srv/marreira-router && bash scripts/backup.sh >> backups/backup.log 2>&1
+0 7 * * * cd /srv/gabriel-router && bash scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
 Each backup is restored into a throwaway database and checked table by table before it enters `backups/`, with a `.json`
@@ -262,7 +262,7 @@ encrypted: **without the same `MR_MASTER_KEY` they do not open**. Copying it off
 **Restore a backup** (replaces the whole database with the one in the file):
 
 ```bash
-cd /srv/marreira-router
+cd /srv/gabriel-router
 export ENV_FILE=.env.prod; source scripts/compose.sh  # the `dc` of the scripts, with the extras of MR_COMPOSE_EXTRA
 bash scripts/backup.sh                       # safety net: the current state, validated
 dc stop app
@@ -306,6 +306,8 @@ accounts have two-factor, passkeys, lockout and roles; every change is audited. 
 you connect, and the consequences of using it here, is up to you.
 
 ## License
+
+Gabriel Router is a fork of [Marreira Router](https://github.com/marreiradigital/marreira-router), by Paulo Marreira.
 
 [MIT](LICENSE) © Paulo Marreira. The code in `vendor/9router/` belongs to 9router (© decolua, MIT); see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,4 +1,4 @@
-// Fachada do motor do 9router: o ÚNICO ponto por onde o código do Marreira Router importa `vendor/9router`.
+// Fachada do motor do 9router: o ÚNICO ponto por onde o código do Gabriel Router importa `vendor/9router`.
 //
 // A ordem dos imports importa: a pasta de dados precisa estar definida antes de o motor carregar (ele lê
 // `process.env.DATA_DIR` e, sem ela, escreveria em `~/.9router`, a pasta de um 9router instalado na máquina).
@@ -58,7 +58,7 @@ export type { ContextoDaTentativa, DetalheDaTentativa, UsoDeTokens } from './con
 export { handleChatCore, detectFormatByEndpoint, FORMATS, getExecutor };
 export type { ExecutorDoMotor } from 'open-sse/executors/index.js';
 
-const SEM_SESSAO = 'marreira-router:sem-sessao';
+const SEM_SESSAO = 'gabriel-router:sem-sessao';
 const reservaDaSessao = resolveSessionIdentity({ headers: {}, body: {}, connectionId: SEM_SESSAO }).sessionId;
 
 /**

@@ -14,7 +14,7 @@ import { db } from '@/server/db';
 import { auditoriaDoLogin } from './auditoria-do-login';
 import { conferirTravaAntesDoLogin } from './trava';
 
-export const NOME_DO_APP = 'Marreira Router';
+export const NOME_DO_APP = 'Gabriel Router';
 export const TAMANHO_MINIMO_DA_SENHA = 12;
 /** Cabeçalho com o IP do cliente que o NOSSO handler põe (o do cliente é descartado): base do limite por IP. */
 export const CABECALHO_DO_IP = 'x-mr-ip-do-cliente';

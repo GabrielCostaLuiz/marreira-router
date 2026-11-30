@@ -32,7 +32,7 @@ describe('respostaDeModelos', () => {
   const em = new Date(AGORA);
 
   it('formato OpenAI', () => {
-    expect(respostaDeModelos(lista, 'openai', em)).toEqual({ object: 'list', data: [{ id: 'glm-5.1', object: 'model', created: AGORA / 1000, owned_by: 'marreira-router', context_length: 200_000 }] });
+    expect(respostaDeModelos(lista, 'openai', em)).toEqual({ object: 'list', data: [{ id: 'glm-5.1', object: 'model', created: AGORA / 1000, owned_by: 'gabriel-router', context_length: 200_000 }] });
   });
 
   it('formato Anthropic', () => {

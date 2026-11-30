@@ -35,7 +35,7 @@ export function lerChaveMestra(valor: string | undefined): Buffer {
 }
 
 export function derivarChaves(chaveMestra: Buffer): ChavesDerivadas {
-  const derivar = (rotulo: string) => Buffer.from(hkdfSync('sha256', chaveMestra, Buffer.alloc(0), `marreira-router:${rotulo}`, TAMANHO_CHAVE));
+  const derivar = (rotulo: string) => Buffer.from(hkdfSync('sha256', chaveMestra, Buffer.alloc(0), `gabriel-router:${rotulo}`, TAMANHO_CHAVE));
   return { kek: derivar('kek'), pepper: derivar('pepper-chaves-de-api'), login: derivar('segredo-do-login') };
 }
 

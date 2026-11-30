@@ -1,6 +1,6 @@
 // Perfis isolados das ferramentas de código (tela de Integrações). Nunca gravam nem pedem para editar a configuração
 // global da ferramenta (`~/.claude/settings.json`, `~/.codex/config.toml`): cada perfil mora numa pasta própria em
-// `~/.marreira/<ferramenta>`, apontada por `CLAUDE_CONFIG_DIR`, `CODEX_HOME` ou `OPENCODE_CONFIG` só na hora de abrir.
+// `~/.gabriel/<ferramenta>`, apontada por `CLAUDE_CONFIG_DIR`, `CODEX_HOME` ou `OPENCODE_CONFIG` só na hora de abrir.
 // A chave fica num arquivo da pasta e entra pela variável de ambiente ao abrir: não vai para arquivo de configuração
 // nem para o histórico do terminal (é digitada num prompt). O painel não tem o valor da chave (guarda só o hash).
 // Puro: roda no cliente e no teste. O que a pessoa lê vem do dicionário (`src/i18n/pt/perfis.ts`), no idioma pedido.
@@ -57,7 +57,7 @@ export type DadosDoPerfil = {
 
 const PASTA = { 'claude-code': 'claude-code', codex: 'codex', opencode: 'opencode' } as const;
 
-const pasta = (id: keyof typeof PASTA, s: Sistema) => (s === 'powershell' ? `$HOME\\.marreira\\${PASTA[id]}` : `~/.marreira/${PASTA[id]}`);
+const pasta = (id: keyof typeof PASTA, s: Sistema) => (s === 'powershell' ? `$HOME\\.gabriel\\${PASTA[id]}` : `~/.gabriel/${PASTA[id]}`);
 const arquivoNaPasta = (id: keyof typeof PASTA, nome: string, s: Sistema) => `${pasta(id, s)}${s === 'powershell' ? '\\' : '/'}${nome}`;
 
 /** Script que cria a pasta, grava o arquivo de configuração e pede a chave num prompt (fora do histórico). */
@@ -122,7 +122,7 @@ export function passosDoPerfil(id: IdDaFerramenta, d: DadosDoPerfil, idioma: Idi
     ];
   }
   if (id === 'codex') {
-    const config = [`model = "${modelo}"`, 'model_provider = "marreira"', '', '[model_providers.marreira]', 'name = "Marreira Router"', `base_url = "${v1}"`, 'env_key = "MR_KEY"', 'wire_api = "responses"'].join('\n');
+    const config = [`model = "${modelo}"`, 'model_provider = "gabriel"', '', '[model_providers.gabriel]', 'name = "Gabriel Router"', `base_url = "${v1}"`, 'env_key = "MR_KEY"', 'wire_api = "responses"'].join('\n');
     return [
       {
         titulo: t.crie,
@@ -143,8 +143,8 @@ export function passosDoPerfil(id: IdDaFerramenta, d: DadosDoPerfil, idioma: Idi
     const config = JSON.stringify(
       {
         $schema: 'https://opencode.ai/config.json',
-        provider: { marreira: { npm: '@ai-sdk/openai-compatible', name: 'Marreira Router', options: { baseURL: v1, apiKey: '{env:MR_KEY}' }, models: { [modelo]: {} } } },
-        model: `marreira/${modelo}`,
+        provider: { gabriel: { npm: '@ai-sdk/openai-compatible', name: 'Gabriel Router', options: { baseURL: v1, apiKey: '{env:MR_KEY}' }, models: { [modelo]: {} } } },
+        model: `gabriel/${modelo}`,
       },
       null,
       2,

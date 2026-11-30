@@ -1,4 +1,4 @@
-// Ícone do protótipo (traço 2px, 24×24) e a marca do Marreira Router. Os traços são constantes do código (nunca dado
+// Ícone do protótipo (traço 2px, 24×24) e a marca do Gabriel Router. Os traços são constantes do código (nunca dado
 // de usuário), por isso o SVG interno entra direto.
 import { TRACOS, type NomeDoIcone } from './icones-tracos';
 

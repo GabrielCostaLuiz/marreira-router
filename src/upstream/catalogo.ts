@@ -24,7 +24,7 @@ export type PendenciaDoProvedor = keyof TextosDoUpstream['pendencias'];
 export type ItemDoCatalogo = {
   /** Id do provedor no motor (vai em `Provider.upstreamId`). */
   upstreamId: string;
-  /** Prefixo que o cliente usa (`cc/claude-opus-5-5`); vira o id do provedor no Marreira Router. */
+  /** Prefixo que o cliente usa (`cc/claude-opus-5-5`); vira o id do provedor no Gabriel Router. */
   prefixo: string;
   /** Como o 9router chama o provedor (id, `alias`, `uiAlias`): os combos e modelos próprios dele citam o `alias`. */
   apelidos: string[];

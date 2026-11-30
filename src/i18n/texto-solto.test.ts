@@ -22,7 +22,7 @@ const SRC = fileURLToPath(new URL('..', import.meta.url));
 const PASTAS = ['app', 'components'];
 
 /** Não é texto para traduzir: marca, nome de tecla, formato de exemplo. */
-const PERMITIDOS = new Set(['Marreira Router', '%s · Marreira Router', 'Ctrl K', 'Ctrl', 'Esc', 'Enter', 'Tab', 'xxxxx-xxxxx', 'OK', 'API', 'URL', 'ID', 'IP', 'JSON', 'CSV', 'QR']);
+const PERMITIDOS = new Set(['Gabriel Router', '%s · Gabriel Router', 'Ctrl K', 'Ctrl', 'Esc', 'Enter', 'Tab', 'xxxxx-xxxxx', 'OK', 'API', 'URL', 'ID', 'IP', 'JSON', 'CSV', 'QR']);
 
 const ATRIBUTOS_DE_TEXTO = new Set(['aria-label', 'aria-description', 'aria-placeholder', 'aria-roledescription', 'aria-valuetext', 'title', 'placeholder', 'alt', 'label', 'titulo', 'sobretitulo', 'rotulo', 'descricao', 'mensagem', 'texto', 'dica', 'botao', 'vazio', 'legenda', 'rotuloDoBotao']);
 /** Atributos cujo valor é técnico mesmo quando tem espaço ou maiúscula. */
@@ -160,7 +160,7 @@ describe('texto de tela mora no dicionário', () => {
     expect(achou("'use client';\nimport { x } from 'Modulo Com Maiuscula';")).toEqual([]);
     expect(achou("throw new Error('Tela desconhecida: não existe');")).toEqual([]);
     expect(achou('document.cookie = `${nome}=${v}; path=/; samesite=lax`;')).toEqual([]);
-    expect(achou('const a = <strong>Marreira Router</strong>;')).toEqual([]);
+    expect(achou('const a = <strong>Gabriel Router</strong>;')).toEqual([]);
   });
 });
 
