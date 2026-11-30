@@ -28,6 +28,11 @@ export const perfis = {
     criar: (pasta) => `New folder at ${pasta}, with an opencode.json just for the router. OpenCode’s global configuration is not touched.`,
     abra: 'Open OpenCode with the profile',
   },
+  geminiCli: {
+    criar: (pasta) => `New folder at ${pasta}, with the profile’s .gemini/settings.json (model and API key sign-in) and the key in a separate file. Your ~/.gemini is not touched.`,
+    abra: 'Open Gemini CLI with the profile',
+    abrir: (variaveis) => `${variaveis} Without these variables, Gemini CLI opens as usual.`,
+  },
   colar: {
     titulo: 'Paste into the tool',
     texto: (onde, mascara) => `${onde ? `Where: ${onde}. ` : ''}The key is the one you copied when you created it (${mascara}); the panel does not show the value again.`,

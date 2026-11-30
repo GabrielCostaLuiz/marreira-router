@@ -20,7 +20,7 @@ const ERROS: string[][] = [
 export const skill = {
   documento: ({ host, base, v1, tabela, bloco, rotas, seletor, cabecalhos, perfil, colar }) => `---
 name: marreira-router
-description: How to use the Marreira Router at ${host} (AI router compatible with OpenAI, Anthropic and Gemini, over many accounts from many providers). Use it when pointing Claude Code, Codex, OpenCode, Cursor, Cline or an SDK at this router; when choosing a model, combo or account; when reading the X-MR-* headers; and when making sense of an error it returned.
+description: How to use the Marreira Router at ${host} (AI router compatible with OpenAI, Anthropic and Gemini, over many accounts from many providers). Use it when pointing Claude Code, Codex, OpenCode, Gemini CLI, Cursor, Cline or an SDK at this router; when choosing a model, combo or account; when reading the X-MR-* headers; and when making sense of an error it returned.
 ---
 
 # Marreira Router at ${host}
@@ -44,7 +44,7 @@ ${tabela(['Header', 'Who uses it'], [['`Authorization: Bearer mr_live_…`', 'Op
 
 Rules for the agent: the key comes in through an environment variable (\`MR_KEY\`) or a file outside the repository, never
 in a versioned file, a command that stays in the shell history or a reply. Do not write the tool's global configuration
-(\`~/.claude/settings.json\`, \`~/.codex/config.toml\`): use an isolated profile, as in the steps below.
+(\`~/.claude/settings.json\`, \`~/.codex/config.toml\`, \`~/.gemini/settings.json\`): use an isolated profile, as in the steps below.
 
 ## First test
 
@@ -115,6 +115,10 @@ ${perfil('codex')}
 ### OpenCode
 
 ${perfil('opencode')}
+
+### Gemini CLI
+
+${perfil('gemini-cli')}
 
 ### Paste-in tools (address, key and model in their own settings)
 
