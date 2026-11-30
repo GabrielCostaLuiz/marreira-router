@@ -1,6 +1,7 @@
 // Perfis isolados das ferramentas de código (tela de Integrações). Nunca gravam nem pedem para editar a configuração
 // global da ferramenta (`~/.claude/settings.json`, `~/.codex/config.toml`): cada perfil mora numa pasta própria em
-// `~/.marreira/<ferramenta>`, apontada por `CLAUDE_CONFIG_DIR`, `CODEX_HOME` ou `OPENCODE_CONFIG` só na hora de abrir.
+// `~/.marreira/<ferramenta>`, apontada por `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG` ou `GEMINI_CLI_HOME`
+// só na hora de abrir.
 // A chave fica num arquivo da pasta e entra pela variável de ambiente ao abrir: não vai para arquivo de configuração
 // nem para o histórico do terminal (é digitada num prompt). O painel não tem o valor da chave (guarda só o hash).
 // Puro: roda no cliente e no teste. O que a pessoa lê vem do dicionário (`src/i18n/pt/perfis.ts`), no idioma pedido.
@@ -9,7 +10,7 @@ import { textosDosPerfis } from '@/i18n/perfis';
 import type { TextosDosPerfis } from '@/i18n/pt/perfis';
 
 export type Sistema = 'powershell' | 'bash';
-export type IdDaFerramenta = 'claude-code' | 'codex' | 'opencode' | 'cursor' | 'cline' | 'roo' | 'continue' | 'kilo';
+export type IdDaFerramenta = 'claude-code' | 'codex' | 'opencode' | 'gemini-cli' | 'cursor' | 'cline' | 'roo' | 'continue' | 'kilo';
 
 export type Ferramenta = {
   id: IdDaFerramenta;
@@ -29,6 +30,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   { id: 'claude-code', nome: 'Claude Code', sigla: 'CC', cor: '#d97757', formato: 'Anthropic /v1/messages', tipo: 'perfil' },
   { id: 'codex', nome: 'Codex CLI', sigla: 'CX', cor: '#10a37f', formato: 'OpenAI Responses', tipo: 'perfil' },
   { id: 'opencode', nome: 'OpenCode', sigla: 'OC', cor: '#8fa3a0', formato: 'OpenAI /v1/chat/completions', tipo: 'perfil' },
+  { id: 'gemini-cli', nome: 'Gemini CLI', sigla: 'GC', cor: '#4285f4', formato: 'Gemini /v1beta', tipo: 'perfil' },
   { id: 'cursor', nome: 'Cursor', sigla: 'CU', cor: '#9a9a9a', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
   { id: 'cline', nome: 'Cline', sigla: 'CL', cor: '#5b8def', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
   { id: 'roo', nome: 'Roo Code', sigla: 'RO', cor: '#9b6bff', formato: 'OpenAI /v1/chat/completions', tipo: 'colar' },
@@ -55,18 +57,23 @@ export type DadosDoPerfil = {
   mascaraDaChave: string;
 };
 
-const PASTA = { 'claude-code': 'claude-code', codex: 'codex', opencode: 'opencode' } as const;
+const PASTA = { 'claude-code': 'claude-code', codex: 'codex', opencode: 'opencode', 'gemini-cli': 'gemini-cli' } as const;
 
+const separador = (s: Sistema) => (s === 'powershell' ? '\\' : '/');
 const pasta = (id: keyof typeof PASTA, s: Sistema) => (s === 'powershell' ? `$HOME\\.marreira\\${PASTA[id]}` : `~/.marreira/${PASTA[id]}`);
-const arquivoNaPasta = (id: keyof typeof PASTA, nome: string, s: Sistema) => `${pasta(id, s)}${s === 'powershell' ? '\\' : '/'}${nome}`;
+/** `nome` pode ter subpasta, escrita com `/` (`.gemini/settings.json`). */
+const arquivoNaPasta = (id: keyof typeof PASTA, nome: string, s: Sistema) => `${pasta(id, s)}${separador(s)}${nome.replaceAll('/', separador(s))}`;
 
 /** Script que cria a pasta, grava o arquivo de configuração e pede a chave num prompt (fora do histórico). */
 function scriptDeCriacao(id: keyof typeof PASTA, nomeDoArquivo: string, conteudo: string, d: DadosDoPerfil, t: TextosDosPerfis): string {
+  // A pasta do arquivo de configuração: a do perfil, ou uma dentro dela. Criá-la cria as duas.
+  const completo = arquivoNaPasta(id, nomeDoArquivo, d.sistema);
+  const pastaDoArquivo = completo.slice(0, completo.lastIndexOf(separador(d.sistema)));
   if (d.sistema === 'powershell') {
     // Here-string literal (@'…'@): nada dentro é interpretado pelo PowerShell. WriteAllText grava UTF-8 SEM BOM nas duas
     // versões (o Set-Content -Encoding utf8 do 5.1 põe BOM, e JSON/TOML com BOM pode não abrir).
     return [
-      `New-Item -ItemType Directory -Force "${pasta(id, 'powershell')}" | Out-Null`,
+      `New-Item -ItemType Directory -Force "${pastaDoArquivo}" | Out-Null`,
       `$conteudo = @'`,
       conteudo,
       `'@`,
@@ -76,7 +83,7 @@ function scriptDeCriacao(id: keyof typeof PASTA, nomeDoArquivo: string, conteudo
     ].join('\n');
   }
   return [
-    `mkdir -p ${pasta(id, 'bash')}`,
+    `mkdir -p ${pastaDoArquivo}`,
     `cat > ${arquivoNaPasta(id, nomeDoArquivo, 'bash')} <<'MR_EOF'`,
     conteudo,
     'MR_EOF',
@@ -161,6 +168,27 @@ export function passosDoPerfil(id: IdDaFerramenta, d: DadosDoPerfil, idioma: Idi
         titulo: t.opencode.abra,
         texto: abrirTexto,
         codigo: comandoDeAbrir('opencode', [['OPENCODE_CONFIG', arquivoNaPasta('opencode', 'opencode.json', d.sistema)], ['MR_KEY', 'chave']], 'opencode', d.sistema),
+        terminal: true,
+      },
+    ];
+  }
+  if (id === 'gemini-cli') {
+    // `GEMINI_CLI_HOME` troca a pasta PESSOAL: o CLI lê `<ela>/.gemini/settings.json`. O tipo de entrada vai explícito:
+    // com `GOOGLE_GEMINI_BASE_URL` definido o CLI escolhe sozinho o `gateway`, que ele mesmo recusa no `gemini -p`
+    // ("Invalid auth method selected.", conferido no código do 0.71.1).
+    const config = JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } }, model: { name: modelo } }, null, 2);
+    return [
+      {
+        titulo: t.crie,
+        texto: t.geminiCli.criar(pasta('gemini-cli', d.sistema)),
+        arquivo: arquivoNaPasta('gemini-cli', '.gemini/settings.json', d.sistema),
+        codigo: scriptDeCriacao('gemini-cli', '.gemini/settings.json', config, d, t),
+        terminal: true,
+      },
+      {
+        titulo: t.geminiCli.abra,
+        texto: t.geminiCli.abrir(abrirTexto),
+        codigo: comandoDeAbrir('gemini-cli', [['GEMINI_CLI_HOME', 'pasta'], ['GOOGLE_GEMINI_BASE_URL', d.origem], ['GEMINI_API_KEY', 'chave']], 'gemini', d.sistema),
         terminal: true,
       },
     ];

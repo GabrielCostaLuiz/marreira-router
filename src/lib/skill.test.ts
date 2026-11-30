@@ -27,7 +27,8 @@ describe.each(IDIOMAS)('skill para agentes (%s)', (idioma) => {
   it('ensina o perfil isolado das ferramentas, nunca a configuração global', () => {
     expect(texto).toContain('CLAUDE_CONFIG_DIR');
     expect(texto).toContain('CODEX_HOME');
-    expect(texto).not.toMatch(/cat > ~\/\.claude\/settings\.json|cat > ~\/\.codex\/config\.toml/);
+    expect(texto).toContain('GEMINI_CLI_HOME');
+    expect(texto).not.toMatch(/cat > ~\/\.claude\/settings\.json|cat > ~\/\.codex\/config\.toml|cat > ~\/\.gemini\/settings\.json/);
   });
 });
 

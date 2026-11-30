@@ -17,7 +17,7 @@ export type DadosDaSkill = {
   /** Cabeçalho, sentido, exemplo e efeito. */
   cabecalhos: string[][];
   /** Os passos de uma ferramenta com perfil isolado, em markdown. */
-  perfil: (id: 'claude-code' | 'codex' | 'opencode') => string;
+  perfil: (id: 'claude-code' | 'codex' | 'opencode' | 'gemini-cli') => string;
   /** As ferramentas em que se cola endereço, chave e modelo, e onde. */
   colar: Array<{ nome: string; onde: string }>;
 };
@@ -43,7 +43,7 @@ const ERROS: string[][] = [
 export const skill = {
   documento: ({ host, base, v1, tabela, bloco, rotas, seletor, cabecalhos, perfil, colar }: DadosDaSkill) => `---
 name: marreira-router
-description: Como usar o Marreira Router em ${host} (roteador de IA compatível com OpenAI, Anthropic e Gemini, sobre várias contas de vários provedores). Use ao apontar Claude Code, Codex, OpenCode, Cursor, Cline ou um SDK para este roteador; ao escolher modelo, combo ou conta; ao ler os cabeçalhos X-MR-*; e ao entender um erro que ele devolveu.
+description: Como usar o Marreira Router em ${host} (roteador de IA compatível com OpenAI, Anthropic e Gemini, sobre várias contas de vários provedores). Use ao apontar Claude Code, Codex, OpenCode, Gemini CLI, Cursor, Cline ou um SDK para este roteador; ao escolher modelo, combo ou conta; ao ler os cabeçalhos X-MR-*; e ao entender um erro que ele devolveu.
 ---
 
 # Marreira Router em ${host}
@@ -67,7 +67,7 @@ ${tabela(['Cabeçalho', 'Quem usa'], [['`Authorization: Bearer mr_live_…`', 'O
 
 Regras para o agente: a chave entra por variável de ambiente (\`MR_KEY\`) ou arquivo fora do repositório, nunca num
 arquivo versionado, num comando que fica no histórico ou numa resposta. Não grave a configuração global da ferramenta
-(\`~/.claude/settings.json\`, \`~/.codex/config.toml\`): use um perfil isolado, como nos passos abaixo.
+(\`~/.claude/settings.json\`, \`~/.codex/config.toml\`, \`~/.gemini/settings.json\`): use um perfil isolado, como nos passos abaixo.
 
 ## Primeiro teste
 
@@ -137,6 +137,10 @@ ${perfil('codex')}
 ### OpenCode
 
 ${perfil('opencode')}
+
+### Gemini CLI
+
+${perfil('gemini-cli')}
 
 ### Ferramentas de colar (endereço, chave e modelo na tela delas)
 
