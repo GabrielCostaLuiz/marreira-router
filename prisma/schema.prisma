@@ -120,6 +120,9 @@ model Account {
   lastUsedAt         DateTime?
   /// Teto mensal em dólares para conta cobrada por uso (null = sem teto).
   monthlyCapUsd      Decimal?      @db.Decimal(12, 4)
+  /// Pedidos em andamento ao mesmo tempo nesta conta (0 = sem limite). Passou do teto, o planejador deixa a conta fora
+  /// da rota e o pedido vai para outra; a contagem é em memória, uma por processo.
+  maxConcurrent      Int           @default(0)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
