@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, repeteNaMesmaConta } from './falhas';
+import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, repeteNaMesmaConta, semSaldo } from './falhas';
 
 const legivel = (texto: string) => mensagemLegivel(texto, 'pt-BR');
+
+// O que a Anthropic devolve com o crédito acabado, como o motor do 9router entrega (`[400]: {json}`).
+const SALDO_DA_ANTHROPIC =
+  '[400]: {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_1"}';
 
 describe('classificarFalha', () => {
   it.each([
     [{ status: 429, mensagem: 'Rate limit' }, 'quota'],
+    [{ status: 400, mensagem: SALDO_DA_ANTHROPIC }, 'quota'],
+    [{ status: 402, mensagem: '[402]: {"error":{"message":"Insufficient Balance"}}' }, 'quota'],
+    [{ status: 400, mensagem: '[400]: {"error":{"message":"Insufficient credits"}}' }, 'quota'],
     [{ status: 401, mensagem: 'invalid token' }, 'auth'],
     [{ status: 403, mensagem: 'forbidden' }, 'auth'],
     [{ status: 500, mensagem: 'boom' }, '5xx'],
@@ -19,6 +26,14 @@ describe('classificarFalha', () => {
     [{ status: 404, mensagem: 'model not found' }, 'client'],
   ])('%j → %s', (falha, classe) => {
     expect(classificarFalha(falha)).toBe(classe);
+  });
+
+  it('só o 400/402 com a frase de saldo é falta de saldo: erro do pedido que cita crédito continua do cliente', () => {
+    expect(semSaldo({ status: 400, mensagem: SALDO_DA_ANTHROPIC })).toBe(true);
+    expect(semSaldo({ status: 402, mensagem: '' })).toBe(true);
+    expect(semSaldo({ status: 400, mensagem: 'messages.0.content: o texto fala do credit balance do cliente' })).toBe(false);
+    expect(semSaldo({ status: 404, mensagem: SALDO_DA_ANTHROPIC })).toBe(false);
+    expect(semSaldo({ status: 429, mensagem: 'Rate limit' })).toBe(false);
   });
 });
 
@@ -67,6 +82,17 @@ describe('efeitoNaConta', () => {
 
   it('429 sem hora de renovação: espera o teto', () => {
     expect(efeitoNaConta({ ...base, classe: 'quota', renovaEm: null })?.cooldownAte).toBe(AGORA + 30 * 60_000);
+  });
+
+  it('sem saldo: espera a CONTA inteira (o crédito é dela), pouco, sem anunciar renovação, e diz o que fazer', () => {
+    const efeito = efeitoNaConta({ ...base, classe: 'quota', status: 400, mensagem: SALDO_DA_ANTHROPIC, renovaEm: AGORA + 158 * 3_600_000 });
+    expect(efeito).toMatchObject({ status: 'cooldown', cooldownAte: AGORA + 5 * 60_000 });
+    expect(efeito?.porModelo).toBeUndefined();
+    expect(efeito?.renovacaoAnunciada).toBeUndefined();
+    expect(efeito?.ultimoErro).toBe('400 · Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits. (conta sem saldo no provedor: adicione créditos lá e use “Testar conta” para liberar)');
+    // O teto das configurações vale quando é menor que 5 min.
+    expect(efeitoNaConta({ ...base, esperaMaximaMin: 2, classe: 'quota', status: 402, mensagem: '', renovaEm: null })?.cooldownAte).toBe(AGORA + 2 * 60_000);
+    expect(efeitoNaConta({ ...base, idioma: 'en', classe: 'quota', status: 402, mensagem: 'Insufficient Balance', renovaEm: null })?.ultimoErro).toContain('out of credit');
   });
 
   it('401: conta com erro e circuito aberto, pedindo login (a conta inteira, não só o modelo)', () => {

@@ -13,7 +13,7 @@ export const rotulos = {
   },
 
   portao: {
-    quota: { rotulo: 'Quota exhausted (429)', curto: '429' },
+    quota: { rotulo: 'Quota exhausted or out of credit (429, 402)', curto: '429' },
     '5xx': { rotulo: 'Provider error (5xx)', curto: '5xx' },
     timeout: { rotulo: 'Timed out', curto: 'timeout' },
     context: { rotulo: 'Context over the limit', curto: 'context' },

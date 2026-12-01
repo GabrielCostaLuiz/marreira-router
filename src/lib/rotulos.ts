@@ -29,7 +29,7 @@ function criar(idioma: Idioma) {
   const TIPO_DE_PROVEDOR: Record<string, { rotulo: string; descricao: string }> = t.tipoDeProvedor;
   const motivos: Record<string, string> = t.motivo;
 
-  /** O código gravado pelo proxy, legível (`falha_quota` → "as tentativas falharam: cota esgotada (429)"). */
+  /** O código gravado pelo proxy, legível (`falha_quota` → "as tentativas falharam: cota esgotada ou sem saldo (429, 402)"). */
   function motivoLegivel(codigo: string | null | undefined): string {
     if (!codigo) return t.semMotivo;
     if (codigo.startsWith('falha_')) {

@@ -129,6 +129,7 @@ export const motor = {
     voltaAnunciada: (resumo: string, quando: string) => `${resumo} (o provedor diz que volta em ${quando}; confirmando por sondagem)`,
     credencialRecusada: (resumo: string) => `${resumo} (credencial recusada; refaça o login da conta)`,
     acessoNegado: (resumo: string) => `${resumo} (acesso negado pelo provedor)`,
+    semSaldo: (resumo: string) => `${resumo} (conta sem saldo no provedor: adicione créditos lá e use “Testar conta” para liberar)`,
     circuitoAberto: (resumo: string, n: number) => `${resumo} (${n} falhas seguidas: circuito aberto)`,
   },
 };

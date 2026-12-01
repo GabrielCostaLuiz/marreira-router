@@ -8,7 +8,7 @@ const ERROS: string[][] = [
   ['413', '`corpo_grande`', 'The body is over the router’s cap: 64 MB for a JSON request, 100 MB for transcription audio. Make the request smaller; retrying does not help.'],
   ['400/413', 'provider message', 'Context overflow (`prompt is too long`): the provider’s message comes through as is. Compact the conversation and send it again.'],
   ['401', '`chave_invalida`, `chave_revogada`, `chave_expirada`', 'The router key is not valid. Ask the administrator for another; do not retry with the same one.'],
-  ['402', '`orcamento_esgotado`', 'The key hit its spending cap for the day or the month.'],
+  ['402', '`orcamento_esgotado`, `upstream_quota`', 'The key hit its spending cap for the day or the month, or every account on the route is out of credit at the provider (the message says which). Retrying does not help: the administrator adds credit at the provider.'],
   ['403', '`modelo_fora_da_chave`, `seletor_recusado`, `ip_recusado`, `diagnostico_desligado`', 'The key does not allow this model, does not let you choose the account, does not accept this IP or does not have diagnostics on.'],
   ['403', '`elevenlabs_desligado`, `elevenlabs_so_geracao`', 'The key does not have the native ElevenLabs API on, or it only generates and reads (creating, changing or deleting takes the "Everything" level). The administrator changes it on the key.'],
   ['400/413', '`caminho_invalido`, `corpo_grande`', 'On the native ElevenLabs API: the path must start with the version (`/v1/elevenlabs/v1/...`), and the body is capped at 100 MB.'],

@@ -8,7 +8,7 @@
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
 import { politicaEfetiva } from '@/engine/compressao';
 import type { NivelDaRespostaConcisa, PerfilDeCompressao } from '@/engine/esquemas';
-import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
+import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, semSaldo, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar, planoParaOCliente } from '@/engine/planejar';
 import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
 import { textosDaCompressao } from '@/i18n/compressao';
@@ -475,11 +475,12 @@ async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => ()
 }
 
 /** O status que o CLIENTE recebe quando todas as tentativas falharam. */
-export function statusParaOCliente(ultima: { status: number; classe: ClasseDeFalha } | null): number {
+export function statusParaOCliente(ultima: { status: number; classe: ClasseDeFalha; mensagem?: string } | null): number {
   if (!ultima) return 503;
   switch (ultima.classe) {
     case 'quota':
-      return 429;
+      // Conta sem saldo: 429 mandaria o cliente tentar de novo, e só crédito resolve.
+      return semSaldo({ status: ultima.status, mensagem: ultima.mensagem ?? '' }) ? 402 : 429;
     case 'timeout':
       return 504;
     case 'auth':

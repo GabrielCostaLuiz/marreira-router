@@ -31,7 +31,7 @@ const ERROS: string[][] = [
   ['413', '`corpo_grande`', 'O corpo passa do teto do roteador: 64 MB num pedido em JSON, 100 MB no áudio da transcrição. Diminua o pedido; repetir não resolve.'],
   ['400/413', 'mensagem do provedor', 'Contexto estourado (`prompt is too long`): a mensagem do provedor vem como veio. Compacte a conversa e mande de novo.'],
   ['401', '`chave_invalida`, `chave_revogada`, `chave_expirada`', 'A chave do roteador não vale. Peça outra a quem administra; não tente de novo com a mesma.'],
-  ['402', '`orcamento_esgotado`', 'A chave atingiu o teto de gasto do dia ou do mês.'],
+  ['402', '`orcamento_esgotado`, `upstream_quota`', 'A chave atingiu o teto de gasto do dia ou do mês, ou todas as contas da rota estão sem saldo no provedor (a mensagem diz qual). Repetir não resolve: quem administra põe crédito no provedor.'],
   ['403', '`modelo_fora_da_chave`, `seletor_recusado`, `ip_recusado`, `diagnostico_desligado`', 'A chave não libera esse modelo, não deixa escolher conta, não aceita este IP ou não tem o diagnóstico ligado.'],
   ['403', '`elevenlabs_desligado`, `elevenlabs_so_geracao`', 'A chave não tem a API nativa do ElevenLabs ligada, ou só gera e lê (criar, mudar ou apagar pede o nível "Tudo"). Quem administra muda na chave.'],
   ['400/413', '`caminho_invalido`, `corpo_grande`', 'Na API nativa do ElevenLabs: o caminho precisa começar pela versão (`/v1/elevenlabs/v1/...`), e o corpo tem teto de 100 MB.'],

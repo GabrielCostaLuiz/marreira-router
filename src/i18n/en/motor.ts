@@ -122,6 +122,7 @@ export const motor = {
     voltaAnunciada: (resumo, quando) => `${resumo} (the provider says it is back on ${quando}; confirming with a probe)`,
     credencialRecusada: (resumo) => `${resumo} (credential refused; sign in to the account again)`,
     acessoNegado: (resumo) => `${resumo} (access denied by the provider)`,
+    semSaldo: (resumo) => `${resumo} (the provider account is out of credit: add credit there and use “Test account” to release it)`,
     circuitoAberto: (resumo, n) => `${resumo} (${n} failures in a row: circuit open)`,
   },
 } satisfies TextosDoMotor;

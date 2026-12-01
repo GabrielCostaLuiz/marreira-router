@@ -230,6 +230,51 @@ describe('chat/completions', () => {
     expect(r.headers.get('x-mr-attempts')).toBe('2');
   });
 
+  describe('conta sem saldo no provedor (a Anthropic responde 400, não 402)', () => {
+    async function trocarCredencial(id: string, apiKey: string) {
+      const { dados, dataKeyId } = await cofre().cifrarCredencial(id, { apiKey });
+      await db().account.update({ where: { id }, data: { credentials: Uint8Array.from(dados), dataKeyId } });
+      invalidarFoto();
+      esquecerCredencial();
+    }
+
+    it('é falha da CONTA: serve pela próxima e põe a conta inteira em espera, com o motivo', async () => {
+      await trocarCredencial('conta-fa-ruim', 'chave-sem-saldo');
+      const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens }));
+      expect(r.status).toBe(200);
+      expect(r.headers.get('x-mr-served')).toBe('fa@boa modelo-a');
+      expect(r.headers.get('x-mr-attempts')).toBe('2');
+
+      await descarregarRegistros();
+      await estadoVivo().descarregar();
+      const registro = await db().requestLog.findFirstOrThrow({ include: { attempts: { orderBy: { position: 'asc' } } } });
+      expect(registro.attempts.map((t) => [t.accountId, t.outcome, t.status])).toEqual([
+        ['conta-fa-ruim', 'failed', 400],
+        ['conta-fa-boa', 'ok', 200],
+      ]);
+      const ruim = await db().account.findUniqueOrThrow({ where: { id: 'conta-fa-ruim' } });
+      // O crédito é da conta, não de um modelo: a conta toda espera (pouco: 5 min), e a espera diz o que fazer.
+      expect(ruim.status).toBe('cooldown');
+      expect(ruim.cooldownUntil!.getTime()).toBeGreaterThan(Date.now());
+      expect(ruim.cooldownUntil!.getTime()).toBeLessThanOrEqual(Date.now() + 5 * 60_000);
+      expect(Object.keys(ruim.modelCooldowns as object)).toEqual([]);
+      expect(ruim.lastError).toContain('credit balance is too low');
+      expect(ruim.lastError).toContain('conta sem saldo no provedor');
+
+      // A próxima requisição nem tenta nela.
+      const segunda = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens }));
+      expect(segunda.headers.get('x-mr-attempts')).toBe('1');
+    });
+
+    it('sem outra conta que sirva, o cliente recebe 402 com a mensagem do provedor (429 faria repetir à toa)', async () => {
+      await trocarCredencial('conta-fa-ruim', 'chave-sem-saldo');
+      const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a@ruim', messages: mensagens }));
+      expect(r.status).toBe(402);
+      expect(r.headers.get('retry-after')).toBeNull();
+      expect(await r.json()).toMatchObject({ error: { code: 'upstream_quota', message: expect.stringContaining('credit balance is too low') } });
+    });
+  });
+
   it('com stream: SSE com [DONE] e o uso registrado no fim do stream', async () => {
     const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a@boa', messages: mensagens, stream: true }));
     expect(r.headers.get('content-type')).toContain('text/event-stream');

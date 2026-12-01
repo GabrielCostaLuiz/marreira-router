@@ -19,7 +19,7 @@ estágios, chaves com escopo por conta e o rastro de cada decisão.
 | **Chaves com escopo** | Quais contas, modelos e combos, requisições e tokens por minuto, simultâneas, teto por dia e por mês, IPs liberados, validade, rotação com janela de troca |
 | **Rastro de cada decisão** | Quem pediu, por onde foi, por que cada conta ficou fora, o que falhou e quanto custou. O conteúdo da conversa nunca é guardado |
 | **Economia de tokens** | Um compressor de saídas de ferramenta que respeita o cache de prompt do provedor e mede o que economizou. Ver [Economia de tokens](#economia-de-tokens) |
-| **Saúde** | Disjuntor, espera por modelo, leitura de cota, renovação de token antes de vencer, sondagem das contas que falharam |
+| **Saúde** | Disjuntor, espera por modelo, conta sem saldo no provedor (a Anthropic avisa com 400) sai da rota até o crédito entrar, leitura de cota, renovação de token antes de vencer, sondagem das contas que falharam |
 | **Resets de limite** | Nas contas do Codex e do Claude, o painel mostra quantos resets de limite há e a validade. No Codex, um botão com confirmação usa um (nunca sozinho), tira a conta da espera e relê a cota; no Claude, um atalho leva ao site, onde o reset é usado |
 | **Regras** | Muda a rota pelo cliente, modelo, tamanho, horário, imagem ou orçamento, sem mexer no cliente |
 | **Painel seguro** | Verificação em duas etapas, chaves de acesso (passkeys), papéis, auditoria, credenciais cifradas |

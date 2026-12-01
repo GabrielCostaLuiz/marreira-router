@@ -16,7 +16,7 @@ export const rotulos = {
   } satisfies Record<Estrategia, { rotulo: string; curto: string; descricao: string }>,
 
   portao: {
-    quota: { rotulo: 'Cota esgotada (429)', curto: '429' },
+    quota: { rotulo: 'Cota esgotada ou sem saldo (429, 402)', curto: '429' },
     '5xx': { rotulo: 'Erro do provedor (5xx)', curto: '5xx' },
     timeout: { rotulo: 'Tempo esgotado', curto: 'timeout' },
     context: { rotulo: 'Contexto acima do limite', curto: 'contexto' },
