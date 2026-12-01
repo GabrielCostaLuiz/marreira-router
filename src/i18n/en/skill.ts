@@ -13,7 +13,7 @@ const ERROS: string[][] = [
   ['403', '`elevenlabs_desligado`, `elevenlabs_so_geracao`', 'The key does not have the native ElevenLabs API on, or it only generates and reads (creating, changing or deleting takes the "Everything" level). The administrator changes it on the key.'],
   ['400/413', '`caminho_invalido`, `corpo_grande`', 'On the native ElevenLabs API: the path must start with the version (`/v1/elevenlabs/v1/...`), and the body is capped at 100 MB.'],
   ['404', '`modelo_desconhecido`, `provedor_desconhecido`, `combo_desconhecido`', 'Nobody serves that name. List with `GET /v1/models` and use one of the ids.'],
-  ['429', '`limite_da_chave`, `upstream_quota`', 'Per-minute limit of the key, or quota exhausted on every account. Wait for `Retry-After` (seconds) and retry.'],
+  ['429', '`limite_da_chave`, `conta_ocupada`, `upstream_quota`', 'Per-minute limit of the key, every account on the route at its concurrent-request limit, or quota exhausted on every account. Wait for `Retry-After` (seconds) and retry.'],
   ['502/504', '`upstream_5xx`, `upstream_timeout`', 'The provider failed or did not respond on any account the router tried. Retrying later usually works.'],
   ['503', '`sem_rota`, `upstream_auth`, `combo_inativo`', 'No account available right now (cooling down, signed out, combo turned off). Wait for `Retry-After`. A credential refused AT THE PROVIDER comes back as 503, never 401: your router key is still valid.'],
 ];

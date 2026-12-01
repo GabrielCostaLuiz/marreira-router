@@ -79,6 +79,7 @@ export const motor = {
     semServico: (servico: string) =>
       `Nenhum provedor que esta chave alcança faz ${servico} com o modelo pedido. Use prefixo/modelo de um provedor que faça (ex.: openai/text-embedding-3-small).`,
     semRota: (volta: string | null) => `Nenhuma conta disponível em nenhum estágio.${volta ? ` A primeira conta volta às ${volta}.` : ''}`,
+    contasOcupadas: 'Todas as contas desta rota estão no teto de pedidos simultâneos. Repita em instantes (veja o Retry-After).',
   },
 
   /** Por que uma conta ficou fora do estágio. */
@@ -99,6 +100,7 @@ export const motor = {
     modeloEmEspera: (modelo: string, ate: string, erro: string) => `${modelo} em espera nesta conta até ${ate} (${erro})`,
     comErro: (erro: string | null) => `com erro${erro ? ` (${erro})` : ''}`,
     circuitoAberto: 'circuito aberto: fora até a próxima sondagem',
+    lotada: (emCurso: number, maximo: number) => `no teto de pedidos simultâneos da conta (${emCurso} de ${maximo})`,
     cobrada: 'cobrada por uso, e o orçamento da chave só permite rotas sem custo',
   },
 

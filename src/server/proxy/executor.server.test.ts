@@ -12,6 +12,7 @@ import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto } from '@/server/foto';
+import { pedidosEmCurso, zerarOcupacao } from '@/server/ocupacao';
 import { esquecerDestinos } from '@/upstream';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
 import { iniciarProvedorFalso, MODELO_SERVIDO, type ProvedorFalso } from '@/upstream/teste/provedor-falso';
@@ -101,6 +102,7 @@ beforeEach(async () => {
   esquecerChaves();
   esquecerCredencial();
   zerarLimitador();
+  zerarOcupacao();
   for (const id of ['conta-fa-ruim', 'conta-fa-boa', 'conta-fb', 'conta-fc']) estadoVivo().esquecer(id);
   provedor.pedidos.length = 0;
   provedor.cancelados.length = 0;
@@ -322,6 +324,93 @@ describe('cancelamento: ninguém paga por resposta que ninguém lê', () => {
     expect(estadoVivo().falhasSeguidas('conta-fa-boa')).toBe(0);
     await descarregarRegistros();
     expect(await db().requestLog.findFirst()).toMatchObject({ status: 499, blockReason: 'cliente_desistiu', servedAccountId: null });
+  });
+});
+
+describe('teto de pedidos simultâneos da conta', () => {
+  const ate = async (condicao: () => boolean, ms = 3_000) => {
+    for (const fim = Date.now() + ms; !condicao() && Date.now() < fim; ) await new Promise((r) => setTimeout(r, 25));
+  };
+  async function limitar(id: string, maximo: number) {
+    await db().account.update({ where: { id }, data: { maxConcurrent: maximo } });
+    invalidarFoto();
+  }
+  const chat = (modelo: string, extra: Record<string, unknown> = {}) => chatCompletions(pedir('/v1/chat/completions', { model: modelo, messages: mensagens, ...extra }));
+
+  it('conta no teto: o pedido seguinte vai para outra conta da rota, e a vaga volta ao fim da resposta', async () => {
+    await criarConta('conta-fa-boa2', 'fa', 'boa2', 3, { apiKey: 'chave-boa-a' });
+    await limitar('conta-fa-boa', 1);
+    const primeiro = chat('fa/lento-600@{boa,boa2}');
+    await ate(() => provedor.pedidos.length === 1);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(1);
+
+    const segundo = await chat('fa/lento-600@{boa,boa2}');
+    expect(segundo.status).toBe(200);
+    expect(segundo.headers.get('x-mr-served')).toBe('fa@boa2 lento-600');
+    const r1 = await primeiro;
+    expect(r1.headers.get('x-mr-served')).toBe('fa@boa lento-600');
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+    expect(pedidosEmCurso('conta-fa-boa2')).toBe(0);
+  });
+
+  it('sem outra conta na rota: 429 conta_ocupada com Retry-After, nada vai ao provedor e a conta não leva culpa; vaga livre, passa', async () => {
+    await limitar('conta-fa-boa', 1);
+    const primeiro = chat('fa/lento-600@boa');
+    await ate(() => provedor.pedidos.length === 1);
+
+    const barrado = await chat('fa/modelo-a@boa');
+    expect(barrado.status).toBe(429);
+    expect(barrado.headers.get('retry-after')).toBe('2');
+    expect(await barrado.json()).toMatchObject({ error: { code: 'conta_ocupada', message: expect.stringContaining('teto de pedidos simultâneos') } });
+    expect(provedor.pedidos).toHaveLength(1);
+    expect(estadoVivo().falhasSeguidas('conta-fa-boa')).toBe(0);
+
+    expect((await primeiro).status).toBe(200);
+    expect((await chat('fa/modelo-a@boa')).status).toBe(200);
+  });
+
+  it('dois pedidos ao mesmo tempo numa conta com teto 1: um serve e o outro recebe 429 (venha o corte do planejador ou do executor)', async () => {
+    await limitar('conta-fa-boa', 1);
+    const [a, b] = await Promise.all([chat('fa/lento-400@boa'), chat('fa/lento-400@boa')]);
+    expect([a.status, b.status].sort()).toEqual([200, 429]);
+    const barrado = a.status === 429 ? a : b;
+    expect(await barrado.json()).toMatchObject({ error: { code: 'conta_ocupada' } });
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('com stream a vaga fica presa até o último byte e solta no fim', async () => {
+    await limitar('conta-fa-boa', 1);
+    const r = await chat('fa/lento-400@boa', { stream: true });
+    expect(r.status).toBe(200);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(1); // a resposta já voltou ao cliente, o corpo ainda não terminou
+    expect((await chat('fa/modelo-a@boa')).status).toBe(429);
+    await r.text();
+    await ate(() => pedidosEmCurso('conta-fa-boa') === 0);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('o cliente que cancela o stream também devolve a vaga', async () => {
+    await limitar('conta-fa-boa', 1);
+    const r = await chat('fa/lento-2000@boa', { stream: true });
+    const leitor = r.body!.getReader();
+    await leitor.read();
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(1);
+    await leitor.cancel();
+    await ate(() => pedidosEmCurso('conta-fa-boa') === 0);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('falha do provedor devolve a vaga: conta que errou não fica presa', async () => {
+    await limitar('conta-fa-boa', 1);
+    const r = await chat('fa/erro-500@boa');
+    expect(r.status).toBeGreaterThanOrEqual(500);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('sem teto (o padrão, 0) a conta atende vários ao mesmo tempo', async () => {
+    const respostas = await Promise.all([chat('fa/lento-300@boa'), chat('fa/lento-300@boa'), chat('fa/lento-300@boa')]);
+    expect(respostas.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
   });
 });
 

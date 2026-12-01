@@ -12,7 +12,7 @@ const provedor = (id: string, upstreamId: string, nome: string, tipo: string, mo
 
 const conta = (id: string, extra: Partial<Conta> = {}): Conta => {
   const [provedorId = '', alias = ''] = id.split('.');
-  return { id, provedorId, alias, rotulo: alias, tags: [], prioridade: 1, peso: 100, status: 'ok', cooldownAte: null, ultimoErro: null, circuito: 'closed', cotas: [], esperasPorModelo: {}, ...extra };
+  return { id, provedorId, alias, rotulo: alias, tags: [], prioridade: 1, peso: 100, status: 'ok', cooldownAte: null, ultimoErro: null, circuito: 'closed', cotas: [], esperasPorModelo: {}, maxSimultaneas: 0, emCurso: 0, ...extra };
 };
 
 export function fotoDeExemplo(): Foto {

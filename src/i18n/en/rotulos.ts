@@ -55,6 +55,7 @@ export const rotulos = {
     combo_inativo: 'combo turned off',
     virtual_sem_modelo: 'virtual model with no model set',
     sem_rota: 'no account available',
+    conta_ocupada: 'every account at its concurrent-request limit',
   },
   semMotivo: 'no route',
   asTentativasFalharam: (classe) => `the attempts failed: ${classe}`,

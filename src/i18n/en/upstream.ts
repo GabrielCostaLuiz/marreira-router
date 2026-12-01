@@ -29,7 +29,7 @@ export const upstream = {
   },
 
   avisos: {
-    risco: 'Uses a subscription session outside the official app. The provider may restrict or ban the account: use it at your own risk, and never for resale.',
+    risco: 'Uses a subscription session outside the official app. The provider may restrict or ban the account: use it at your own risk, and never for resale. To lower the risk, cap the concurrent requests of the account (Edit account) and, when the provider sells an API key, prefer that.',
     descontinuado: 'Marked as discontinued by the 9router engine.',
   },
 

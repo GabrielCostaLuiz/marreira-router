@@ -19,7 +19,7 @@ combos, keys scoped per account and the trace of every decision.
 | **Scoped keys** | Which accounts, models and combos, requests per minute, tokens per minute, concurrency, daily and monthly budget, allowed IPs, expiration, rotation with a grace period |
 | **Trace of every decision** | Who asked, which route it took, why each account stayed out, what failed and what it cost. Conversation content is never stored |
 | **Token savings** | A compressor for tool outputs that respects the provider's prompt cache and measures what it saved. See [Token savings](#token-savings) |
-| **Health** | Circuit breaker, per-model cooldowns, an account out of credit at the provider (Anthropic reports it as a 400) leaves the route until the credit is back, quota reading, proactive token refresh, probing of accounts that failed |
+| **Health** | Circuit breaker, per-model cooldowns, an account out of credit at the provider (Anthropic reports it as a 400) leaves the route until the credit is back, a per-account cap on concurrent requests (the overflow goes to another account), quota reading, proactive token refresh, probing of accounts that failed |
 | **Limit resets** | For Codex and Claude accounts, the panel shows how many limit resets there are and when they expire. On Codex, a button with confirmation uses one (never by itself), takes the account out of cooldown and reads the quota again; for Claude, a link opens the website where the reset is used |
 | **Rules** | Reroute by client, model, size, time, image or budget, without touching the client |
 | **Secure panel** | Two-factor, passkeys, roles, audit log, credentials encrypted at rest |

@@ -9,6 +9,7 @@ describe('motivo de pedido não servido', () => {
     expect(ehBloqueioDaPolitica('ip_recusado')).toBe(true);
     expect(ehBloqueioDaPolitica('falha_5xx')).toBe(false);
     expect(ehBloqueioDaPolitica('sem_rota')).toBe(false);
+    expect(ehBloqueioDaPolitica('conta_ocupada')).toBe(false); // todas as contas no teto: falha de entrega, não política
     expect(ehBloqueioDaPolitica(null)).toBe(false);
   });
   it('em português, com o portão da falha', () => {

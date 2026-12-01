@@ -10,6 +10,15 @@ usuário ou operador enxergue não precisam de linha.
 
 ## [Não publicado]
 
+### Adicionado
+- Teto de pedidos simultâneos por conta (**Editar conta → Pedidos simultâneos**, `0` = sem limite). A conta no teto sai
+  da rota e o pedido vai para outra conta; sem outra, o cliente recebe `429 conta_ocupada` com `Retry-After`. A vaga
+  fica presa até o fim da resposta, inclusive no stream. Serve para assinatura: um teto baixo evita o padrão de uso
+  contínuo em paralelo que os provedores restringem.
+
+### Alterado
+- O aviso de risco dos provedores de assinatura agora aponta para o teto e para a chave de API como opção de menor risco.
+
 ## [0.1.0] - 2026-12-01
 
 Primeira versão: o roteador, o painel e a instalação de produção.
@@ -87,3 +96,6 @@ Primeira versão: o roteador, o painel e a instalação de produção.
   `x-api-key`.
 - Várias falhas do painel: botão preso em "Salvando", tela de combos que quebrava ao trocar a estratégia, pool que ficava
   vazio ao remover a única conta, e respostas `500` para parâmetros de busca ou cabeçalhos `Origin` estranhos.
+
+[Não publicado]: https://github.com/marreiradigital/marreira-router/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/marreiradigital/marreira-router/releases/tag/v0.1.0

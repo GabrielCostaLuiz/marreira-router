@@ -85,6 +85,7 @@ function DialogoDeEdicao({ conta, prefixo, cobraPorUso, aoFechar }: { conta: Con
       rotulo: String(fd.get('rotulo') ?? '').trim(),
       etiquetas: lista(String(fd.get('etiquetas') ?? '')),
       peso: Number(fd.get('peso') ?? 100),
+      maxSimultaneas: Number(String(fd.get('simultaneas') ?? '').trim() || 0),
       tetoMensalUsd: cobraPorUso ? (teto ? Number(teto) : null) : conta.tetoMensalUsd,
     }));
     if (!r.ok) return mostrar({ ok: false, titulo: r.titulo ?? comum.naoFoiPossivelSalvar, mensagem: r.mensagem });
@@ -123,6 +124,11 @@ function DialogoDeEdicao({ conta, prefixo, cobraPorUso, aoFechar }: { conta: Con
                 </label>
                 <input className="input" id="e-peso" name="peso" type="number" min={0} max={100} step={1} required defaultValue={conta.peso} />
                 <span className="field__hint">{t.edicao.pesoDica}</span>
+              </div>
+              <div className="field">
+                <label htmlFor="e-simultaneas">{t.edicao.simultaneas}</label>
+                <input className="input" id="e-simultaneas" name="simultaneas" type="number" min={0} max={100} step={1} inputMode="numeric" placeholder={t.edicao.semLimite} defaultValue={conta.maxSimultaneas || ''} />
+                <span className="field__hint">{t.edicao.simultaneasDica}</span>
               </div>
               {cobraPorUso ? (
                 <div className="field">

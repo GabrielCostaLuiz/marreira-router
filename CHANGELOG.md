@@ -10,6 +10,15 @@ or operator can see do not need a line.
 
 ## [Unreleased]
 
+### Added
+- Per-account cap on concurrent requests (**Edit account → Concurrent requests**, `0` = no limit). An account at its cap
+  leaves the route and the request goes to another account; with none left the client gets `429 conta_ocupada` with
+  `Retry-After`. The slot is held until the response ends, streams included. Useful on subscription accounts, where a
+  low cap avoids the pattern of continuous parallel use that providers restrict.
+
+### Changed
+- The risk notice on subscription providers now points to the cap and to API keys as the lower-risk option.
+
 ## [0.1.0] - 2026-12-01
 
 First version: the router, its panel and the production setup.
@@ -83,3 +92,6 @@ First version: the router, its panel and the production setup.
   simulator's copyable `curl` no longer runs what the URL carries, and logs mask cookies and `x-api-key`.
 - Many panel faults: a stuck "Saving" button, a combo screen that broke when the strategy changed, a pool left empty
   after removing its only account, and `500` answers for odd query strings or `Origin` headers.
+
+[Unreleased]: https://github.com/marreiradigital/marreira-router/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/marreiradigital/marreira-router/releases/tag/v0.1.0

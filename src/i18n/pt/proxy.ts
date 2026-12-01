@@ -8,6 +8,7 @@ export const proxy = {
     desistiuDetalhe: 'A conexão fechou antes da resposta: o pedido ao provedor foi cancelado.',
     respondeuEm: (ms: number) => `Respondeu em ${ms} ms`,
     servidoPor: (conta: string) => `Servido por ${conta}`,
+    contaOcupada: 'Conta no teto de pedidos simultâneos: pulada, tenta a próxima.',
     novaTentativa: (conta: string) => `Nova tentativa em ${conta}`,
     novaTentativaDetalhe: (n: number, de: number, erro: string) => `${n}ª de ${de} na mesma conta: erro ${erro} do provedor costuma passar.`,
     avanca: 'Avança de estágio',

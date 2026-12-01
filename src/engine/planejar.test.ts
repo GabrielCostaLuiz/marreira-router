@@ -233,6 +233,43 @@ describe('estado das contas', () => {
     expect(refs(depois)).toEqual(['cc@pessoal']);
   });
 
+  describe('teto de pedidos simultâneos da conta', () => {
+    const chave = chaveDeExemplo({ escopo: { providers: { cc: { mode: 'all' } }, clientSelect: true } });
+    const comTeto = (maxSimultaneas: number, emCurso: number) => {
+      const foto = fotoDeExemplo();
+      foto.contas = foto.contas.map((c) => (c.id === 'cc.principal' ? { ...c, maxSimultaneas, emCurso } : c));
+      return foto;
+    };
+
+    it('conta no teto sai da rota com o motivo, e o pedido vai para outra conta do provedor', () => {
+      const plano = planejar(comTeto(2, 2), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5' }));
+      expect(refs(plano)).not.toContain('cc@principal');
+      expect(refs(plano)).toContain('cc@time-b');
+      expect(motivoDe(plano, 'cc@principal')).toBe('no teto de pedidos simultâneos da conta (2 de 2)');
+    });
+
+    it('abaixo do teto a conta serve; sem teto (0) a contagem não importa', () => {
+      expect(refs(planejar(comTeto(2, 1), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' })))).toEqual(['cc@principal']);
+      expect(refs(planejar(comTeto(0, 50), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' })))).toEqual(['cc@principal']);
+    });
+
+    it('só havia essa conta: 429 conta_ocupada (esperar resolve), não o 503 de "sem conta"', () => {
+      const plano = planejar(comTeto(1, 1), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' }));
+      expect(plano.bloqueio).toMatchObject({ http: 429, codigo: 'conta_ocupada' });
+      expect(plano.bloqueio?.mensagem).toContain('teto de pedidos simultâneos');
+    });
+
+    it('o inverso: conta em espera de cota continua 503, mesmo com outra no teto', () => {
+      const foto = comTeto(1, 1);
+      foto.contas = foto.contas.map((c) => (c.id === 'cc.time-b' ? { ...c, status: 'cooldown', cooldownAte: AGORA + 60_000 } : c));
+      const plano = planejar(foto, pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@{principal,time-b}' }));
+      // Uma no teto e a outra em espera: a que vaga em instantes manda, então o cliente repete (429), não desiste (503).
+      expect(plano.bloqueio).toMatchObject({ http: 429, codigo: 'conta_ocupada' });
+      const soEmEspera = planejar(foto, pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@time-b' }));
+      expect(soEmEspera.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    });
+  });
+
   it('espera de UM modelo tira a conta só daquele modelo: os outros modelos dela seguem servindo', () => {
     const chave = chaveDeExemplo({ escopo: { providers: { cc: { mode: 'all' } }, clientSelect: true } });
     const foto = fotoDeExemplo();

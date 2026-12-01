@@ -2,6 +2,7 @@
 // último e ficar no banco. A segunda só começa quando a primeira termina, e quem chama espera as duas.
 import { describe, expect, it } from 'vitest';
 import { EstadoVivo } from './estado';
+import { ocuparConta, zerarOcupacao } from './ocupacao';
 
 describe('estado vivo: gravação em série', () => {
   it('a segunda gravação espera a primeira, e o banco fica com o estado mais novo', async () => {
@@ -47,7 +48,7 @@ describe('estado vivo: texto vindo de fora', () => {
 describe('estado vivo: espera por modelo', () => {
   const conta = (esperasPorModelo: Record<string, { ate: number; erro: string }> = {}) => ({
     id: 'c1', provedorId: 'cc', alias: 'a', rotulo: 'a', tags: [], prioridade: 1, peso: 100, status: 'ok' as const,
-    cooldownAte: null, ultimoErro: null, circuito: 'closed' as const, cotas: [], esperasPorModelo,
+    cooldownAte: null, ultimoErro: null, circuito: 'closed' as const, cotas: [], esperasPorModelo, maxSimultaneas: 0, emCurso: 0,
   });
   const foto = (c = conta()) => ({ provedores: [], contas: [c], pools: [], modelos: [], modelosVirtuais: [], combos: [], regras: [], padroes: { estrategia: 'priority' as const, timeoutS: 60, retries: 0, fuso: 'UTC', idioma: 'pt-BR' as const }, estatisticas: {} });
   // A gravação descarta a espera vencida pelo relógio de verdade: os instantes partem de agora.
@@ -111,5 +112,25 @@ describe('estado vivo: espera por modelo', () => {
     estado.registrarFalha('c1', cota, false, 'opus');
     estado.redefinir('c1');
     expect(estado.sobrepor(foto(), T).contas[0]!.esperasPorModelo).toEqual({});
+  });
+});
+
+describe('estado vivo: pedidos em andamento', () => {
+  const conta = { id: 'c1', provedorId: 'cc', alias: 'a', rotulo: 'a', tags: [], prioridade: 1, peso: 100, status: 'ok' as const, cooldownAte: null, ultimoErro: null, circuito: 'closed' as const, cotas: [], esperasPorModelo: {}, maxSimultaneas: 2, emCurso: 0 };
+  const foto = { provedores: [], contas: [conta], pools: [], modelos: [], modelosVirtuais: [], combos: [], regras: [], padroes: { estrategia: 'priority' as const, timeoutS: 60, retries: 0, fuso: 'UTC', idioma: 'pt-BR' as const }, estatisticas: {} };
+
+  it('a foto sai com o que a conta atende agora, vindo da ocupação (a do banco é sempre 0), e com o teto intacto', () => {
+    zerarOcupacao();
+    const estado = new EstadoVivo(async () => undefined);
+    expect(estado.sobrepor(foto, 1_000).contas[0]).toMatchObject({ emCurso: 0, maxSimultaneas: 2 });
+    const liberar = ocuparConta('c1', 2)!;
+    ocuparConta('c1', 2);
+    expect(estado.sobrepor(foto, 1_000).contas[0]).toMatchObject({ emCurso: 2, maxSimultaneas: 2 });
+    liberar();
+    expect(estado.sobrepor(foto, 1_000).contas[0]!.emCurso).toBe(1);
+    // Conta com estado vivo (falha registrada) também leva a contagem.
+    estado.registrarFalha('c1', { status: 'cooldown', cooldownAte: 5_000, ultimoErro: 'x' }, false);
+    expect(estado.sobrepor(foto, 1_000).contas[0]!.emCurso).toBe(1);
+    zerarOcupacao();
   });
 });

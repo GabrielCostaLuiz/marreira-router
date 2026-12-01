@@ -42,7 +42,7 @@ describe('interpretarModelo', () => {
 describe('seletorAceita', () => {
   const conta: Conta = {
     id: 'c1', provedorId: 'cc', alias: 'principal', rotulo: 'Principal', tags: ['time', 'pesado'], prioridade: 1, peso: 50,
-    status: 'ok', cooldownAte: null, ultimoErro: null, circuito: 'closed', cotas: [], esperasPorModelo: {},
+    status: 'ok', cooldownAte: null, ultimoErro: null, circuito: 'closed', cotas: [], esperasPorModelo: {}, maxSimultaneas: 0, emCurso: 0,
   };
 
   it.each([

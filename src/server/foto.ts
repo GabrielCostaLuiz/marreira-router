@@ -94,6 +94,8 @@ async function tirarFoto(): Promise<FotoDoServidor> {
       circuito: c.circuit,
       cotas: c.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null })),
       esperasPorModelo: lerJson(esquemaEsperasPorModelo, c.modelCooldowns, `Account ${c.id}.modelCooldowns`) ?? {},
+      maxSimultaneas: c.maxConcurrent,
+      emCurso: 0,
     })),
     pools: pools.map((p) => ({ id: p.id, nome: p.name, estrategia: estrategiaDoBanco(p.strategy), sticky: p.sticky, membros: p.members.map((m) => m.accountId) })),
     modelos: modelos.map((m) => ({ id: m.id, nome: m.name, contexto: m.contextTokens, capacidades: m.capabilities, precoEntrada: Number(m.priceInPerM), precoSaida: Number(m.priceOutPerM) })),

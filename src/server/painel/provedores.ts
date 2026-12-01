@@ -41,6 +41,8 @@ export const esquemaDadosDaConta = z.object({
   etiquetas: esquemaEtiquetas,
   peso: z.number().int().min(0, regra('entre', { min: 0, max: 100 })).max(100, regra('entre', { min: 0, max: 100 })),
   tetoMensalUsd: z.number().min(0, regra('tetoNegativo')).max(1_000_000).nullable(),
+  /** Pedidos ao mesmo tempo na conta; 0 = sem limite. */
+  maxSimultaneas: z.number().int().min(0, regra('entre', { min: 0, max: 100 })).max(100, regra('entre', { min: 0, max: 100 })),
 });
 export type DadosDaConta = z.infer<typeof esquemaDadosDaConta>;
 
@@ -131,8 +133,8 @@ function mudouOEstado(contaId: string): void {
 
 const refDaConta = (provedorId: string, alias: string) => `${provedorId}@${alias}`;
 
-function resumoDaConta(c: { label: string; tags: string[]; weight: number; monthlyCapUsd: unknown; status: string }) {
-  return { rotulo: c.label, etiquetas: c.tags, peso: c.weight, tetoMensalUsd: c.monthlyCapUsd === null ? null : Number(c.monthlyCapUsd), status: c.status };
+function resumoDaConta(c: { label: string; tags: string[]; weight: number; monthlyCapUsd: unknown; maxConcurrent: number; status: string }) {
+  return { rotulo: c.label, etiquetas: c.tags, peso: c.weight, tetoMensalUsd: c.monthlyCapUsd === null ? null : Number(c.monthlyCapUsd), maxSimultaneas: c.maxConcurrent, status: c.status };
 }
 
 async function contaOuRecusa(id: string) {
@@ -158,6 +160,7 @@ async function criarConta(provedorId: string, dados: Omit<NovaConta, 'credencial
       weight: dados.peso,
       priority: prioridade,
       monthlyCapUsd: dados.tetoMensalUsd,
+      maxConcurrent: dados.maxSimultaneas,
       credentials: Uint8Array.from(credenciais),
       dataKeyId,
       tokenExpiresAt: credencial.expiraEm,
@@ -290,7 +293,7 @@ export async function editarConta(id: string, dados: DadosDaConta, ator: Ator) {
   const antes = await contaOuRecusa(id);
   const depois = await db().account.update({
     where: { id },
-    data: { label: dados.rotulo || antes.alias, tags: dados.etiquetas, weight: dados.peso, monthlyCapUsd: dados.tetoMensalUsd },
+    data: { label: dados.rotulo || antes.alias, tags: dados.etiquetas, weight: dados.peso, monthlyCapUsd: dados.tetoMensalUsd, maxConcurrent: dados.maxSimultaneas },
   });
   invalidarFoto();
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.editada', alvo: refDaConta(antes.providerId, antes.alias), ip: ator.ip, antes: resumoDaConta(antes), depois: resumoDaConta(depois) });
@@ -590,6 +593,7 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         prioridade: a.priority,
         peso: a.weight,
         tetoMensalUsd: a.monthlyCapUsd === null ? null : Number(a.monthlyCapUsd),
+        maxSimultaneas: a.maxConcurrent,
         status: v?.status ?? a.status,
         circuito: v?.circuito ?? a.circuit,
         cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),

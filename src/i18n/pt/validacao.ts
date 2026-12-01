@@ -117,6 +117,7 @@ export const validacao = {
     modelo: 'modelo',
     modelos: 'modelos',
     nome: 'nome',
+    maxSimultaneas: 'pedidos simultâneos',
     papel: 'papel',
     peso: 'peso',
     prefixo: 'prefixo',

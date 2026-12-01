@@ -73,9 +73,13 @@ export function estadoDaRequisicao(status: number): { rotulo: string; lamp: Lamp
 
 /**
  * O proxy grava um código para todo pedido não servido (`RequestLog.blockReason`): bloqueio da política (chave,
- * escopo, orçamento, IP, modelo) ou falha de entrega (`falha_<classe>` quando as tentativas falharam, `sem_rota` quando
- * nenhuma conta podia atender). Só o bloqueio sai da taxa de sucesso; a falha conta contra.
+ * escopo, orçamento, IP, modelo) ou falha de entrega (`falha_<classe>` quando as tentativas falharam; `sem_rota` quando
+ * nenhuma conta podia atender; `conta_ocupada` quando todas estavam no teto de simultâneas). Só o bloqueio sai da taxa de
+ * sucesso; a falha conta contra.
  */
 export function ehBloqueioDaPolitica(codigo: string | null | undefined): boolean {
-  return Boolean(codigo) && !codigo!.startsWith('falha_') && codigo !== 'sem_rota';
+  return Boolean(codigo) && !codigo!.startsWith('falha_') && !(CODIGOS_DE_ENTREGA as readonly string[]).includes(codigo!);
 }
+
+/** Os códigos de falha de entrega que não levam o prefixo `falha_` (fonte única: a listagem e a Visão geral filtram por eles). */
+export const CODIGOS_DE_ENTREGA = ['sem_rota', 'conta_ocupada'] as const;

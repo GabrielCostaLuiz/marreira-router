@@ -225,6 +225,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   // Alguma conta da rota passou pelos filtros de rota e garante o JSON schema? Sem nenhuma, a resposta é 400 (o pedido não
   // tem como ser atendido como veio), não 503 (esperar não resolve).
   let algumGaranteOSchema = false;
+  let algumaLotada = false;
   let algumFazOServico = false;
   // O mesmo vale para os anexos: alguém ficou fora por causa deles e ninguém os recebe = 400 `anexo_sem_suporte`.
   let algumSemOAnexo = false;
@@ -375,6 +376,12 @@ export function planejar(foto: Foto, req: Pedido): Plano {
         fora(t.fora.circuitoAberto);
         continue;
       }
+      // Teto de simultâneas da conta: passou, o pedido vai para outra conta da rota (ou espera, se não houver outra).
+      if (conta.maxSimultaneas > 0 && conta.emCurso >= conta.maxSimultaneas) {
+        algumaLotada = true;
+        fora(t.fora.lotada(conta.emCurso, conta.maxSimultaneas));
+        continue;
+      }
       const custoZero = provedor.tipo !== 'apikey';
       if (soSemCusto && !custoZero) {
         fora(t.fora.cobrada);
@@ -448,6 +455,10 @@ export function planejar(foto: Foto, req: Pedido): Plano {
     }
     if (req.garanteSchema && !algumGaranteOSchema) {
       return bloquear({ http: 400, codigo: 'schema_sem_garantia', mensagem: t.recusas.semSchema }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
+    }
+    // Conta no teto de simultâneas vaga em instantes (esperar resolve); conta em espera de cota, não: essa fica no 503.
+    if (algumaLotada) {
+      return bloquear({ http: 429, codigo: 'conta_ocupada', mensagem: t.recusas.contasOcupadas }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
     }
     const modelosDaRota = new Set(brutos.map((b) => b.modelo));
     const voltas = foto.contas.flatMap((c) => [

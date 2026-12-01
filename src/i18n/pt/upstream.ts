@@ -31,7 +31,7 @@ export const upstream = {
 
   /** Aviso do catálogo sobre um provedor. */
   avisos: {
-    risco: 'Usa a sessão de uma assinatura fora do app oficial. O provedor pode restringir ou banir a conta: use por sua conta e risco, e nunca para revenda.',
+    risco: 'Usa a sessão de uma assinatura fora do app oficial. O provedor pode restringir ou banir a conta: use por sua conta e risco, e nunca para revenda. Para reduzir o risco, limite os pedidos simultâneos da conta (Editar conta) e, quando o provedor vende chave de API, prefira ela.',
     descontinuado: 'Marcado como descontinuado pelo motor do 9router.',
   },
 

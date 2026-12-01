@@ -75,6 +75,7 @@ export const motor = {
     semServico: (servico) =>
       `No provider this key reaches does ${servico} with the requested model. Use prefix/model of a provider that does (e.g. openai/text-embedding-3-small).`,
     semRota: (volta) => `No account available in any stage.${volta ? ` The first account is back at ${volta}.` : ''}`,
+    contasOcupadas: 'Every account on this route is at its concurrent-request limit. Try again in a moment (see Retry-After).',
   },
 
   fora: {
@@ -94,6 +95,7 @@ export const motor = {
     modeloEmEspera: (modelo, ate, erro) => `${modelo} in cooldown on this account until ${ate} (${erro})`,
     comErro: (erro) => `in error${erro ? ` (${erro})` : ''}`,
     circuitoAberto: 'circuit open: out until the next probe',
+    lotada: (emCurso, maximo) => `at the account's concurrent-request limit (${emCurso} of ${maximo})`,
     cobrada: 'billed by use, and the key budget only allows zero-cost routes',
   },
 

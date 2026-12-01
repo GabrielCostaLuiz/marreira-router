@@ -36,7 +36,7 @@ const ERROS: string[][] = [
   ['403', '`elevenlabs_desligado`, `elevenlabs_so_geracao`', 'A chave não tem a API nativa do ElevenLabs ligada, ou só gera e lê (criar, mudar ou apagar pede o nível "Tudo"). Quem administra muda na chave.'],
   ['400/413', '`caminho_invalido`, `corpo_grande`', 'Na API nativa do ElevenLabs: o caminho precisa começar pela versão (`/v1/elevenlabs/v1/...`), e o corpo tem teto de 100 MB.'],
   ['404', '`modelo_desconhecido`, `provedor_desconhecido`, `combo_desconhecido`', 'Ninguém serve esse nome. Liste com `GET /v1/models` e use um dos ids.'],
-  ['429', '`limite_da_chave`, `upstream_quota`', 'Limite por minuto da chave, ou cota esgotada em todas as contas. Espere o `Retry-After` (segundos) e repita.'],
+  ['429', '`limite_da_chave`, `conta_ocupada`, `upstream_quota`', 'Limite por minuto da chave, todas as contas da rota no teto de pedidos simultâneos, ou cota esgotada em todas as contas. Espere o `Retry-After` (segundos) e repita.'],
   ['502/504', '`upstream_5xx`, `upstream_timeout`', 'O provedor falhou ou não respondeu em todas as contas que o roteador tentou. Repetir depois costuma resolver.'],
   ['503', '`sem_rota`, `upstream_auth`, `combo_inativo`', 'Nenhuma conta disponível agora (em espera, sem login, combo desligado). Espere o `Retry-After`. Credencial recusada NO PROVEDOR volta como 503, nunca 401: a sua chave do roteador continua valendo.'],
 ];

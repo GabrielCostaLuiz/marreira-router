@@ -55,6 +55,10 @@ export type Conta = {
   cotas: JanelaDeCota[];
   /** Modelo → espera. A espera da conta inteira (401, circuito, 9router importado) fica em `status`/`cooldownAte`. */
   esperasPorModelo: Record<string, EsperaDoModelo>;
+  /** Pedidos ao mesmo tempo que a conta aceita (config). 0 = sem limite. */
+  maxSimultaneas: number;
+  /** Pedidos em andamento agora (vivo, em memória: vem do estado, não do banco). */
+  emCurso: number;
 };
 
 export type Pool = { id: string; nome: string; estrategia: Estrategia; sticky: boolean; membros: string[] };

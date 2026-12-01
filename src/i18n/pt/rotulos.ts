@@ -61,6 +61,7 @@ export const rotulos = {
     combo_inativo: 'combo desligado',
     virtual_sem_modelo: 'modelo virtual sem modelo definido',
     sem_rota: 'nenhuma conta disponível',
+    conta_ocupada: 'todas as contas no teto de pedidos simultâneos',
   },
   semMotivo: 'sem rota',
   /** `falha_<classe>`: todas as tentativas falharam pela mesma classe de erro (o rótulo do portão, em minúsculas). */
