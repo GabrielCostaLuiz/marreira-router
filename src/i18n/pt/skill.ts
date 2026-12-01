@@ -25,6 +25,7 @@ export type DadosDaSkill = {
 /** Erros que o roteador devolve com código próprio (no campo `error.code`/`error.type` do formato do cliente). */
 const ERROS: string[][] = [
   ['400', '`corpo_invalido`, `modelo_ausente`', 'O corpo não é um objeto JSON, ou falta o `model`. Corrija o pedido; repetir não resolve.'],
+  ['400', '`anexo_sem_suporte`', 'O pedido traz imagem, PDF/arquivo ou áudio e nenhum modelo da rota o recebe por este formato de API. Veja `attachments` de cada modelo em `GET /v1/models`; troque de modelo ou de formato, ou tire o anexo. Anexo no histórico da conversa também conta.'],
   ['400', '`schema_sem_garantia`', 'Pediu saída num JSON schema e nenhuma conta da rota garante o schema de forma nativa. Troque de modelo ou tire o schema.'],
   ['400', '`servico_sem_provedor`', 'Embeddings, imagem ou áudio com um modelo cujo provedor não faz o serviço. Use `prefixo/modelo` de um provedor que faça.'],
   ['413', '`corpo_grande`', 'O corpo passa do teto do roteador: 64 MB num pedido em JSON, 100 MB no áudio da transcrição. Diminua o pedido; repetir não resolve.'],

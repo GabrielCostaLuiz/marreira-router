@@ -19,6 +19,7 @@ export type {
 } from 'open-sse/handlers/chatCore.js';
 export { comTentativa, lerUso, tentativaAtual } from './contexto';
 export { comoChegaOSchema, pedeJsonSchema, type ChegadaDoSchema } from './saida-estruturada';
+export { anexosPorFormato, comoChegaOAnexo, repasseNativo, FORMATOS_DE_API, type FormatoDeApi } from './anexos';
 export { lerCotaNoProvedor, normalizarJanelas, type CotaLida, type JanelaLida } from './cotas';
 export { desembrulharSseGemini, juntarPedacosGemini, juntarSseGemini, pedidoGeminiParaOMotor, type PedacoGemini } from './gemini';
 export { listarModelosAoVivo, lerListaDeModelos, urlDaListaDeModelos, type ListaAoVivo, type ModeloAoVivo } from './modelos-ao-vivo';

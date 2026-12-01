@@ -3,7 +3,7 @@
 import type { Idioma } from '@/i18n/idioma';
 import { textosDoProxy } from '@/i18n/proxy';
 import { ESTRATEGIAS, type Estrategia } from '@/engine/esquemas';
-import type { Modelo } from '@/engine/tipos';
+import type { Modelo, TipoDeAnexo } from '@/engine/tipos';
 
 /**
  * IP do cliente, ou null quando não dá para saber de verdade.
@@ -31,23 +31,52 @@ export function saltosDeProxy(): number {
   return Number.isInteger(n) && n >= 0 ? n : 0;
 }
 
-/** O pedido traz imagem? Formatos OpenAI (image_url), Anthropic (image, document com imagem) e Responses (input_image). */
-export function temImagem(corpo: unknown): boolean {
-  const visitar = (no: unknown, profundidade: number): boolean => {
-    if (profundidade > 6 || no === null || typeof no !== 'object') return false;
-    if (Array.isArray(no)) return no.some((item) => visitar(item, profundidade + 1));
-    const tipo = (no as { type?: unknown }).type;
-    if (tipo === 'image_url' || tipo === 'image' || tipo === 'input_image') return true;
+/** O tipo de anexo de cada `type` de bloco (OpenAI, Anthropic e Responses): os mesmos que o filtro do motor apaga. */
+const ANEXO_DO_BLOCO: Record<string, TipoDeAnexo> = {
+  image_url: 'imagem',
+  image: 'imagem',
+  input_image: 'imagem',
+  file: 'pdf',
+  input_file: 'pdf',
+  document: 'pdf',
+  input_audio: 'audio',
+  audio_url: 'audio',
+};
+
+function anexoDoMime(mime: unknown): TipoDeAnexo | null {
+  if (typeof mime !== 'string') return null;
+  if (mime.startsWith('image/')) return 'imagem';
+  if (mime.startsWith('audio/')) return 'audio';
+  return mime === 'application/pdf' ? 'pdf' : null;
+}
+
+/**
+ * Os anexos que o corpo traz, no pedido atual ou no histórico da conversa, inclusive dentro do resultado de ferramenta.
+ * Só segue os campos da conversa: o esquema de uma ferramenta com `type: "file"` não é anexo.
+ */
+export function anexosDoPedido(corpo: unknown): TipoDeAnexo[] {
+  const achados = new Set<TipoDeAnexo>();
+  const visitar = (no: unknown, profundidade: number): void => {
+    if (profundidade > 6 || no === null || typeof no !== 'object') return;
+    if (Array.isArray(no)) {
+      for (const item of no) visitar(item, profundidade + 1);
+      return;
+    }
     const obj = no as Record<string, unknown>;
+    if (typeof obj.type === 'string' && Object.hasOwn(ANEXO_DO_BLOCO, obj.type)) achados.add(ANEXO_DO_BLOCO[obj.type]!);
     // Gemini: `{ inlineData: { mimeType: 'image/png', data } }` ou `{ fileData: { mimeType, fileUri } }` dentro de `parts`.
     for (const campo of ['inlineData', 'fileData']) {
-      const mime = (obj[campo] as { mimeType?: unknown } | undefined)?.mimeType;
-      if (typeof mime === 'string' && mime.startsWith('image/')) return true;
+      const doMime = anexoDoMime((obj[campo] as { mimeType?: unknown } | undefined)?.mimeType);
+      if (doMime) achados.add(doMime);
     }
-    return ['messages', 'input', 'content', 'contents', 'parts'].some((campo) => campo in obj && visitar(obj[campo], profundidade + 1));
+    for (const campo of ['messages', 'input', 'content', 'contents', 'parts']) if (campo in obj) visitar(obj[campo], profundidade + 1);
   };
-  return visitar(corpo, 0);
+  visitar(corpo, 0);
+  return [...achados];
 }
+
+/** O pedido traz imagem? É a condição das regras de rota. */
+export const temImagem = (corpo: unknown): boolean => anexosDoPedido(corpo).includes('imagem');
 
 const CLIENTES: Array<[RegExp, string]> = [
   [/claude-cli|claude-code/i, 'Claude Code'],

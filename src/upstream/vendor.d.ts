@@ -155,6 +155,22 @@ declare module 'open-sse/config/providers.js' {
   export const PROVIDERS: Record<string, { format?: string; quirks?: Record<string, unknown> } | undefined>;
 }
 
+declare module 'open-sse/config/providerModels.js' {
+  /** Apelido de cada provedor nas tabelas de modelos (`claude` → `cc`). */
+  export const PROVIDER_ID_TO_ALIAS: Record<string, string | undefined>;
+  /** Formato próprio do modelo, quando o provedor tem modelos que falam formatos diferentes. */
+  export function getModelTargetFormat(alias: string, model: string): string | null | undefined;
+  /** Formatos de cliente que o modelo declara aceitar (sem declaração, todos). */
+  export function getModelSupportedFormats(alias: string, model: string): string[] | null | undefined;
+}
+
+declare module 'open-sse/utils/clientDetector.js' {
+  /** A ferramenta que mandou o pedido (Claude Code, Codex, Gemini CLI, Antigravity), pelos cabeçalhos. */
+  export function detectClientTool(headers: Record<string, string>, body: unknown): string | null;
+  /** Ferramenta e provedor da mesma casa: o corpo vai sem tradução nem filtro. */
+  export function isNativePassthrough(clientTool: string | null, provider: string): boolean;
+}
+
 declare module 'open-sse/services/provider.js' {
   /** Formato que o provedor fala (`claude`, `openai`, `openai-responses`, `antigravity`…). */
   export function getTargetFormat(provider: string, credentials?: unknown): string;
@@ -297,4 +313,9 @@ declare module 'open-sse/rtk/filters/tree.js' {
 }
 declare module 'open-sse/rtk/filters/buildOutput.js' {
   export function buildOutput(texto: string): string;
+}
+
+declare module 'open-sse/translator/index.js' {
+  /** Traduz o corpo do formato do cliente para o do provedor (só o teste de anexos chama direto). */
+  export function translateRequest(origem: string, destino: string, modelo: string, corpo: Record<string, unknown>, stream: boolean, credenciais: unknown, provedor: string, log: unknown): unknown;
 }

@@ -111,6 +111,12 @@ or `xi-api-key`). A request without `stream` gets JSON back.
 | `X-MR-Route` / `X-MR-Attempts` | response | combo and stage (`dev-heavy#2`) / how many attempts |
 | `X-MR-Schema` | response | `nativo` on requests with a JSON schema: it went in the provider's structured output field. An account that does not guarantee the schema stays out of the route; if none does, the answer is 400 |
 
+**Attachments.** An image, a PDF/file or audio only goes to an account that actually receives it through the API format
+you use: the engine drops what its model table does not declare, and some format conversions lose the file. Such accounts
+stay out of the route, with the reason in the trace; if none receives it, the answer is 400 `anexo_sem_suporte`. An
+attachment earlier in the conversation counts too. Native pass-through (Claude Code on a Claude account, Codex CLI on a
+Codex account) sends the body as it came. There is no upload by `file_id` (`/v1/files`): send the content in the request.
+
 ## Token savings
 
 The compressor replaces **tool outputs** (terminal, search, JSON) with a smaller text before sending the request, and

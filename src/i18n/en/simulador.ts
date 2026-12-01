@@ -24,6 +24,7 @@ export const simulador = {
     ip: 'Client IP',
     ipDica: 'Only matters if the key has an IP list; with no IP, it refuses.',
     imagem: 'Has an image',
+    pdf: 'Has a PDF',
     schema: 'Asks for JSON schema',
     exemplos: 'Ready-made examples',
     simular: 'Simulate route',

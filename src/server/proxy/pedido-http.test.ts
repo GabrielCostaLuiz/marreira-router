@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cabecalhoLigado, custoDaEntrada, custoDoUso, estrategiaDoCabecalho, ipDoCliente, lerCorpoCru, lerObjetoJson, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
+import { anexosDoPedido, cabecalhoLigado, custoDaEntrada, custoDoUso, estrategiaDoCabecalho, ipDoCliente, lerCorpoCru, lerObjetoJson, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
 
 describe('ipDoCliente', () => {
   const h = (xff: string) => new Headers({ 'x-forwarded-for': xff });
@@ -127,5 +127,25 @@ describe('corpo do pedido com teto', () => {
     expect(await lerCorpoCru(pedido(emPedacos(10, 50)), 100)).toBeNull();
     expect(await lerCorpoCru(pedido(emPedacos(10, 50), { 'content-length': '5' }), 100)).toBeNull();
     expect((await lerCorpoCru(pedido(emPedacos(2, 50)), 100))?.byteLength).toBe(100);
+  });
+});
+
+describe('anexosDoPedido', () => {
+  const com = (bloco: object) => ({ messages: [{ role: 'user', content: [bloco] }] });
+
+  it('PDF e arquivo nos formatos OpenAI, Responses, Anthropic e Gemini', () => {
+    expect(anexosDoPedido(com({ type: 'file', file: { file_data: 'x' } }))).toEqual(['pdf']);
+    expect(anexosDoPedido({ input: [{ role: 'user', content: [{ type: 'input_file', file_data: 'x' }] }] })).toEqual(['pdf']);
+    expect(anexosDoPedido(com({ type: 'document', source: {} }))).toEqual(['pdf']);
+    expect(anexosDoPedido({ contents: [{ parts: [{ inlineData: { mimeType: 'application/pdf', data: 'x' } }] }] })).toEqual(['pdf']);
+  });
+
+  it('áudio, e vários no mesmo pedido, inclusive no histórico', () => {
+    expect(anexosDoPedido({ messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: {} }] }, { role: 'user', content: [{ type: 'image_url', image_url: {} }] }] }).sort()).toEqual(['audio', 'imagem']);
+    expect(anexosDoPedido({ contents: [{ parts: [{ inlineData: { mimeType: 'audio/wav', data: 'x' } }] }] })).toEqual(['audio']);
+  });
+
+  it('o inverso: esquema de ferramenta com type "file" e texto simples não são anexo', () => {
+    expect(anexosDoPedido({ messages: [{ role: 'user', content: 'oi' }], tools: [{ type: 'function', function: { parameters: { type: 'object', properties: { alvo: { type: 'file' } } } } }] })).toEqual([]);
   });
 });

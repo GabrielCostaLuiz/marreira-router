@@ -2,6 +2,7 @@ import type { TextosDaSkill } from '../pt/skill';
 
 const ERROS: string[][] = [
   ['400', '`corpo_invalido`, `modelo_ausente`', 'The body is not a JSON object, or `model` is missing. Fix the request; retrying does not help.'],
+  ['400', '`anexo_sem_suporte`', 'The request carries an image, a PDF/file or audio and no model on the route receives it through this API format. Check each model’s `attachments` in `GET /v1/models`; change the model or the format, or drop the attachment. An attachment in the conversation history counts too.'],
   ['400', '`schema_sem_garantia`', 'It asked for JSON schema output and no account in the route guarantees the schema natively. Change the model or drop the schema.'],
   ['400', '`servico_sem_provedor`', 'Embeddings, image or audio with a model whose provider does not offer the service. Use `prefix/model` from a provider that does.'],
   ['413', '`corpo_grande`', 'The body is over the router’s cap: 64 MB for a JSON request, 100 MB for transcription audio. Make the request smaller; retrying does not help.'],

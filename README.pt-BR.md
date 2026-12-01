@@ -111,6 +111,12 @@ Todo `/v1/*` e `/v1beta/*` exige a chave do roteador (`Authorization: Bearer mr_
 | `X-MR-Route` / `X-MR-Attempts` | resposta | combo e estágio (`dev-pesado#2`) / quantas tentativas |
 | `X-MR-Schema` | resposta | `nativo` em pedido com JSON schema: foi no campo de saída estruturada do provedor. Conta que não garante o schema fica fora da rota; se nenhuma garante, a resposta é 400 |
 
+**Anexos.** Imagem, PDF/arquivo ou áudio só vão para uma conta que de fato os receba pelo formato de API que você usa:
+o motor apaga o que a tabela de modelos dele não declara, e algumas conversões de formato perdem o arquivo. Essas contas
+ficam fora da rota, com o motivo no rastro; se nenhuma recebe, a resposta é 400 `anexo_sem_suporte`. Anexo no histórico
+da conversa também conta. Na passagem nativa (Claude Code numa conta Claude, Codex CLI numa conta Codex) o corpo vai como
+veio. Não há envio por `file_id` (`/v1/files`): o conteúdo vai no próprio pedido.
+
 ## Economia de tokens
 
 O compressor troca **saída de ferramenta** (terminal, busca, JSON) por um texto menor antes de mandar o pedido, e mede

@@ -24,6 +24,7 @@ import { idiomaDaInstancia, obterFoto, type FotoDoServidor } from '@/server/foto
 import {
   chamarElevenLabs,
   chamarMidia,
+  comoChegaOAnexo,
   comoChegaOSchema,
   comTentativa,
   desembrulharSseGemini,
@@ -36,6 +37,7 @@ import {
   pedidoGeminiParaOMotor,
   motivoDoDestino,
   problemaNoDestino,
+  repasseNativo,
   serveOServico,
   SERVICO_DO_ENDPOINT,
   sessaoDoCliente,
@@ -53,6 +55,7 @@ import { cronometro, type Cronometro } from './fases';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
 import {
+  anexosDoPedido,
   cabecalhoDesligado,
   cabecalhoLigado,
   custoDoUso,
@@ -66,7 +69,6 @@ import {
   nomeDoCliente,
   saltosDeProxy,
   sessaoDoPedido,
-  temImagem,
 } from './pedido-http';
 import { novoIdDeRequisicao, registrar, type Registro, type Tentativa } from './registro';
 import { respostaDeErro } from './respostas';
@@ -243,6 +245,9 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   // Gemini entra como Antigravity: o tradutor dele tem ida e volta no motor (o envelope é posto a cada tentativa).
   const formato = gemini ? FORMATS.ANTIGRAVITY : (detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI);
   const pedeSchema = pedeJsonSchema(corpo, formato);
+  const anexos = anexosDoPedido(corpo);
+  // Mídia e passagem nativa não passam pelo filtro de anexos do motor: só a conversa é conferida.
+  const conferirAnexos = anexos.length > 0 && !servico && !nativo;
   // Nativo: o "modelo" é o recurso da API, com o prefixo do provedor (explícito, o planejador aceita fora da lista).
   // A lista de modelos e o modelo fixo da chave não valem aqui: quem decide o alcance é o nível da chave.
   const prefixoNativo = nativo ? foto.provedores.find((p) => p.upstreamId === nativo.upstreamId)?.id : undefined;
@@ -256,7 +261,10 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     userAgent,
     endpoint,
     tokensDeEntrada,
-    temImagem: temImagem(corpo),
+    temImagem: anexos.includes('imagem'),
+    anexos: conferirAnexos
+      ? { tipos: anexos, chega: (p, modelo, tipo) => (repasseNativo(cabecalhos, corpo, p.upstreamId) ? 'chega' : comoChegaOAnexo(p.upstreamId, modelo, formato, tipo)) }
+      : null,
     // Decidido em 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
     garanteSchema: pedeSchema ? (p) => comoChegaOSchema(p.upstreamId, formato) === 'nativo' : null,
     servico: nativo

@@ -120,6 +120,10 @@ export type Foto = {
   estatisticas: Record<string, Estatistica>;
 };
 
+export type TipoDeAnexo = 'imagem' | 'pdf' | 'audio';
+/** `modelo`: o modelo não lê o anexo; `conversao`: lê, mas a tradução para o formato do provedor não leva o arquivo. */
+export type ChegadaDoAnexo = 'chega' | 'modelo' | 'conversao';
+
 export type Pedido = {
   chave: Chave;
   /** O `model` do corpo, como veio. */
@@ -133,6 +137,11 @@ export type Pedido = {
   endpoint: string;
   tokensDeEntrada: number;
   temImagem: boolean;
+  /**
+   * Anexos do corpo e como cada um chega a um provedor+modelo. Candidata em que algum não chega fica fora (o motor do
+   * 9router apagaria o arquivo sem erro); ausente = nada a conferir. Injetado: filtro e tradutor moram no motor.
+   */
+  anexos?: { tipos: TipoDeAnexo[]; chega: (provedor: Provedor, modelo: string, tipo: TipoDeAnexo) => ChegadaDoAnexo } | null;
   /**
    * Pedido com JSON schema de saída: diz se o provedor o GARANTE (campo nativo de saída estruturada). Quem não garante
    * fica fora; null = o pedido não traz schema. Injetado: o formato de cada provedor mora no motor do 9router.

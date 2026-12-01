@@ -132,7 +132,33 @@ describe('capacidade e contexto (o 9router trocava calado)', () => {
     const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato', temImagem: true }));
     expect(refs(plano, 0)).toEqual([]);
     expect(motivoDe(plano, 'glm@coding', 0)).toBe('GLM-5.1 Air não tem visão e o pedido traz imagem');
-    expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'anexo_sem_suporte' });
+  });
+
+  describe('anexo que não chega (o motor do 9router apagava o arquivo sem erro)', () => {
+    // Só o Claude recebe PDF; no Codex a tradução perde o arquivo.
+    const soClaude = { tipos: ['pdf' as const], chega: (p: { id: string }) => (p.id === 'cc' ? ('chega' as const) : p.id === 'cx' ? ('conversao' as const) : ('modelo' as const)) };
+
+    it('quem não recebe fica fora com o motivo certo; os outros seguem', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', anexos: soClaude }));
+      expect(refs(plano, 0)).toEqual(['cc@principal', 'cc@time-b']);
+      expect(refs(plano, 1)).toEqual([]);
+      expect(motivoDe(plano, 'cx@principal', 1)).toBe('o roteador não converte PDF ou arquivo deste formato de API para OpenAI Codex');
+      expect(motivoDe(plano, 'glm@coding', 2)).toMatch(/em GLM \(Z\.ai\) não recebe PDF ou arquivo, e o pedido traz$/);
+      expect(plano.bloqueio).toBeNull();
+    });
+
+    it('ninguém recebe: 400 que diz o que fazer (esperar não resolve), antes do 400 do schema', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato', anexos: soClaude, garanteSchema: () => true }));
+      expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'anexo_sem_suporte', mensagem: expect.stringContaining('PDF ou arquivo') });
+    });
+
+    it('o inverso: quem recebe existe mas está em espera → 503 de sempre, não 400', () => {
+      const foto = fotoDeExemplo();
+      foto.contas = foto.contas.map((c) => (c.provedorId === 'cc' ? { ...c, status: 'cooldown', cooldownAte: AGORA + 60_000 } : c));
+      const plano = planejar(foto, pedidoDeExemplo({ modelo: 'dev-pesado', anexos: soClaude }));
+      expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    });
   });
 
   describe('pedido com JSON schema (decidido em 26/11/2026: conta que não garante fica fora)', () => {

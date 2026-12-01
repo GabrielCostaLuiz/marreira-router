@@ -383,14 +383,16 @@ describe('messages (Claude Code)', () => {
   });
 
   it('imagem em base64 não conta como texto: um print grande cabe no contexto do modelo', async () => {
-    await db().model.update({ where: { id: 'modelo-a' }, data: { capabilities: ['tools', 'vision'] } });
+    // O modelo precisa ser um que o motor sabe que lê imagem: num nome desconhecido, a conta sai da rota.
+    await db().model.create({ data: { id: 'claude-opus-5-5', name: 'Opus', family: 'claude', contextTokens: 100_000, capabilities: ['tools', 'vision'], priceInPerM: 1, priceOutPerM: 2 } });
+    await db().provider.update({ where: { id: 'fb' }, data: { models: ['modelo-a', 'claude-opus-5-5'] } });
     invalidarFoto();
     const imagem = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo'.repeat(60_000) } };
-    const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: [{ role: 'user', content: [{ type: 'text', text: 'olha' }, imagem] }] }, { 'x-mr-dry-run': '1' }));
+    const r = await messages(pedir('/v1/messages', { model: 'fb/claude-opus-5-5', max_tokens: 50, messages: [{ role: 'user', content: [{ type: 'text', text: 'olha' }, imagem] }] }, { 'x-mr-dry-run': '1' }));
     const { plan } = await r.json();
     expect(plan.estagios[0].candidatas.map((c: { ref: string }) => c.ref)).toEqual(['fb@assinatura']);
     // Texto do mesmo tamanho, sim, não cabe (o modelo tem 100 mil tokens).
-    const texto = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: [{ role: 'user', content: 'palavra '.repeat(82_500) }] }, { 'x-mr-dry-run': '1' }));
+    const texto = await messages(pedir('/v1/messages', { model: 'fb/claude-opus-5-5', max_tokens: 50, messages: [{ role: 'user', content: 'palavra '.repeat(82_500) }] }, { 'x-mr-dry-run': '1' }));
     const semLugar = (await texto.json()).plan;
     expect(semLugar.estagios.flatMap((e: { candidatas: unknown[] }) => e.candidatas)).toEqual([]);
   });
@@ -433,9 +435,9 @@ describe('messages (Claude Code)', () => {
     expect(texto).not.toContain('fora do escopo');
   });
 
-  it('o arquivo que a primeira conta não lê chega inteiro à segunda', async () => {
-    // O motor tira do corpo a mídia que o modelo não lê, e muda as mensagens no lugar: se as tentativas dividissem o
-    // mesmo corpo, a segunda conta receberia o pedido já sem a imagem e sem o PDF.
+  it('quem não recebe o arquivo nem é tentado, e quem recebe o leva inteiro', async () => {
+    // O estágio 1 do combo (modelo que o motor não sabe que lê arquivo) sai do plano: antes ele era chamado, e sem erro
+    // do provedor a resposta voltaria sem o modelo ter visto nada.
     await db().provider.update({ where: { id: 'fb' }, data: { models: ['modelo-a', 'claude-opus-5-5'] } });
     await db().comboStage.updateMany({ where: { comboId: 'combo-x', position: 1 }, data: { model: 'claude-opus-5-5' } });
     invalidarFoto();
@@ -443,10 +445,18 @@ describe('messages (Claude Code)', () => {
     const pdf = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } };
     const r = await messages(pedir('/v1/messages', { model: 'combo-x', max_tokens: 10, messages: [{ role: 'user', content: [imagem, pdf, { type: 'text', text: 'o que é isto?' }] }] }));
     expect(r.status, await r.text()).toBe(200);
-    expect([provedor.pedidos[0]!.corpo.model, provedor.pedidos.at(-1)!.corpo.model]).toEqual(['erro-500', 'claude-opus-5-5']);
+    expect(provedor.pedidos.map((p) => p.corpo.model)).toEqual(['claude-opus-5-5']);
     const chegou = JSON.stringify(provedor.pedidos.at(-1)!.corpo.messages);
     expect(chegou).toContain(imagem.source.data);
     expect(chegou).toContain(pdf.source.data);
+  });
+
+  it('arquivo que ninguém da rota recebe: 400 anexo_sem_suporte, e nada vai ao provedor', async () => {
+    const parte = { type: 'file', file: { filename: 'a.pdf', file_data: 'data:application/pdf;base64,JVBERi0=' } };
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'modelo-a', messages: [{ role: 'user', content: [parte, { type: 'text', text: 'resuma' }] }] }));
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ error: { code: 'anexo_sem_suporte', message: expect.stringContaining('PDF ou arquivo') } });
+    expect(provedor.pedidos).toHaveLength(0);
   });
 
   it('erro e rastro saem no idioma da instância; o código é o mesmo', async () => {
