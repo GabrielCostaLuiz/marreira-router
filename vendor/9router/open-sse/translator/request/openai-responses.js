@@ -89,6 +89,11 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
             const url = c.image_url || c.file_id || "";
             return { type: OPENAI_BLOCK.IMAGE_URL, image_url: { url, detail: c.detail || "auto" } };
           }
+          // marreira-router (vendor/patches/007): input_file passed through untouched and the next translator
+          // (Claude, Gemini) dropped it as an unknown part. With inline data it becomes a Chat Completions file part.
+          if (c.type === "input_file" && c.file_data) {
+            return { type: OPENAI_BLOCK.FILE, file: { filename: c.filename || "document.pdf", file_data: c.file_data } };
+          }
           return c;
         })
         : item.content;
@@ -396,6 +401,14 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
               return { type: RESPONSES_ITEM.INPUT_IMAGE, image_url: url, detail: c.image_url?.detail || "auto" };
             }
             if (c.type === RESPONSES_ITEM.INPUT_IMAGE) return c;
+            // marreira-router (vendor/patches/007): a Chat Completions file part fell into the JSON.stringify below
+            // and the whole base64 reached the model as TEXT.
+            if (c.type === OPENAI_BLOCK.FILE && (c.file?.file_data || c.file?.file_id)) {
+              return c.file.file_data
+                ? { type: "input_file", filename: c.file.filename || "document.pdf", file_data: c.file.file_data }
+                : { type: "input_file", file_id: c.file.file_id };
+            }
+            if (c.type === "input_file") return c;
             // Serialize any unknown type (tool_use, tool_result, thinking, etc.) as text
             const text = c.text || c.content || JSON.stringify(c);
             return { type: contentType, text: typeof text === "string" ? text : JSON.stringify(text) };

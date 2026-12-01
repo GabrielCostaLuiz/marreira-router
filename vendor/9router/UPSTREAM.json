@@ -20,6 +20,7 @@
     "003-caminho-do-worker-deepseek-configuravel.patch",
     "004-saida-estruturada-nao-some-na-traducao.patch",
     "005-sinal-do-host-cancela-o-provedor.patch",
-    "006-uso-real-sem-margem-fora-do-stream.patch"
+    "006-uso-real-sem-margem-fora-do-stream.patch",
+    "007-pdf-nao-some-na-traducao.patch"
   ]
 }

@@ -29,29 +29,24 @@ const CAPACIDADE_DO_ANEXO: Record<TipoDeAnexo, string> = { imagem: 'vision', pdf
 
 const FAMILIA_GEMINI = [FORMATS.GEMINI, FORMATS.GEMINI_CLI, FORMATS.ANTIGRAVITY, FORMATS.VERTEX];
 
-/**
- * Para quais formatos de provedor a tradução do motor leva PDF e áudio no bloco certo, por formato do cliente. Medido no
- * tradutor de verdade; `anexos.test.ts` mede de novo e reprova quando um sync do motor mudar a resposta. Imagem passa em
- * tudo menos no Cursor.
- */
-const TRADUCAO: Record<Exclude<TipoDeAnexo, 'imagem'>, Record<string, readonly string[]>> = {
-  pdf: {
-    [FORMATS.OPENAI]: [FORMATS.OPENAI, FORMATS.CLAUDE, ...FAMILIA_GEMINI],
-    [FORMATS.OPENAI_RESPONSES]: [FORMATS.OPENAI_RESPONSES],
-    [FORMATS.CLAUDE]: [FORMATS.CLAUDE],
-    [FORMATS.ANTIGRAVITY]: FAMILIA_GEMINI,
-  },
-  audio: {
-    [FORMATS.OPENAI]: [FORMATS.OPENAI, ...FAMILIA_GEMINI],
-    [FORMATS.OPENAI_RESPONSES]: [FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, ...FAMILIA_GEMINI],
-    [FORMATS.CLAUDE]: [],
-    [FORMATS.ANTIGRAVITY]: FAMILIA_GEMINI,
-  },
+/** Os formatos de provedor para os quais a tradução leva um PDF, venha o pedido no formato que vier (patch 007). */
+const DESTINOS_DO_PDF: readonly string[] = [FORMATS.OPENAI, FORMATS.OPENAI_RESPONSES, FORMATS.CLAUDE, ...FAMILIA_GEMINI];
+
+/** Para onde a tradução leva o áudio, por formato do cliente (o da Anthropic não tem bloco de áudio). */
+const DESTINOS_DO_AUDIO: Record<string, readonly string[]> = {
+  [FORMATS.OPENAI]: [FORMATS.OPENAI, ...FAMILIA_GEMINI],
+  [FORMATS.OPENAI_RESPONSES]: [FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI, ...FAMILIA_GEMINI],
+  [FORMATS.ANTIGRAVITY]: FAMILIA_GEMINI,
 };
 
+/**
+ * A tradução do motor leva o anexo no bloco certo? Medido no tradutor de verdade; `anexos.test.ts` mede de novo e
+ * reprova quando um sync do motor mudar a resposta. Imagem passa em tudo menos no Cursor.
+ */
 export function traducaoLevaOAnexo(formatoDeOrigem: string, destino: string, tipo: TipoDeAnexo): boolean {
   if (tipo === 'imagem') return destino !== FORMATS.CURSOR;
-  return TRADUCAO[tipo][formatoDeOrigem]?.includes(destino) ?? false;
+  if (tipo === 'pdf') return DESTINOS_DO_PDF.includes(destino);
+  return DESTINOS_DO_AUDIO[formatoDeOrigem]?.includes(destino) ?? false;
 }
 
 /** O formato em que o motor vai falar com o provedor: a mesma conta do `chatCore`. */

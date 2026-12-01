@@ -79,11 +79,13 @@ describe('como o anexo chega a um provedor+modelo', () => {
     expect(comoChegaOAnexo('codex', 'gpt-5.6-terra', 'openai', 'imagem')).toBe('chega');
   });
 
-  it('Claude lê PDF, mas o formato Responses o perde na tradução', () => {
-    expect(comoChegaOAnexo('claude', 'claude-sonnet-5-5', 'openai', 'pdf')).toBe('chega');
-    expect(comoChegaOAnexo('claude', 'claude-sonnet-5-5', 'claude', 'pdf')).toBe('chega');
-    expect(comoChegaOAnexo('claude', 'claude-sonnet-5-5', 'openai-responses', 'pdf')).toBe('conversao');
-    expect(anexosPorFormato('claude', 'claude-sonnet-5-5').pdf).toEqual(['chat_completions', 'messages']);
+  it('PDF chega ao Claude pelos quatro formatos de API (antes do patch 007, o Responses o perdia)', () => {
+    expect(anexosPorFormato('claude', 'claude-sonnet-5-5').pdf).toEqual(['chat_completions', 'responses', 'messages', 'gemini']);
+  });
+
+  it('o modelo lê, mas a tradução não leva: o motivo é a conversão', () => {
+    expect(comoChegaOAnexo('claude', 'claude-sonnet-5-5', 'claude', 'audio')).toBe('modelo');
+    expect(traducaoLevaOAnexo('claude', 'kiro', 'pdf')).toBe(false);
   });
 
   it('o mesmo modelo muda de resposta conforme o provedor', () => {
@@ -101,5 +103,36 @@ describe('como o anexo chega a um provedor+modelo', () => {
     expect(repasseNativo(codex, {}, 'codex')).toBe(true);
     expect(repasseNativo(codex, {}, 'claude')).toBe(false);
     expect(repasseNativo({ 'user-agent': 'curl/8.9' }, {}, 'codex')).toBe(false);
+  });
+});
+
+describe('o que vai dentro depois de traduzir (patch 007)', () => {
+  const PDF = `data:application/pdf;base64,${MARCA}`;
+  const traduzir = (origem: string, destino: string, corpo: Record<string, unknown>) => JSON.stringify(translateRequest(origem, destino, 'm', corpo, true, { projectId: 'p' }, DESTINOS[destino]!, null));
+
+  it('Chat Completions → Responses: vira input_file com o nome, nunca o base64 como texto', () => {
+    const saiu = traduzir('openai', 'openai-responses', { model: 'm', messages: [{ role: 'user', content: [{ type: 'file', file: { filename: 'nota.pdf', file_data: PDF } }, { type: 'text', text: 'resuma' }] }] });
+    expect(saiu).toContain(`{"type":"input_file","filename":"nota.pdf","file_data":"${PDF}"}`);
+    expect(saiu.split(MARCA)).toHaveLength(2);
+  });
+
+  it('PDF que a ferramenta devolveu (Claude Code) segue como arquivo, não como JSON no texto', () => {
+    const corpo = { model: 'm', max_tokens: 10, messages: [
+      { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'Read', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: MARCA } }] }] },
+    ] };
+    const saiu = traduzir('claude', 'openai-responses', corpo);
+    expect(saiu).toContain(`"type":"input_file","filename":"document.pdf","file_data":"${PDF}"`);
+    expect(saiu.split(MARCA)).toHaveLength(2);
+  });
+
+  it('documento de texto da Anthropic vira texto', () => {
+    const saiu = traduzir('claude', 'openai', { model: 'm', max_tokens: 10, messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'text', media_type: 'text/plain', data: 'linha do documento' } }] }] });
+    expect(saiu).toContain('linha do documento');
+  });
+
+  it('o inverso: imagem segue como imagem nos mesmos caminhos', () => {
+    expect(traduzir('openai', 'openai-responses', pedido('openai', 'imagem'))).toContain('"type":"input_image"');
+    expect(traduzir('antigravity', 'openai', pedido('antigravity', 'imagem'))).toContain('"type":"image_url"');
   });
 });

@@ -5,6 +5,17 @@ import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { collapseTextParts, stripAnthropicBillingHeader } from "../concerns/message.js";
 
+// marreira-router (vendor/patches/007): Anthropic `document` had no case here, so a PDF vanished on the way to any
+// non-Anthropic provider. A base64 PDF becomes an OpenAI `file` part; a plain-text document becomes text.
+function documentToOpenAI(block) {
+  const source = block?.source;
+  if (source?.type === "base64" && source.media_type === "application/pdf") {
+    return { type: OPENAI_BLOCK.FILE, file: { filename: block.title || "document.pdf", file_data: encodeDataUri(source.media_type, source.data) } };
+  }
+  if (source?.type === "text" && source.data) return { type: OPENAI_BLOCK.TEXT, text: source.data };
+  return null;
+}
+
 // Convert Claude request to OpenAI format
 export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {}) {
   const result = {
@@ -208,6 +219,12 @@ function convertClaudeMessage(msg, opts = {}) {
           }
           break;
 
+        case CLAUDE_BLOCK.DOCUMENT: {
+          const part = documentToOpenAI(block);
+          if (part) parts.push(part);
+          break;
+        }
+
         case CLAUDE_BLOCK.TOOL_USE:
           toolCalls.push({
             id: block.id,
@@ -222,6 +239,7 @@ function convertClaudeMessage(msg, opts = {}) {
         case CLAUDE_BLOCK.TOOL_RESULT: {
           let resultContent = "";
           const resultImages = [];
+          const resultDocuments = [];
           if (typeof block.content === "string") {
             resultContent = block.content;
           } else if (Array.isArray(block.content)) {
@@ -232,10 +250,14 @@ function convertClaudeMessage(msg, opts = {}) {
                   image_url: { url: encodeDataUri(c.source.media_type, c.source.data) }
                 });
               }
+              if (c?.type === CLAUDE_BLOCK.DOCUMENT) {
+                const part = documentToOpenAI(c);
+                if (part) resultDocuments.push(part);
+              }
             }
             const textOnly = block.content.filter(c => c?.type === CLAUDE_BLOCK.TEXT);
             resultContent = textOnly.map(c => c.text).join("\n")
-              || (resultImages.length ? "" : JSON.stringify(block.content));
+              || (resultImages.length || resultDocuments.length ? "" : JSON.stringify(block.content));
           } else if (block.content) {
             resultContent = JSON.stringify(block.content);
           }
@@ -251,6 +273,10 @@ function convertClaudeMessage(msg, opts = {}) {
           if (resultImages.length) {
             parts.push({ type: OPENAI_BLOCK.TEXT, text: `[Image from tool result ${block.tool_use_id}]` });
             parts.push(...resultImages);
+          }
+          if (resultDocuments.length) {
+            parts.push({ type: OPENAI_BLOCK.TEXT, text: `[Document from tool result ${block.tool_use_id}]` });
+            parts.push(...resultDocuments);
           }
           break;
         }
