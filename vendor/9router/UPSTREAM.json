@@ -22,6 +22,7 @@
     "005-sinal-do-host-cancela-o-provedor.patch",
     "006-uso-real-sem-margem-fora-do-stream.patch",
     "007-pdf-nao-some-na-traducao.patch",
-    "008-codex-le-pdf.patch"
+    "008-codex-le-pdf.patch",
+    "009-codex-cota-e-reset-na-conta-certa.patch"
   ]
 }

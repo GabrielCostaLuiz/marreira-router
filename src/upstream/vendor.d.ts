@@ -205,7 +205,22 @@ declare module 'open-sse/services/usage.js' {
     connection: Record<string, unknown> & { provider: string },
     proxyOptions?: unknown,
     options?: { force?: boolean },
-  ): Promise<{ plan?: unknown; quotas?: Record<string, JanelaDoMotor>; message?: string } | null | undefined>;
+  ): Promise<{ plan?: unknown; quotas?: Record<string, JanelaDoMotor>; message?: string; resetCredits?: unknown } | null | undefined>;
+
+  /** Os resets de limite guardados na conta do Codex, com a validade de cada um (`credits`). */
+  export function getCodexRateLimitResetCredits(
+    accessToken: string,
+    proxyOptions?: unknown,
+    providerSpecificData?: unknown,
+  ): Promise<{ availableCount: number; credits: Array<{ status: string; grantedAt: string | null; expiresAt: string | null }> }>;
+
+  /** GASTA um reset do Codex. O mesmo `redeemRequestId` repetido não gasta outro (o provedor devolve `already_redeemed`). */
+  export function consumeCodexRateLimitResetCredit(
+    accessToken: string,
+    redeemRequestId: string,
+    proxyOptions?: unknown,
+    providerSpecificData?: unknown,
+  ): Promise<{ ok: boolean; noCredit: boolean; status: number; code: string | null; windowsReset: number; message: string | null }>;
 }
 
 // Serviços de mídia do motor: mesma forma de resultado do handleChatCore ({ success, response } ou o erro).
