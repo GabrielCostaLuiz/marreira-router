@@ -202,6 +202,7 @@ pnpm test && pnpm build                        # the contract suite tells whethe
 | 007 | PDF no longer disappears or turns into text in translation between formats |
 | 008 | Codex models that read images receive PDF |
 | 009 | on Codex, the quota read and the reset target the same account as the conversation |
+| 010 | an Anthropic API key is no longer sent as Claude Code (beta flag and system phrase): Anthropic answered "credit balance is too low" to a funded key |
 
 Coming from 9router? Settings → Import reads its database file (preview, choice of accounts, combos and a new key). No
 provider is called, and credentials are stored encrypted.

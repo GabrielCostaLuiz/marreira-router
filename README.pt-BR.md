@@ -201,6 +201,7 @@ pnpm test && pnpm build                        # a suíte de contrato diz se o m
 | 007 | PDF não some nem vira texto na tradução entre os formatos |
 | 008 | os modelos do Codex que leem imagem recebem PDF |
 | 009 | no Codex, a leitura de cota e o reset vão na mesma conta da conversa |
+| 010 | chave de API da Anthropic deixa de ir como Claude Code (cabeçalho beta e frase do sistema): a Anthropic respondia "credit balance is too low" a uma chave com crédito |
 
 Vem do 9router? Configurações → Importar lê o arquivo de banco dele (prévia, escolha das contas, combos e chave nova).
 Nenhum provedor é chamado, e a credencial é gravada cifrada.
