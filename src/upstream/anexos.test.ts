@@ -74,9 +74,12 @@ describe('tradução de anexos: a tabela bate com o tradutor do motor', () => {
 });
 
 describe('como o anexo chega a um provedor+modelo', () => {
-  it('Codex: a tabela do motor não declara PDF; imagem chega', () => {
-    expect(comoChegaOAnexo('codex', 'gpt-5.6-terra', 'openai', 'pdf')).toBe('modelo');
-    expect(comoChegaOAnexo('codex', 'gpt-5.6-terra', 'openai', 'imagem')).toBe('chega');
+  it('Codex: lê PDF nos modelos com visão (patch 008), inclusive os que a tabela do motor não lista', () => {
+    for (const modelo of ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-6.2-sol']) expect(anexosPorFormato('codex', modelo).pdf).toEqual(['chat_completions', 'responses', 'messages', 'gemini']);
+    expect(comoChegaOAnexo('cx', 'gpt-5.6-terra', 'openai', 'pdf')).toBe('chega');
+    // O inverso: sem visão, sem PDF; e o áudio segue de fora.
+    expect(comoChegaOAnexo('codex', 'gpt-reserve', 'openai', 'pdf')).toBe('modelo');
+    expect(comoChegaOAnexo('codex', 'gpt-5.6-terra', 'openai', 'audio')).toBe('modelo');
   });
 
   it('PDF chega ao Claude pelos quatro formatos de API (antes do patch 007, o Responses o perdia)', () => {

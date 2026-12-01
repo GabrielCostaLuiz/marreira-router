@@ -885,6 +885,16 @@ function isCommandCodeTextOnly(model) {
   return false;
 }
 export function getCapabilitiesForModel(provider, model) {
+  const caps = resolveCapabilities(provider, model);
+  // marreira-router (vendor/patches/008): the Codex backend reads PDF input (`input_file`), but no Codex entry
+  // declared `pdf`, so the modality filter replaced every file with a "no document support" note. Checked live on
+  // 2026-12-01 with gpt-5.6-luna and gpt-5.6-terra (text PDF and image-only PDF); applied to the Codex models that
+  // read images.
+  if ((provider === "codex" || provider === "cx") && caps.vision) caps.pdf = true;
+  return caps;
+}
+
+function resolveCapabilities(provider, model) {
   if (!model) return { ...DEFAULT_CAPABILITIES };
 
   // Canonical exact lookup strips vendor prefix: "anthropic/claude-opus-4.7" -> "claude-opus-4.7".
