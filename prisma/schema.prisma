@@ -111,6 +111,12 @@ model Account {
   /// Qual chave de dados do cofre cifrou `credentials` (rotação sem reescrever tudo de uma vez).
   dataKeyId          Int
   tokenExpiresAt     DateTime?
+  /// Resets de limite que o provedor informou na última leitura de cota (Codex e Claude). Null = ainda não informou.
+  limitResets        Json?
+  /// Pedido de reset do Codex enviado e ainda sem resposta: a próxima tentativa repete o id, e o provedor não gasta duas vezes.
+  resetRequestId     String?
+  /// Quando o pedido em curso saiu: trava contra dois cliques (null = nenhum em curso).
+  resetRequestAt     DateTime?
   lastUsedAt         DateTime?
   /// Teto mensal em dólares para conta cobrada por uso (null = sem teto).
   monthlyCapUsd      Decimal?      @db.Decimal(12, 4)
