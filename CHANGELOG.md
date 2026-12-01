@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to Marreira Router are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
+[Semantic Versioning](https://semver.org/). Português: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md).
+
+Add a line under **Unreleased** in the same commit as the change, in both languages (see
+[CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request)). Refactors, tests and fixes that change nothing a user
+or operator can see do not need a line.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+First version: the router, its panel and the production setup.
+
+### Added
+
+**Routing**
+- Route planner with selectors, scope, rules and strategies, and a trace that says why each account was chosen or skipped.
+- Combos (stages with a model and its accounts), pools of accounts and virtual models.
+- Session affinity: a conversation stays on the same account; the `X-MR-Session` header sets the session.
+- `X-MR-Schema` reports whether a JSON schema output was guaranteed; an account that cannot guarantee it is left out of
+  the route.
+- Per-model cooldown: a quota or `403` on one model parks that model only, the account keeps serving the others.
+- Health: background token renewal, active probing of long `429` waits and open circuits, quota reading, and **Test
+  account** in the account menu.
+- An account with no balance at the provider (Anthropic `400`, `402` from others) leaves the route for 5 minutes with the
+  reason shown, and the client gets `402 upstream_quota` when no other account can answer.
+- An attachment the chosen account cannot take (PDF, image) takes the account out of the route instead of vanishing from
+  the request; `/v1/models` lists which attachments each model accepts, and the panel shows it per provider.
+
+**API** (`/v1`)
+- OpenAI-, Anthropic- and Gemini-compatible chat, plus embeddings, images and audio.
+- ElevenLabs native passthrough at `/v1/elevenlabs`, with speech and transcription through the router.
+- Request body size cap and per-key limits (requests per minute, tokens, concurrency, daily and monthly caps).
+
+**Providers**
+- The [9router](https://github.com/decolua/9router) engine, copied verbatim into `vendor/9router/` with our fixes as
+  numbered patches, and a typed facade in `src/upstream/`.
+- Subscription login (OAuth) from the panel, API-key accounts, and import of an existing 9router from the panel or the
+  command line.
+- Model search and tester per provider, a trash with undo for served models, provider logos.
+- ElevenLabs by API key: credits and plan, voices (view, listen, delete, clone from a file, design from a description).
+- Codex limit reset with confirmation, and the Claude reset shown on the account.
+
+**Token savings**
+- Compressor with an inherited policy and three profiles, command-output filters from RTK, concise answers by policy,
+  and the savings measured per request, per key, per combo, per provider and on the overview.
+- Cache-write tokens counted in the log and in the cost.
+
+**Panel**
+- Overview with the traffic map, requests with filters, trace and CSV, account health over the last 24 hours, route
+  simulator (a real chat through the router), integrations with an isolated profile per tool (including Gemini CLI),
+  keys, providers, combos, pools, models, rules editor, settings, audit log and team invites by single-use link.
+- Portuguese (Brazil) and English, decided on the server; refusals, errors and the trace come out in the reader's language.
+- Instant navigation with skeletons on every screen, and an error in one screen does not take the panel down.
+
+**Login and security**
+- First access by a token (with a ready-made link), lockout after wrong passwords, two-factor authentication, passkeys
+  and roles.
+- Credentials encrypted at rest (AES-256-GCM, bound to the account), API keys stored as hashes, secrets masked in logs.
+- Security headers on every response; access by IP list per key, with the reason when an IP is refused.
+
+**Production**
+- Docker image, production compose, first install in one command, zero-downtime deploy behind a reverse proxy,
+  validated backups with restore, graceful shutdown, and password reset through Docker.
+- CI runs the typecheck, lint, tests and build on every push and pull request.
+- A public page that teaches AI agents how to use the router.
+
+### Changed
+- A `403` from the provider puts the account in cooldown instead of disabling it.
+- Provider retries stay on the same account.
+- Gemini requests go in the Antigravity envelope; without streaming the client receives the real usage and the reasoning.
+- Seven engine security options that did nothing were removed from the schema.
+
+### Fixed
+- Anthropic API keys with credit were answered with "credit balance is too low": the engine presented them as Claude
+  Code, and Anthropic refuses that for an API key. They are sent as plain API calls now.
+- PDFs no longer disappear or turn into text when the request changes format; Codex receives them as `input_file`.
+- Hardening found by a security pass: a provider address can no longer point inside the server, a malformed IP range no
+  longer allows every address, the wrong-password counter is atomic, the invite token travels in the URL fragment, the
+  simulator's copyable `curl` no longer runs what the URL carries, and logs mask cookies and `x-api-key`.
+- Many panel faults: a stuck "Saving" button, a combo screen that broke when the strategy changed, a pool left empty
+  after removing its only account, and `500` answers for odd query strings or `Origin` headers.

@@ -307,7 +307,8 @@ pnpm dev              # http://localhost:20140
 | `SEED_EMAIL=… SEED_NOME=… SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria uma conta de proprietário sem passar pelo primeiro acesso |
 | `ARQUIVO_9ROUTER=<data.sqlite> pnpm importar:9router` | prévia da importação de um 9router no banco do `.env`; com `APLICAR=1`, importa |
 
-Antes de abrir um pull request, leia o [CONTRIBUTING.md](CONTRIBUTING.md).
+Antes de abrir um pull request, leia o [CONTRIBUTING.md](CONTRIBUTING.md). O que mudou em cada versão:
+[CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md).
 
 ## Segurança
 
