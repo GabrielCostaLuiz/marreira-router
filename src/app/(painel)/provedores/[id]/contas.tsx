@@ -17,6 +17,8 @@ import type { DetalheDoProvedor } from '@/server/painel/provedores';
 import type { MetodoDeConexao } from '@/upstream/catalogo';
 import { acaoEditarConta, acaoMoverConta, acaoPausarConta, acaoReligarConta, acaoRemoverConta, acaoTestarConta, acaoTrocarCredencial } from '../acoes';
 import { LoginDaConta } from '../login';
+import { DialogoDeReset, ResetsDaConta } from './resets';
+import type { TipoDeReset } from '@/lib/resets';
 
 /** Provedor que entra pelo login da assinatura: a conta pode "entrar de novo" (sessão vencida, conta pedindo login). */
 export type LoginDoProvedor = { upstreamId: string; nome: string } | null;
@@ -217,6 +219,7 @@ export function TabelaDeContas({
   cobraPorUso,
   metodo,
   login,
+  reset,
   permissoes,
   agora,
 }: {
@@ -227,6 +230,8 @@ export function TabelaDeContas({
   /** Troca de chave ou de endereço (null = o provedor não usa nenhum dos dois; o login da assinatura vai em `login`). */
   metodo: MetodoDeConexao | null;
   login: LoginDoProvedor;
+  /** Provedor que informa resets de limite (null = não informa). */
+  reset: TipoDeReset | null;
   permissoes: Permissoes;
   agora: number;
 }) {
@@ -239,6 +244,7 @@ export function TabelaDeContas({
   const [editando, setEditando] = useState<Conta | null>(null);
   const [trocando, setTrocando] = useState<Conta | null>(null);
   const [entrando, setEntrando] = useState<Conta | null>(null);
+  const [resetando, setResetando] = useState<Conta | null>(null);
   const ref = (c: Conta) => `${prefixo}@${c.alias}`;
 
   function rotuloDeReligar(c: Conta): string | null {
@@ -451,6 +457,7 @@ export function TabelaDeContas({
                   ) : (
                     <span className="t-faint t-sm">{t.tabela.semJanela}</span>
                   )}
+                  {reset ? <ResetsDaConta conta={c} refDaConta={ref(c)} tipo={reset} podeUsar={permissoes.editar} agora={agora} aoUsar={() => setResetando(c)} /> : null}
                 </td>
                 <td className="min">
                   <div className="prio">
@@ -494,6 +501,7 @@ export function TabelaDeContas({
       <DialogoDeEdicao conta={editando} prefixo={prefixo} cobraPorUso={cobraPorUso} aoFechar={() => setEditando(null)} />
       <DialogoDeCredencial conta={trocando} prefixo={prefixo} metodo={metodo} aoFechar={() => setTrocando(null)} />
       {login ? <DialogoDeLogin conta={entrando} prefixo={prefixo} login={login} aoFechar={() => setEntrando(null)} /> : null}
+      {reset === 'codex' ? <DialogoDeReset conta={resetando} prefixo={prefixo} agora={agora} aoFechar={() => setResetando(null)} /> : null}
     </>
   );
 }

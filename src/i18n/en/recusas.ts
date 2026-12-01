@@ -91,6 +91,10 @@ export const recusas = {
   // ── src/server/painel/provedores.ts ──
   enderecoInterno: { titulo: 'Internal address', mensagem: (p) => `This address cannot be used: ${destino[p.problema.codigo](p.problema.host)}.` },
   contaNaoExiste: { titulo: 'Account not found', mensagem: 'This account no longer exists. Someone else may have removed it.' },
+  resetSoNoCodex: { titulo: 'Reset unavailable', mensagem: 'The router only uses resets on Codex accounts. For Claude, use the reset on its website or apps.' },
+  resetEmAndamento: { titulo: 'Reset in progress', mensagem: (p) => `A reset request for ${p.ref} is already in progress. Wait for the answer before asking again.` },
+  resetSemCredencial: { titulo: 'Unreadable credential', mensagem: (p) => `The request did not leave and no reset was spent: ${p.motivo}` },
+  resetSemLogin: { titulo: 'Account not signed in', mensagem: (p) => `${p.ref} has no Codex sign-in to request the reset with. Sign in to the account again.` },
   contaApelidoEmUso: { titulo: 'Alias in use', mensagem: (p) => `The account ${p.ref} already exists. Choose another alias.` },
   prefixoDoCatalogoEmUso: { titulo: 'Prefix in use', mensagem: (p) => `The prefix ${p.prefixo}/ already belongs to provider ${p.provedor}.` },
   provedorForaDoCatalogo: { titulo: 'Unknown provider', mensagem: 'This provider is not in the engine catalog.' },

@@ -33,6 +33,7 @@ export const auditoria = {
     'conta.pausada': 'Pausou uma conta',
     'conta.retomada': 'Retomou uma conta pausada',
     'conta.liberada': 'Tirou uma conta da espera ou do erro',
+    'conta.reset': 'Pediu um reset de limite',
     'conta.prioridade': 'Mudou a prioridade de uma conta',
     'conta.testada': 'Testou uma conta',
     'conta.removida': 'Removeu uma conta',

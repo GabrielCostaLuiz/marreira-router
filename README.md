@@ -20,6 +20,7 @@ combos, keys scoped per account and the trace of every decision.
 | **Trace of every decision** | Who asked, which route it took, why each account stayed out, what failed and what it cost. Conversation content is never stored |
 | **Token savings** | A compressor for tool outputs that respects the provider's prompt cache and measures what it saved. See [Token savings](#token-savings) |
 | **Health** | Circuit breaker, per-model cooldowns, quota reading, proactive token refresh, probing of accounts that failed |
+| **Limit resets** | For Codex and Claude accounts, the panel shows how many limit resets there are and when they expire. On Codex, a button with confirmation uses one (never by itself), takes the account out of cooldown and reads the quota again; for Claude, a link opens the website where the reset is used |
 | **Rules** | Reroute by client, model, size, time, image or budget, without touching the client |
 | **Secure panel** | Two-factor, passkeys, roles, audit log, credentials encrypted at rest |
 | **Two languages** | Panel, API errors and the agent skill in English and Brazilian Portuguese |
@@ -198,6 +199,9 @@ pnpm test && pnpm build                        # the contract suite tells whethe
 | 004 | structured output (JSON schema) no longer disappears in translation |
 | 005 | the request to the provider is cancelled when the client leaves or the deadline expires |
 | 006 | without streaming, the returned usage is the real one (no +2000 margin) and Gemini reasoning counts as output |
+| 007 | PDF no longer disappears or turns into text in translation between formats |
+| 008 | Codex models that read images receive PDF |
+| 009 | on Codex, the quota read and the reset target the same account as the conversation |
 
 Coming from 9router? Settings → Import reads its database file (preview, choice of accounts, combos and a new key). No
 provider is called, and credentials are stored encrypted.

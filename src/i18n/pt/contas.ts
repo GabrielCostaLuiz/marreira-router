@@ -46,6 +46,49 @@ export const contas = {
     desceu: (ref: string) => `${ref} desceu na prioridade`,
   },
 
+  /** Resets de limite que o provedor informa (Codex e Claude), embaixo das cotas da conta. */
+  resets: {
+    nenhum: 'Nenhum reset de limite',
+    disponiveis: ['reset de limite disponível', 'resets de limite disponíveis'] as Par,
+    /** `quando` já vem escrito pelo formato: "em 12 dias". */
+    expira: (quando: string) => `o primeiro expira ${quando}`,
+    cobre: (limites: string) => `cobre: ${limites}`,
+    usar: 'Usar reset',
+    tentarDeNovo: 'Repetir o pedido',
+    semResposta: 'O último pedido de reset ficou sem resposta.',
+    noSiteDoClaude: 'Usar no site do Claude',
+    /** Os nomes que o Claude usa em `clears`; o que não estiver aqui nem em `modeloSemanal` não aparece. */
+    limites: { five_hour: '5 horas', seven_day: 'semanal', seven_day_overage_included: 'semanal' } as Record<string, string>,
+    modeloSemanal: (modelo: string) => `semanal do ${modelo}`,
+    dialogo: {
+      titulo: (ref: string) => `Usar um reset em \`${ref}\`?`,
+      texto: 'Gasta 1 reset guardado nesta conta do Codex, e não dá para desfazer. O Codex restaura os limites que o reset cobre e pode mudar a data da próxima renovação.',
+      disponiveis: (quantos: string) => `Hoje: ${quantos}.`,
+      cotaAtual: 'Uso agora (última leitura)',
+      semCota: 'Sem leitura de cota desta conta.',
+      poucoTitulo: 'Há pouco a recuperar',
+      pouco: 'Nenhum limite coberto passou de 20% de uso. Pelo site oficial, o Codex nem deixaria usar um reset agora.',
+      repetirTitulo: 'Repetir o pedido sem resposta',
+      repetir: 'Vai o mesmo identificador do pedido anterior, que o Codex usa para não gastar duas vezes: se aquele já tinha sido aceito, nenhum outro reset sai.',
+      confirmar: 'Usar 1 reset',
+      usando: 'Pedindo ao Codex…',
+    },
+    resultado: {
+      falhou: 'Não foi possível pedir o reset',
+      resetado: { titulo: 'Limite resetado', texto: (ref: string) => `O Codex aceitou o reset de \`${ref}\`.` },
+      'ja-aceito': { titulo: 'O pedido anterior já tinha sido aceito', texto: (ref: string) => `O Codex já tinha usado esse pedido em \`${ref}\`: nenhum reset novo foi gasto.` },
+      'nada-a-resetar': { titulo: 'Nada a resetar', texto: (ref: string) => `O Codex não usou o reset em \`${ref}\`: nenhum limite coberto precisa dele agora. Ele continua guardado.` },
+      'sem-reset': { titulo: 'Sem reset disponível', texto: (ref: string) => `O Codex informou que \`${ref}\` não tem reset guardado.` },
+      recusado: { titulo: 'O Codex recusou o pedido', texto: (ref: string) => `Este pedido não gastou reset de \`${ref}\`.` },
+      incerto: { titulo: 'Sem resposta do Codex', texto: (ref: string) => `Não dá para saber se o reset de \`${ref}\` foi gasto. Confira a cota daqui a pouco. Repetir o pedido manda o mesmo identificador.` },
+    },
+    voltou: 'A conta saiu da espera e a cota foi relida.',
+    voltouSemCota: 'A conta saiu da espera. A cota não pôde ser relida agora: use “Testar conta” daqui a pouco.',
+    continuaPausada: 'A conta continua pausada: retome quando quiser que ela atenda.',
+    /** `resposta`: o status e o texto que o provedor devolveu. */
+    resposta: (resposta: string) => `Resposta do provedor: ${resposta}`,
+  },
+
   testar: {
     testando: (ref: string) => `Testando ${ref}…`,
     naoFoiPossivel: 'Não foi possível testar',

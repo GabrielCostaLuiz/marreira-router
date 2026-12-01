@@ -25,6 +25,15 @@ export const detalhes = {
     loginPelaConta: 'login pela conta',
     semCredencial: 'sem credencial',
     posicao: (n: number, de: number) => `agora na posição ${n} de ${de}`,
+    /** O desfecho de um pedido de reset de limite ao Codex. */
+    reset: {
+      resetado: 'limite resetado',
+      'ja-aceito': 'o pedido anterior já tinha sido aceito',
+      'nada-a-resetar': 'o Codex não usou o reset: nada a resetar',
+      'sem-reset': 'a conta não tem reset disponível',
+      recusado: 'o Codex recusou o pedido',
+      incerto: 'sem resposta: não se sabe se o reset foi gasto',
+    },
     saiuDe: (chaves: number, pools: number, combos: number) =>
       `saiu de ${qtd(chaves, 'chave', 'chaves')}, ${qtd(pools, 'pool', 'pools')}, ${qtd(combos, 'combo ou modelo virtual', 'combos ou modelos virtuais')}`,
     respondeu: (ms: number, modelo: string, semVozes: string | null) => `respondeu em ${ms} ms (${modelo})${semVozes ? ` · sem a lista de vozes: ${semVozes}` : ''}`,

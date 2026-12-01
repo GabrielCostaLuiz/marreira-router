@@ -223,6 +223,11 @@ declare module 'open-sse/services/usage.js' {
   ): Promise<{ ok: boolean; noCredit: boolean; status: number; code: string | null; windowsReset: number; message: string | null }>;
 }
 
+declare module 'open-sse/services/usage/claude.js' {
+  /** O bloco `cedar_ember` da resposta de uso do Claude, já sem o que não dá para usar; null = a conta não tem o recurso. */
+  export function parseClaudeResetGrants(bloco: unknown): object | null;
+}
+
 // Serviços de mídia do motor: mesma forma de resultado do handleChatCore ({ success, response } ou o erro).
 declare module 'open-sse/handlers/embeddingsCore.js' {
   import type { CredenciaisDoMotor, LogDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/chatCore.js';

@@ -20,6 +20,7 @@ estágios, chaves com escopo por conta e o rastro de cada decisão.
 | **Rastro de cada decisão** | Quem pediu, por onde foi, por que cada conta ficou fora, o que falhou e quanto custou. O conteúdo da conversa nunca é guardado |
 | **Economia de tokens** | Um compressor de saídas de ferramenta que respeita o cache de prompt do provedor e mede o que economizou. Ver [Economia de tokens](#economia-de-tokens) |
 | **Saúde** | Disjuntor, espera por modelo, leitura de cota, renovação de token antes de vencer, sondagem das contas que falharam |
+| **Resets de limite** | Nas contas do Codex e do Claude, o painel mostra quantos resets de limite há e a validade. No Codex, um botão com confirmação usa um (nunca sozinho), tira a conta da espera e relê a cota; no Claude, um atalho leva ao site, onde o reset é usado |
 | **Regras** | Muda a rota pelo cliente, modelo, tamanho, horário, imagem ou orçamento, sem mexer no cliente |
 | **Painel seguro** | Verificação em duas etapas, chaves de acesso (passkeys), papéis, auditoria, credenciais cifradas |
 | **Dois idiomas** | Painel, erros da API e a skill para agentes em português e em inglês |
@@ -197,6 +198,9 @@ pnpm test && pnpm build                        # a suíte de contrato diz se o m
 | 004 | a saída estruturada (JSON schema) não some mais na tradução |
 | 005 | o pedido ao provedor é cancelado quando o cliente sai ou o prazo vence |
 | 006 | sem stream, o uso devolvido é o real (sem a margem de +2000) e o raciocínio do Gemini conta como saída |
+| 007 | PDF não some nem vira texto na tradução entre os formatos |
+| 008 | os modelos do Codex que leem imagem recebem PDF |
+| 009 | no Codex, a leitura de cota e o reset vão na mesma conta da conversa |
 
 Vem do 9router? Configurações → Importar lê o arquivo de banco dele (prévia, escolha das contas, combos e chave nova).
 Nenhum provedor é chamado, e a credencial é gravada cifrada.
