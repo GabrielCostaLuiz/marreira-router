@@ -191,6 +191,7 @@ pnpm test && pnpm build                        # the contract suite tells whethe
 | 003 | configurable path of the DeepSeek Web worker (`DEEPSEEK_POW_WORKER_PATH`) |
 | 004 | structured output (JSON schema) no longer disappears in translation |
 | 005 | the request to the provider is cancelled when the client leaves or the deadline expires |
+| 006 | without streaming, the returned usage is the real one (no +2000 margin) and Gemini reasoning counts as output |
 
 Coming from 9router? Settings → Import reads its database file (preview, choice of accounts, combos and a new key). No
 provider is called, and credentials are stored encrypted.

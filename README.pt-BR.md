@@ -190,6 +190,7 @@ pnpm test && pnpm build                        # a suíte de contrato diz se o m
 | 003 | caminho do worker do DeepSeek Web configurável (`DEEPSEEK_POW_WORKER_PATH`) |
 | 004 | a saída estruturada (JSON schema) não some mais na tradução |
 | 005 | o pedido ao provedor é cancelado quando o cliente sai ou o prazo vence |
+| 006 | sem stream, o uso devolvido é o real (sem a margem de +2000) e o raciocínio do Gemini conta como saída |
 
 Vem do 9router? Configurações → Importar lê o arquivo de banco dele (prévia, escolha das contas, combos e chave nova).
 Nenhum provedor é chamado, e a credencial é gravada cifrada.
