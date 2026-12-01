@@ -487,3 +487,8 @@ a.tab { text-decoration: none; }
 fieldset.field > legend { margin-bottom: 7px; }
 .stages .stage__gate { margin-top: var(--sp-4); padding-top: 0; }
 .stages .stage__gate > legend { margin-bottom: var(--sp-2); }
+
+/* ---------- Indicadores de anexo por provedor (imagem, PDF, áudio) ---------- */
+.anexo-icone { display: inline-flex; color: var(--ink-3, var(--ink-2)); }
+.anexo-icone svg { width: 13px; height: 13px; }
+.served { padding-block: 2px; }

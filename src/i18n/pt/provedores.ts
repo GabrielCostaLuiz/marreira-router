@@ -64,7 +64,6 @@ export const provedores = {
       buscar: 'Buscar',
       /** `tokens` já vem escrito pelo formato: "128 mil". */
       contexto: (tokens: string) => `${tokens} de contexto`,
-      visao: 'visão',
       foraDoCatalogo: 'fora do catálogo de modelos',
       servir: (id: string) => `Servir ${id}`,
       remover: (id: string) => `Remover ${id} deste provedor`,

@@ -2,6 +2,7 @@
 // pausar, religar, trocar a credencial, remover, ajustar o provedor). Credencial entra cifrada no cofre e nunca volta
 // para a tela. Toda operação audita sem segredo, esquece os caches do proxy e redefine o estado vivo da conta, para
 // valer na próxima requisição.
+import { anexosDoModeloNoProvedor } from '@/server/anexos';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfigDoProvedor, esquemaEscopoDaChave, esquemaEstrategia, esquemaPoliticaHerdavel, esquemaTempoLimiteS, type Estrategia } from '@/engine/esquemas';
@@ -535,9 +536,10 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
           WHERE r.at >= ${new Date(agora - DIA)} AND a."accountId" = ANY(${ids}) AND a.outcome = 'ok' AND a."latencyMs" IS NOT NULL
           GROUP BY a."accountId"`
       : Promise.resolve([]),
-    db().model.findMany({ select: { id: true, name: true, contextTokens: true, capabilities: true } }),
+    db().model.findMany({ select: { id: true, name: true, contextTokens: true } }),
   ]);
   const lat = new Map(latencias.map((l) => [l.id, l]));
+  const { foto: fotoAtual } = await obterFoto();
   const catalogoDeModelos = new Map(modelosDoCatalogo.map((m) => [m.id, m]));
   // O removido pela lixeira do cartão some daqui mesmo vindo do catálogo do motor (o buscador ainda o acha).
   const disponiveis = [...new Set([...(item?.modelos.map((m) => m.id) ?? []), ...p.models])].filter((m) => p.models.includes(m) || !p.hiddenModels.includes(m));
@@ -567,7 +569,8 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         id: m,
         nome: conhecido?.name ?? item?.modelos.find((x) => x.id === m)?.nome ?? m,
         contexto: conhecido?.contextTokens ?? null,
-        visao: conhecido?.capabilities.includes('vision') ?? false,
+        /** O que este provedor recebe com este modelo. Provedor só de mídia não tem conversa para anexar. */
+        anexos: item?.soMidia ? null : anexosDoModeloNoProvedor(fotoAtual, p.upstreamId, m),
         ligado: p.models.includes(m),
         /** Só em provedor só de mídia: fala ou transcrição. */
         servico: servicoDoModelo(p.upstreamId, m),
