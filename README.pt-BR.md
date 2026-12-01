@@ -87,7 +87,7 @@ Um agente de IA aprende a usar o roteador sozinho: `GET /skill.md` é uma skill 
 | `POST /v1/messages` | formato Anthropic (Claude Code) |
 | `POST /v1/messages/count_tokens` | estimativa local de tokens |
 | `POST /v1/responses`, `/v1/responses/compact` | Responses API (Codex) |
-| `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version` |
+| `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version`. Cada item tem `attachments`: para `image`, `pdf` e `audio`, os formatos de API por onde o anexo chega (`chat_completions`, `responses`, `messages`, `gemini`; vazio = não chega) |
 | `POST /v1/embeddings`, `/v1/images/generations` | vetores e imagem, pelo provedor que faz o serviço (modelo com prefixo: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`). ElevenLabs: `el/eleven_v4` com o id da voz em `voice`, `el/scribe_v1` |
 | Qualquer método em `/v1/elevenlabs/{caminho da API}` | API nativa do ElevenLabs, como veio. A chave precisa do nível "Só gerar" ou "Tudo". WebSocket não passa |

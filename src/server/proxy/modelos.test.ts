@@ -27,12 +27,31 @@ describe('modelosDaChave', () => {
   });
 });
 
+describe('anexos de cada item da lista', () => {
+  const lista = () => modelosDaChave(fotoDeExemplo(), chaveDeExemplo(), contexto);
+  const de = (id: string) => lista().find((m) => m.id === id)!.anexos;
+
+  it('dizem por quais formatos de API cada anexo chega por alguma candidata da rota', () => {
+    expect(de('claude-opus-5-5').pdf).toEqual(['chat_completions', 'responses', 'messages', 'gemini']);
+    // O combo soma os estágios: tem Claude na rota, então o PDF chega.
+    expect(de('dev-pesado').pdf).toContain('messages');
+  });
+
+  it('visão desmarcada no catálogo tira a imagem, como na rota', () => {
+    expect(de('glm-5.1-air').imagem).toEqual([]);
+    expect(de('claude-opus-5-5').imagem).toHaveLength(4);
+  });
+});
+
 describe('respostaDeModelos', () => {
-  const lista = [{ id: 'glm-5.1', tipo: 'modelo' as const, nome: 'GLM-5.1', contexto: 200_000 }];
+  const lista = [{ id: 'glm-5.1', tipo: 'modelo' as const, nome: 'GLM-5.1', contexto: 200_000, anexos: { imagem: ['chat_completions' as const], pdf: [], audio: [] } }];
   const em = new Date(AGORA);
 
   it('formato OpenAI', () => {
-    expect(respostaDeModelos(lista, 'openai', em)).toEqual({ object: 'list', data: [{ id: 'glm-5.1', object: 'model', created: AGORA / 1000, owned_by: 'marreira-router', context_length: 200_000 }] });
+    expect(respostaDeModelos(lista, 'openai', em)).toEqual({
+      object: 'list',
+      data: [{ id: 'glm-5.1', object: 'model', created: AGORA / 1000, owned_by: 'marreira-router', context_length: 200_000, attachments: { image: ['chat_completions'], pdf: [], audio: [] } }],
+    });
   });
 
   it('formato Anthropic', () => {

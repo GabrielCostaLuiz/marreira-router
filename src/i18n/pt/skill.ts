@@ -90,7 +90,7 @@ ${tabela(['Método', 'Rota', 'Formato', 'Nota'], rotas)}
 
 ## Modelos
 
-- **\`GET /v1/models\` é a fonte da verdade:** lista só o que a sua chave pode chamar e que tem conta servindo agora. Não invente id.
+- **\`GET /v1/models\` é a fonte da verdade:** lista só o que a sua chave pode chamar e que tem conta servindo agora. Não invente id. Antes de mandar imagem, PDF ou áudio, confira o \`attachments\` do modelo: \`image\`, \`pdf\` e \`audio\` dizem por quais formatos de API cada um chega (vazio = não chega).
 - **\`prefixo/modelo\`** (\`cc/claude-opus-5-5\`, \`cx/gpt-5.5\`): o prefixo é o provedor. Sem prefixo, o roteador procura quem sirva o modelo.
 - **Nome de combo ou de modelo virtual** (criados no painel): o roteador percorre os estágios dele, trocando de conta ou de modelo só quando o combo prevê, e sempre diz em \`X-MR-Served\` e \`X-MR-Route\`.
 - **Sufixo \`[1m]\`** (o marcador de contexto do Claude Code) pode ir: o roteador tira antes de escolher a conta.

@@ -67,7 +67,7 @@ ${tabela(['Method', 'Route', 'Format', 'Note'], rotas)}
 
 ## Models
 
-- **\`GET /v1/models\` is the source of truth:** it lists only what your key may call and that has an account serving right now. Do not make up an id.
+- **\`GET /v1/models\` is the source of truth:** it lists only what your key may call and that has an account serving right now. Do not make up an id. Before sending an image, a PDF or audio, check the model’s \`attachments\`: \`image\`, \`pdf\` and \`audio\` say through which API formats each one arrives (empty = it does not).
 - **\`prefix/model\`** (\`cc/claude-opus-5-5\`, \`cx/gpt-5.5\`): the prefix is the provider. Without a prefix, the router looks for whoever serves the model.
 - **Combo or virtual model name** (created in the panel): the router walks through its stages, changing account or model only when the combo says so, and always tells you in \`X-MR-Served\` and \`X-MR-Route\`.
 - **The \`[1m]\` suffix** (Claude Code's context marker) may be sent: the router strips it before choosing the account.
