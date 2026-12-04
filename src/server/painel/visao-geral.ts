@@ -4,7 +4,8 @@
 import { textosDoPainel } from '@/i18n/painel';
 import { idiomaDoPedido } from '@/i18n/servidor';
 import { formatoDe } from '@/lib/formato';
-import { rotulosDe } from '@/lib/rotulos';
+import { CODIGOS_DE_ENTREGA, rotulosDe } from '@/lib/rotulos';
+import { Prisma } from '@/generated/prisma/client';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { obterFoto } from '@/server/foto';
@@ -37,7 +38,7 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
     db().$queryRaw<Totais[]>`
       SELECT count(*) AS total,
              count(*) FILTER (WHERE status BETWEEN 200 AND 299) AS ok,
-             count(*) FILTER (WHERE "blockReason" IS NOT NULL AND left("blockReason", 6) <> 'falha_' AND "blockReason" <> 'sem_rota') AS bloqueadas,
+             count(*) FILTER (WHERE "blockReason" IS NOT NULL AND left("blockReason", 6) <> 'falha_' AND "blockReason" NOT IN (${Prisma.join([...CODIGOS_DE_ENTREGA])})) AS bloqueadas,
              percentile_cont(0.95) WITHIN GROUP (ORDER BY "latencyMs") AS p95,
              percentile_cont(0.5) WITHIN GROUP (ORDER BY "ttftMs") AS ttft,
              sum(coalesce("inputTokens", 0) + coalesce("outputTokens", 0)) AS tokens,

@@ -33,6 +33,7 @@ export const auditoria = {
     'conta.pausada': 'Paused an account',
     'conta.retomada': 'Resumed a paused account',
     'conta.liberada': 'Took an account out of cooldown or error',
+    'conta.reset': 'Requested a limit reset',
     'conta.prioridade': 'Changed an account’s priority',
     'conta.testada': 'Tested an account',
     'conta.removida': 'Removed an account',

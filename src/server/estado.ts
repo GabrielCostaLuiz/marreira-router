@@ -6,6 +6,7 @@ import type { EfeitoNaConta } from '@/engine/falhas';
 import type { Conta, EsperaDoModelo, Estatistica, Foto } from '@/engine/tipos';
 import { logDaArea } from '@/lib/log';
 import { aceitoPeloBanco, db } from '@/server/db';
+import { pedidosEmCurso } from '@/server/ocupacao';
 
 const log = logDaArea('estado');
 
@@ -74,8 +75,9 @@ export class EstadoVivo {
             circuito: v.circuito ?? c.circuito,
             ultimoErro: v.ultimoErro !== undefined ? v.ultimoErro : c.ultimoErro,
             esperasPorModelo: juntarEsperas(c.esperasPorModelo, v.esperas, agora),
+            emCurso: pedidosEmCurso(c.id),
           }
-        : { ...c, esperasPorModelo: juntarEsperas(c.esperasPorModelo, undefined, agora) };
+        : { ...c, esperasPorModelo: juntarEsperas(c.esperasPorModelo, undefined, agora), emCurso: pedidosEmCurso(c.id) };
       const comCota: Conta = mesclada.status === 'ok' && pressao(mesclada) >= COTA_ALTA_PCT ? { ...mesclada, status: 'warn' } : mesclada;
       if (comCota.circuito === 'open' && comCota.status !== 'error' && comCota.cooldownAte !== null && comCota.cooldownAte <= agora) {
         return { ...comCota, circuito: 'half' as const };

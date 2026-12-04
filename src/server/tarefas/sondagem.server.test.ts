@@ -14,12 +14,12 @@ import { zerarLimitador } from '@/server/proxy/limitador';
 import { descarregarRegistros } from '@/server/proxy/registro';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
 import { iniciarProvedorFalso, type ProvedorFalso } from '@/upstream/teste/provedor-falso';
-import { sondarContas } from './sondagem';
+import { aplicarResultadoDaSonda, sondarContas, sondarUmaConta } from './sondagem';
 
 process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
 
 const MIN = 60_000;
-const CONTAS = ['conta-boa', 'conta-429', 'conta-500', 'conta-401'];
+const CONTAS = ['conta-boa', 'conta-429', 'conta-500', 'conta-401', 'conta-sem-saldo'];
 let provedor: ProvedorFalso;
 let chave = '';
 
@@ -129,6 +129,33 @@ describe('sondagem de 429 com renovação anunciada longe', () => {
     marcar429Longo('conta-boa');
     estadoVivo().redefinir('conta-boa');
     await expect(sondarContas(Date.now() + 31 * MIN)).resolves.toMatchObject({ sondadas: 0 });
+  });
+});
+
+describe('"Testar conta" e sondagem com a conta sem saldo no provedor', () => {
+  it('o 400 de saldo da Anthropic não é "a conta voltou": entra em espera, e sai quando o crédito entra', async () => {
+    await criarConta('conta-sem-saldo', 'sem-saldo', 'chave-sem-saldo');
+    estadoVivo().esquecer('conta-sem-saldo');
+    invalidarFoto();
+    const testar = async () => {
+      const servidor = await obterFoto();
+      // Como o "Testar conta" do painel: a conta já sobreposta pelo estado vivo.
+      const conta = estadoVivo().sobrepor(servidor.foto, Date.now()).contas.find((c) => c.id === 'conta-sem-saldo')!;
+      const sonda = await sondarUmaConta({ id: `teste-${Date.now()}`, conta: { contaId: conta.id, upstreamId: 'openai-compatible-chat-fa', provedorId: 'fa' }, modelo: 'modelo-a', servidor });
+      return aplicarResultadoDaSonda({ conta, modelo: 'modelo-a', resultado: sonda!.resultado, servidor, fuso: 'UTC' });
+    };
+
+    expect(await testar()).toMatchObject({ voltou: false, classe: 'quota' });
+    const agora = await contaAgora('conta-sem-saldo');
+    expect(agora).toMatchObject({ status: 'cooldown' });
+    expect(agora.ultimoErro).toContain('conta sem saldo no provedor');
+
+    // O crédito entrou (a chave passa a responder): o mesmo teste libera a conta.
+    const { dados, dataKeyId } = await cofre().cifrarCredencial('conta-sem-saldo', { apiKey: 'chave-boa' });
+    await db().account.update({ where: { id: 'conta-sem-saldo' }, data: { credentials: Uint8Array.from(dados), dataKeyId } });
+    esquecerCredencial();
+    expect(await testar()).toEqual({ voltou: true });
+    expect(await contaAgora('conta-sem-saldo')).toMatchObject({ status: 'ok', cooldownAte: null, ultimoErro: null });
   });
 });
 

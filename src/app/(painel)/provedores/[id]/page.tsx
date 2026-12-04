@@ -13,7 +13,7 @@ import { textosDosProvedores } from '@/i18n/provedores';
 import { rico } from '@/i18n/rico';
 import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
 import { textosDoUpstream } from '@/i18n/upstream';
-import { UPSTREAM_ELEVENLABS } from '@/upstream';
+import { UPSTREAM_CLAUDE, UPSTREAM_CODEX, UPSTREAM_ELEVENLABS } from '@/upstream';
 import { BotaoAdicionarConta } from '../conectar';
 import { AjustesDoProvedor } from './ajustes';
 import { TabelaDeContas } from './contas';
@@ -37,6 +37,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
   // Credencial trocável pelo painel: a chave (ou o endereço do servidor local). OAuth e cookie só pela importação.
   const metodo = p.metodos.find((m) => m === 'chave' || m === 'servidor-local') ?? null;
   const login = p.metodos.includes('oauth') ? { upstreamId: p.upstreamId, nome: p.nome } : null;
+  const reset = p.upstreamId === UPSTREAM_CODEX ? 'codex' : p.upstreamId === UPSTREAM_CLAUDE ? 'claude' : null;
   const alvo = { modo: 'provedor' as const, provedorId: p.id, upstreamId: p.upstreamId, nome: p.nome, prefixo: p.id, tipo: p.tipo, metodos: p.metodos, aviso: p.aviso, cor: p.cor };
 
   return (
@@ -96,7 +97,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
         </div>
         {p.contas.length ? (
           <div className="card__body card__body--flush table-wrap">
-            <TabelaDeContas contas={p.contas} prefixo={p.id} ponderada={p.estrategia === 'weighted'} cobraPorUso={p.tipo === 'apikey'} metodo={metodo} login={login} permissoes={permissoes} agora={agora} />
+            <TabelaDeContas contas={p.contas} prefixo={p.id} ponderada={p.estrategia === 'weighted'} cobraPorUso={p.tipo === 'apikey'} metodo={metodo} login={login} reset={reset} permissoes={permissoes} agora={agora} />
           </div>
         ) : (
           <div className="card__body">

@@ -9,18 +9,19 @@ describe('motivo de pedido não servido', () => {
     expect(ehBloqueioDaPolitica('ip_recusado')).toBe(true);
     expect(ehBloqueioDaPolitica('falha_5xx')).toBe(false);
     expect(ehBloqueioDaPolitica('sem_rota')).toBe(false);
+    expect(ehBloqueioDaPolitica('conta_ocupada')).toBe(false); // todas as contas no teto: falha de entrega, não política
     expect(ehBloqueioDaPolitica(null)).toBe(false);
   });
   it('em português, com o portão da falha', () => {
     expect(motivoLegivel('orcamento_esgotado')).toBe('orçamento da chave esgotado');
-    expect(motivoLegivel('falha_quota')).toBe('as tentativas falharam: cota esgotada (429)');
+    expect(motivoLegivel('falha_quota')).toBe('as tentativas falharam: cota esgotada ou sem saldo (429, 402)');
     expect(motivoLegivel('codigo_novo_qualquer')).toBe('codigo novo qualquer');
     expect(motivoLegivel(null)).toBe('sem rota');
   });
   it('em inglês, o mesmo código', () => {
     const en = rotulosDe('en');
     expect(en.motivoLegivel('orcamento_esgotado')).toBe('key budget exhausted');
-    expect(en.motivoLegivel('falha_quota')).toBe('the attempts failed: quota exhausted (429)');
+    expect(en.motivoLegivel('falha_quota')).toBe('the attempts failed: quota exhausted or out of credit (429, 402)');
     expect(en.motivoLegivel(null)).toBe('no route');
   });
   it('rótulo gravado em português sai no idioma; o que o provedor chama do próprio jeito passa', () => {

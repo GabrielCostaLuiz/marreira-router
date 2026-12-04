@@ -5,6 +5,7 @@
 // Ligar e desligar continuam valendo ao salvar.
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { useTextoDosAnexos } from '@/components/anexos-do-modelo';
 import { Icone } from '@/components/icone';
 import { Interruptor } from '@/components/pecas';
 import { tentar, useEnvio } from '@/components/envio';
@@ -32,6 +33,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
   const { tokens } = useFormato();
   const { ESTRATEGIA } = useRotulos();
   const rotuloDoServico = useRotuloDoServico();
+  const textoDosAnexos = useTextoDosAnexos();
   const roteador = useRouter();
   const { mostrar, conferir, avisar } = useResultado();
   const [estrategia, setEstrategia] = useState(provedor.estrategia);
@@ -51,7 +53,7 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
 
   function servirNaLista(id: string, nome?: string | null, contexto?: number | null, servico: ModeloDoCartao['servico'] = null) {
     setModelos((atual) =>
-      atual.some((m) => m.id === id) ? atual.map((m) => (m.id === id ? { ...m, ligado: true } : m)) : [...atual, { id, nome: nome ?? id, contexto: contexto ?? null, visao: false, ligado: true, servico }],
+      atual.some((m) => m.id === id) ? atual.map((m) => (m.id === id ? { ...m, ligado: true } : m)) : [...atual, { id, nome: nome ?? id, contexto: contexto ?? null, anexos: null, ligado: true, servico }],
     );
   }
 
@@ -155,7 +157,11 @@ export function AjustesDoProvedor({ provedor, podeEditar }: { provedor: DetalheD
                     <li key={m.id}>
                       <span className="cell-main">
                         <strong className="t-mono">{m.id}</strong>
-                        <span>{[m.nome !== m.id ? m.nome : null, m.servico ? rotuloDoServico[m.servico] : null, m.contexto ? t.modelos.contexto(tokens(m.contexto)) : null, m.visao ? t.modelos.visao : null].filter(Boolean).join(' · ') || t.modelos.foraDoCatalogo}</span>
+                        <span>
+                          {[[m.nome !== m.id ? m.nome : null, m.servico ? rotuloDoServico[m.servico] : null, m.contexto ? t.modelos.contexto(tokens(m.contexto)) : null].filter(Boolean).join(' · ') || t.modelos.foraDoCatalogo, m.anexos ? textoDosAnexos(m.anexos) : null]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
                       </span>
                       <span className="model-toggles__acoes">
                         <BotaoDeTestar modelo={m.id} servico={m.servico} testando={testes.testando(provedor.id, m.id)} semConta={!contas.length} aoTestar={() => testar(m.id)} />

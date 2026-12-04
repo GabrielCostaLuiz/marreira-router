@@ -10,7 +10,7 @@ import { ordenar, type Entrada } from './estrategias';
 import { casaCuringa, interpretarModelo, refDaConta, seletorAceita } from './pedido';
 import { ipPermitido } from './rede';
 import { regrasQueCasam } from './regras';
-import type { Bloqueio, Candidata, Chave, EstagioPlanejado, Foto, Modelo, PassoDoRastro, Pedido, PedidoInterpretado, Plano } from './tipos';
+import type { Bloqueio, Candidata, Chave, ChegadaDoAnexo, EstagioPlanejado, Foto, Modelo, PassoDoRastro, Pedido, PedidoInterpretado, Plano, TipoDeAnexo } from './tipos';
 
 const AVANCO_PADRAO: PortaoDeAvanco[] = ['quota', '5xx', 'timeout'];
 /** Limite de tentativas de um estágio implícito (modelo ou provedor pedido direto): evita cadeias longas. */
@@ -226,7 +226,11 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   // Alguma conta da rota passou pelos filtros de rota e garante o JSON schema? Sem nenhuma, a resposta é 400 (o pedido não
   // tem como ser atendido como veio), não 503 (esperar não resolve).
   let algumGaranteOSchema = false;
+  let algumaLotada = false;
   let algumFazOServico = false;
+  // O mesmo vale para os anexos: alguém ficou fora por causa deles e ninguém os recebe = 400 `anexo_sem_suporte`.
+  let algumSemOAnexo = false;
+  let algumRecebeOsAnexos = false;
   const preferir: string[][] = [];
   let rotaTrocada = false;
   for (const regra of casaram) {
@@ -306,10 +310,28 @@ export function planejar(foto: Foto, req: Pedido): Plano {
         fora(t.fora.automatico);
         continue;
       }
+      // A visão desmarcada no catálogo tira o modelo, mesmo que o motor mandasse a imagem.
       if (modelo && req.temImagem && !modelo.capacidades.includes('vision')) {
+        algumSemOAnexo = true;
         fora(t.fora.semVisao(modelo.nome));
         continue;
       }
+      // Por provedor+modelo, inclusive fora do catálogo: sem isto o motor apagava o arquivo e o pedido seguia sem ele.
+      let perdido: { tipo: TipoDeAnexo; como: ChegadaDoAnexo } | null = null;
+      for (const tipo of req.anexos?.tipos ?? []) {
+        const como = req.anexos!.chega(provedor, bruto.modelo, tipo);
+        if (como !== 'chega') {
+          perdido = { tipo, como };
+          break;
+        }
+      }
+      if (perdido) {
+        algumSemOAnexo = true;
+        const nome = t.anexo[perdido.tipo];
+        fora(perdido.como === 'modelo' ? t.fora.naoLeAnexo(bruto.modelo, provedor.nome, nome) : t.fora.naoConverteAnexo(nome, provedor.nome));
+        continue;
+      }
+      algumRecebeOsAnexos = true;
       if (req.servico) {
         if (!req.servico.serve(provedor)) {
           fora(t.fora.semServico(provedor.nome, req.servico.nome));
@@ -353,6 +375,12 @@ export function planejar(foto: Foto, req: Pedido): Plano {
       }
       if (conta.circuito === 'open') {
         fora(t.fora.circuitoAberto);
+        continue;
+      }
+      // Teto de simultâneas da conta: passou, o pedido vai para outra conta da rota (ou espera, se não houver outra).
+      if (conta.maxSimultaneas > 0 && conta.emCurso >= conta.maxSimultaneas) {
+        algumaLotada = true;
+        fora(t.fora.lotada(conta.emCurso, conta.maxSimultaneas));
         continue;
       }
       const custoZero = provedor.tipo !== 'apikey';
@@ -412,6 +440,14 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   }
 
   if (!estagios.some((e) => e.candidatas.length)) {
+    // Antes do schema: sem ninguém para o anexo, nenhuma conta chegou a ser conferida pelo schema.
+    if (algumSemOAnexo && !algumRecebeOsAnexos) {
+      const tipos: TipoDeAnexo[] = req.anexos?.tipos.length ? req.anexos.tipos : ['imagem'];
+      return bloquear(
+        { http: 400, codigo: 'anexo_sem_suporte', mensagem: t.recusas.semAnexo(tipos.map((x) => t.anexo[x]).join(', ')) },
+        { pedido, comboId, regras: casaram.map((r) => r.id), estagios },
+      );
+    }
     if (req.servico && !algumFazOServico) {
       return bloquear(
         { http: 400, codigo: 'servico_sem_provedor', mensagem: t.recusas.semServico(req.servico.nome) },
@@ -420,6 +456,10 @@ export function planejar(foto: Foto, req: Pedido): Plano {
     }
     if (req.garanteSchema && !algumGaranteOSchema) {
       return bloquear({ http: 400, codigo: 'schema_sem_garantia', mensagem: t.recusas.semSchema }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
+    }
+    // Conta no teto de simultâneas vaga em instantes (esperar resolve); conta em espera de cota, não: essa fica no 503.
+    if (algumaLotada) {
+      return bloquear({ http: 429, codigo: 'conta_ocupada', mensagem: t.recusas.contasOcupadas }, { pedido, comboId, regras: casaram.map((r) => r.id), estagios });
     }
     const modelosDaRota = new Set(brutos.map((b) => b.modelo));
     const voltas = foto.contas.flatMap((c) => [

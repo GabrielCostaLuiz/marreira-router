@@ -1,7 +1,8 @@
 // Provedor de mentira para os testes: um servidor HTTP local que fala o formato da OpenAI (`/v1/chat/completions` e
 // `/v1/embeddings`) e o da Anthropic (`/v1/messages`), com e sem stream. O cenário vem no NOME do modelo pedido:
 //   erro-429 · erro-500 · erro-401 → responde com esse status
-//   lento-<ms>                     → espera <ms> antes de responder (stream: espera entre o 1º e o 2º pedaço)
+//   sem-saldo                      → como a Anthropic com o crédito acabado: 400 `invalid_request_error`, não 402
+//   lento-<ms>                    → espera <ms> antes de responder (stream: espera entre o 1º e o 2º pedaço)
 //   mudo-<ms>                      → espera <ms> antes de mandar QUALQUER byte, até o cabeçalho (stream ou não)
 //   oscila-<tag>                   → o PRIMEIRO pedido de cada tag responde 500; os seguintes, sucesso (falha passageira)
 //   sem-uso                        → responde sem o campo `usage` (o motor precisa estimar)
@@ -126,6 +127,11 @@ export async function iniciarProvedorFalso(): Promise<ProvedorFalso> {
       // testar a troca de conta dentro do mesmo estágio).
       const credencial = String(req.headers.authorization ?? req.headers['x-api-key'] ?? '');
       const erro = /erro-(\d{3})/.exec(modelo) ?? /erro-(\d{3})/.exec(credencial);
+      if (modelo.includes('sem-saldo') || credencial.includes('sem-saldo')) {
+        const mensagem = 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.';
+        if (caminho.endsWith('/messages')) return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: mensagem } });
+        return json(res, 400, { error: { message: mensagem, type: 'invalid_request_error', code: 'invalid_request_error' } });
+      }
       if (erro) {
         const status = Number(erro[1]);
         const extras: Record<string, string> = status === 429 ? { 'retry-after': '30' } : {};

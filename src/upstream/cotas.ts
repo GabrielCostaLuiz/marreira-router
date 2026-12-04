@@ -6,11 +6,14 @@ import type { Idioma } from '@/i18n/idioma';
 import { textosDoUpstream } from '@/i18n/upstream';
 import { getUsageForProvider, type JanelaDoMotor } from 'open-sse/services/usage.js';
 import { lerAssinaturaElevenLabs, UPSTREAM_ELEVENLABS } from './elevenlabs';
+import { resetsDaLeitura } from './resets';
+import type { ResetsDaConta } from '@/engine/esquemas';
 import type { CredenciaisDoMotor } from './index';
 
 /** `usado`/`total`: os números da janela, quando o provedor informa (créditos, pedidos); null = só o percentual. */
 export type JanelaLida = { rotulo: string; usadoPct: number; renovaEm: Date | null; usado: number | null; total: number | null };
-export type CotaLida = { janelas: JanelaLida[]; plano: string | null } | { semLeitura: string };
+/** `resets`: undefined = a leitura não falou de resets (fica o que já se sabia); null = a conta não tem o recurso. */
+export type CotaLida = { janelas: JanelaLida[]; plano: string | null; resets?: ResetsDaConta | null } | { semLeitura: string };
 
 /** Janela sem percentual calculável (saldo em dólar, gasto do mês) fica de fora: não é cota que acaba. */
 export function normalizarJanelas(quotas: Record<string, JanelaDoMotor>): JanelaLida[] {
@@ -48,5 +51,6 @@ export async function lerCotaNoProvedor(upstreamId: string, credenciais: Credenc
   if (upstreamId === UPSTREAM_ELEVENLABS) return lerAssinaturaElevenLabs(credenciais, idioma);
   const r = await getUsageForProvider({ ...credenciais, provider: upstreamId });
   if (!r || !r.quotas || typeof r.quotas !== 'object') return { semLeitura: r?.message ?? textosDoUpstream[idioma].cota.naoInformou };
-  return { janelas: normalizarJanelas(r.quotas), plano: typeof r.plan === 'string' ? r.plan : null };
+  const resets = await resetsDaLeitura(upstreamId, r.resetCredits, credenciais);
+  return { janelas: normalizarJanelas(r.quotas), plano: typeof r.plan === 'string' ? r.plan : null, resets };
 }

@@ -13,6 +13,7 @@ export const proxy = {
     desistiuDetalhe: 'The connection closed before the response: the request to the provider was cancelled.',
     respondeuEm: (ms) => `Responded in ${ms} ms`,
     servidoPor: (conta) => `Served by ${conta}`,
+    contaOcupada: 'Account at its concurrent-request limit: skipped, trying the next one.',
     novaTentativa: (conta) => `Retrying on ${conta}`,
     novaTentativaDetalhe: (n, de, erro) => `${ordinal(n)} of ${de} on the same account: a provider ${erro} error usually passes.`,
     avanca: 'Moves to the next stage',

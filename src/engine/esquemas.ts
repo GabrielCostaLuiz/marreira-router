@@ -126,6 +126,13 @@ export const esquemaCompressaoDoPedido = z.object({
 });
 export type CompressaoDoPedido = z.infer<typeof esquemaCompressaoDoPedido>;
 
+/** Coluna `Account.limitResets`: os resets de limite que o provedor informou. `limpa` usa os nomes dele (`five_hour`, `seven_day`…); no Codex vem vazio. */
+export const esquemaResetsDaConta = z.object({
+  disponiveis: inteiroNaoNegativo,
+  itens: z.array(z.object({ quantos: inteiroNaoNegativo, validoAte: z.string().nullable(), limpa: z.array(z.string()) })),
+});
+export type ResetsDaConta = z.infer<typeof esquemaResetsDaConta>;
+
 /** Coluna `Account.modelCooldowns`: modelo → até quando (ms) e o erro que a pôs em espera. */
 export const esquemaEsperasPorModelo = z.record(idNaoVazio, z.object({ ate: inteiroNaoNegativo, erro: z.string() }));
 

@@ -4,6 +4,8 @@ export const motor = {
   tokens: (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('en-US', { maximumFractionDigits: 1 })}M` : `${Math.round(n / 1e3)}K`),
   semResposta: 'no response',
 
+  anexo: { imagem: 'image', pdf: 'PDF or file', audio: 'audio' },
+
   chave: {
     titulo: (nome) => `Key “${nome}”`,
     valida: (n) => `Valid · ${n} ${n === 1 ? 'account' : 'accounts'} in scope`,
@@ -68,9 +70,12 @@ export const motor = {
     modeloDesconhecido: (modelo, parecidos) => `No connected provider serves "${modelo}".${parecidos.length ? ` Similar: ${parecidos.join(', ')}.` : ''}`,
     semSchema:
       'The request carries a JSON schema and no account on this route guarantees it (the provider’s format has no structured output). Use a Claude, Codex or OpenAI family model, or drop the schema from the request.',
+    semAnexo: (anexos) =>
+      `The request carries ${anexos} and no model on this route receives it through this API format. Ask for a model that does (see \`attachments\` in /v1/models), use another API format or drop the attachment.`,
     semServico: (servico) =>
       `No provider this key reaches does ${servico} with the requested model. Use prefix/model of a provider that does (e.g. openai/text-embedding-3-small).`,
     semRota: (volta) => `No account available in any stage.${volta ? ` The first account is back at ${volta}.` : ''}`,
+    contasOcupadas: 'Every account on this route is at its concurrent-request limit. Try again in a moment (see Retry-After).',
   },
 
   fora: {
@@ -79,6 +84,8 @@ export const motor = {
     naoServe: (modelo) => `the provider does not serve ${modelo}`,
     automatico: 'not in auto-routing (only serves when requested by name)',
     semVisao: (modelo) => `${modelo} has no vision and the request carries an image`,
+    naoLeAnexo: (modelo, provedor, anexo) => `${modelo} on ${provedor} does not receive ${anexo}, and the request carries one`,
+    naoConverteAnexo: (anexo, provedor) => `the router does not convert ${anexo} from this API format to ${provedor}`,
     semServico: (provedor, servico) => `${provedor} does not do ${servico}`,
     semSchema: (provedor) => `${provedor} does not guarantee the requested JSON schema`,
     semCapacidade: (lista) => `model without ${lista}`,
@@ -88,6 +95,7 @@ export const motor = {
     modeloEmEspera: (modelo, ate, erro) => `${modelo} in cooldown on this account until ${ate} (${erro})`,
     comErro: (erro) => `in error${erro ? ` (${erro})` : ''}`,
     circuitoAberto: 'circuit open: out until the next probe',
+    lotada: (emCurso, maximo) => `at the account's concurrent-request limit (${emCurso} of ${maximo})`,
     cobrada: 'billed by use, and the key budget only allows zero-cost routes',
   },
 
@@ -116,6 +124,7 @@ export const motor = {
     voltaAnunciada: (resumo, quando) => `${resumo} (the provider says it is back on ${quando}; confirming with a probe)`,
     credencialRecusada: (resumo) => `${resumo} (credential refused; sign in to the account again)`,
     acessoNegado: (resumo) => `${resumo} (access denied by the provider)`,
+    semSaldo: (resumo) => `${resumo} (the provider account is out of credit: add credit there and use “Test account” to release it)`,
     circuitoAberto: (resumo, n) => `${resumo} (${n} failures in a row: circuit open)`,
   },
 } satisfies TextosDoMotor;

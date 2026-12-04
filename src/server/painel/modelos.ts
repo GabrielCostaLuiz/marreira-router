@@ -5,6 +5,7 @@
 import { textosDoPainel } from '@/i18n/painel';
 import { idiomaDoPedido } from '@/i18n/servidor';
 import { z } from 'zod';
+import { anexosDoModeloNoProvedor } from '@/server/anexos';
 import { esquemaAlvosDoModeloVirtual, esquemaModelosDaChave, type AlvoDoModeloVirtual } from '@/engine/esquemas';
 import { esquemaAcao } from '@/engine/regras';
 import { auditar } from '@/server/auditoria';
@@ -61,7 +62,7 @@ const ATENDENDO = new Set(['ok', 'warn']);
 export async function listarCatalogo(agora = Date.now()) {
   const [modelos, provedores, { foto }] = await Promise.all([
     db().model.findMany({ orderBy: [{ family: 'asc' }, { id: 'asc' }] }),
-    db().provider.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, models: true, accounts: { select: { id: true } } } }),
+    db().provider.findMany({ orderBy: { name: 'asc' }, select: { id: true, upstreamId: true, name: true, models: true, accounts: { select: { id: true } } } }),
     obterFoto(),
   ]);
   const vivo = estadoVivo().sobrepor(foto, agora);
@@ -69,7 +70,7 @@ export async function listarCatalogo(agora = Date.now()) {
   const servidoPor = (modelo: string) =>
     provedores
       .filter((p) => p.models.includes(modelo))
-      .map((p) => ({ id: p.id, nome: p.name, total: p.accounts.length, atendendo: p.accounts.filter((a) => ATENDENDO.has(status.get(a.id) ?? 'ok')).length }));
+      .map((p) => ({ id: p.id, nome: p.name, total: p.accounts.length, atendendo: p.accounts.filter((a) => ATENDENDO.has(status.get(a.id) ?? 'ok')).length, anexos: anexosDoModeloNoProvedor(foto, p.upstreamId, modelo) }));
   const noCatalogo = new Set(modelos.map((m) => m.id));
   const semPreco = [...new Set(provedores.flatMap((p) => p.models))].filter((m) => m !== '*' && !noCatalogo.has(m)).sort();
   return {

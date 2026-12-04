@@ -25,17 +25,18 @@ export type DadosDaSkill = {
 /** Erros que o roteador devolve com código próprio (no campo `error.code`/`error.type` do formato do cliente). */
 const ERROS: string[][] = [
   ['400', '`corpo_invalido`, `modelo_ausente`', 'O corpo não é um objeto JSON, ou falta o `model`. Corrija o pedido; repetir não resolve.'],
+  ['400', '`anexo_sem_suporte`', 'O pedido traz imagem, PDF/arquivo ou áudio e nenhum modelo da rota o recebe por este formato de API. Veja `attachments` de cada modelo em `GET /v1/models`; troque de modelo ou de formato, ou tire o anexo. Anexo no histórico da conversa também conta.'],
   ['400', '`schema_sem_garantia`', 'Pediu saída num JSON schema e nenhuma conta da rota garante o schema de forma nativa. Troque de modelo ou tire o schema.'],
   ['400', '`servico_sem_provedor`', 'Embeddings, imagem ou áudio com um modelo cujo provedor não faz o serviço. Use `prefixo/modelo` de um provedor que faça.'],
   ['413', '`corpo_grande`', 'O corpo passa do teto do roteador: 64 MB num pedido em JSON, 100 MB no áudio da transcrição. Diminua o pedido; repetir não resolve.'],
   ['400/413', 'mensagem do provedor', 'Contexto estourado (`prompt is too long`): a mensagem do provedor vem como veio. Compacte a conversa e mande de novo.'],
   ['401', '`chave_invalida`, `chave_revogada`, `chave_expirada`', 'A chave do roteador não vale. Peça outra a quem administra; não tente de novo com a mesma.'],
-  ['402', '`orcamento_esgotado`', 'A chave atingiu o teto de gasto do dia ou do mês.'],
+  ['402', '`orcamento_esgotado`, `upstream_quota`', 'A chave atingiu o teto de gasto do dia ou do mês, ou todas as contas da rota estão sem saldo no provedor (a mensagem diz qual). Repetir não resolve: quem administra põe crédito no provedor.'],
   ['403', '`modelo_fora_da_chave`, `seletor_recusado`, `ip_recusado`, `diagnostico_desligado`', 'A chave não libera esse modelo, não deixa escolher conta, não aceita este IP ou não tem o diagnóstico ligado.'],
   ['403', '`elevenlabs_desligado`, `elevenlabs_so_geracao`', 'A chave não tem a API nativa do ElevenLabs ligada, ou só gera e lê (criar, mudar ou apagar pede o nível "Tudo"). Quem administra muda na chave.'],
   ['400/413', '`caminho_invalido`, `corpo_grande`', 'Na API nativa do ElevenLabs: o caminho precisa começar pela versão (`/v1/elevenlabs/v1/...`), e o corpo tem teto de 100 MB.'],
   ['404', '`modelo_desconhecido`, `provedor_desconhecido`, `combo_desconhecido`', 'Ninguém serve esse nome. Liste com `GET /v1/models` e use um dos ids.'],
-  ['429', '`limite_da_chave`, `upstream_quota`', 'Limite por minuto da chave, ou cota esgotada em todas as contas. Espere o `Retry-After` (segundos) e repita.'],
+  ['429', '`limite_da_chave`, `conta_ocupada`, `upstream_quota`', 'Limite por minuto da chave, todas as contas da rota no teto de pedidos simultâneos, ou cota esgotada em todas as contas. Espere o `Retry-After` (segundos) e repita.'],
   ['502/504', '`upstream_5xx`, `upstream_timeout`', 'O provedor falhou ou não respondeu em todas as contas que o roteador tentou. Repetir depois costuma resolver.'],
   ['503', '`sem_rota`, `upstream_auth`, `combo_inativo`', 'Nenhuma conta disponível agora (em espera, sem login, combo desligado). Espere o `Retry-After`. Credencial recusada NO PROVEDOR volta como 503, nunca 401: a sua chave do roteador continua valendo.'],
 ];
@@ -89,7 +90,7 @@ ${tabela(['Método', 'Rota', 'Formato', 'Nota'], rotas)}
 
 ## Modelos
 
-- **\`GET /v1/models\` é a fonte da verdade:** lista só o que a sua chave pode chamar e que tem conta servindo agora. Não invente id.
+- **\`GET /v1/models\` é a fonte da verdade:** lista só o que a sua chave pode chamar e que tem conta servindo agora. Não invente id. Antes de mandar imagem, PDF ou áudio, confira o \`attachments\` do modelo: \`image\`, \`pdf\` e \`audio\` dizem por quais formatos de API cada um chega (vazio = não chega).
 - **\`prefixo/modelo\`** (\`cc/claude-opus-5-5\`, \`cx/gpt-5.5\`): o prefixo é o provedor. Sem prefixo, o roteador procura quem sirva o modelo.
 - **Nome de combo ou de modelo virtual** (criados no painel): o roteador percorre os estágios dele, trocando de conta ou de modelo só quando o combo prevê, e sempre diz em \`X-MR-Served\` e \`X-MR-Route\`.
 - **Sufixo \`[1m]\`** (o marcador de contexto do Claude Code) pode ir: o roteador tira antes de escolher a conta.

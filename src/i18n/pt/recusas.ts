@@ -110,6 +110,11 @@ export const recusas = {
   // ── src/server/painel/provedores.ts ──
   enderecoInterno: { titulo: 'Endereço interno', mensagem: (p: { problema: ProblemaDoDestino }) => `Não dá para usar este endereço: ${destino[p.problema.codigo](p.problema.host)}.` },
   contaNaoExiste: { titulo: 'Conta não encontrada', mensagem: 'Esta conta não existe mais. Ela pode ter sido removida por outra pessoa.' },
+  // ── src/server/painel/resets.ts ──
+  resetSoNoCodex: { titulo: 'Reset indisponível', mensagem: 'O roteador só usa reset em conta do Codex. No Claude, o reset se usa no site ou nos aplicativos dele.' },
+  resetEmAndamento: { titulo: 'Reset em andamento', mensagem: (p: { ref: string }) => `Já há um pedido de reset de ${p.ref} em andamento. Espere a resposta antes de pedir de novo.` },
+  resetSemCredencial: { titulo: 'Credencial ilegível', mensagem: (p: { motivo: string }) => `O pedido não saiu e nenhum reset foi gasto: ${p.motivo}` },
+  resetSemLogin: { titulo: 'Conta sem login', mensagem: (p: { ref: string }) => `${p.ref} não tem um login do Codex para pedir o reset. Entre de novo na conta.` },
   contaApelidoEmUso: { titulo: 'Apelido em uso', mensagem: (p: { ref: string }) => `Já existe a conta ${p.ref}. Escolha outro apelido.` },
   prefixoDoCatalogoEmUso: { titulo: 'Prefixo em uso', mensagem: (p: { prefixo: string; provedor: string }) => `O prefixo ${p.prefixo}/ já é do provedor ${p.provedor}.` },
   provedorForaDoCatalogo: { titulo: 'Provedor desconhecido', mensagem: 'Este provedor não está no catálogo do motor.' },

@@ -8,7 +8,7 @@
 // too long" volta como veio (é ela que dispara a compactação do Claude Code); nenhuma troca de modelo é calada.
 import { politicaEfetiva } from '@/engine/compressao';
 import type { NivelDaRespostaConcisa, PerfilDeCompressao } from '@/engine/esquemas';
-import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, type ClasseDeFalha } from '@/engine/falhas';
+import { classificarFalha, decidir, efeitoNaConta, mensagemLegivel, PAUSA_ANTES_DE_REPETIR_MS, repeteNaMesmaConta, semSaldo, type ClasseDeFalha } from '@/engine/falhas';
 import { planejar, planoParaOCliente } from '@/engine/planejar';
 import type { Candidata, Chave, EstagioPlanejado, Foto, PassoDoRastro, Pedido, Plano } from '@/engine/tipos';
 import { textosDaCompressao } from '@/i18n/compressao';
@@ -20,10 +20,12 @@ import { ENDPOINTS_ROTEADOS } from '@/lib/api-publica';
 import { formatoDe } from '@/lib/formato';
 import { logDaArea } from '@/lib/log';
 import { estadoVivo, type EstadoVivo } from '@/server/estado';
+import { ocuparConta } from '@/server/ocupacao';
 import { idiomaDaInstancia, obterFoto, type FotoDoServidor } from '@/server/foto';
 import {
   chamarElevenLabs,
   chamarMidia,
+  comoChegaOAnexo,
   comoChegaOSchema,
   comTentativa,
   desembrulharSseGemini,
@@ -36,6 +38,7 @@ import {
   pedidoGeminiParaOMotor,
   motivoDoDestino,
   problemaNoDestino,
+  repasseNativo,
   serveOServico,
   SERVICO_DO_ENDPOINT,
   sessaoDoCliente,
@@ -53,6 +56,7 @@ import { cronometro, type Cronometro } from './fases';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
 import {
+  anexosDoPedido,
   cabecalhoDesligado,
   cabecalhoLigado,
   custoDoUso,
@@ -66,7 +70,6 @@ import {
   nomeDoCliente,
   saltosDeProxy,
   sessaoDoPedido,
-  temImagem,
   temAudio,
 } from './pedido-http';
 import { novoIdDeRequisicao, registrar, type Registro, type Tentativa } from './registro';
@@ -84,6 +87,8 @@ const servicoDo = (endpoint: EndpointDoProxy): ServicoDeMidia | null => (SERVICO
 
 /** Teto de tentativas de uma requisição, somando todos os estágios. */
 const MAX_TENTATIVAS = 10;
+/** `Retry-After` quando todas as contas da rota estão no teto de simultâneas: uma resposta em andamento termina em segundos. */
+const SEGUNDOS_ATE_REPETIR_OCUPADA = 2;
 /** Sem stream, o motor só devolve quando a geração inteira acabou: o prazo do estágio não pode cortar resposta longa. */
 const PRAZO_MINIMO_SEM_STREAM_S = 300;
 /**
@@ -244,6 +249,9 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   // Gemini entra como Antigravity: o tradutor dele tem ida e volta no motor (o envelope é posto a cada tentativa).
   const formato = gemini ? FORMATS.ANTIGRAVITY : (detectFormatByEndpoint(endpoint, corpo) ?? FORMATS.OPENAI);
   const pedeSchema = pedeJsonSchema(corpo, formato);
+  const anexos = anexosDoPedido(corpo);
+  // Mídia e passagem nativa não passam pelo filtro de anexos do motor: só a conversa é conferida.
+  const conferirAnexos = anexos.length > 0 && !servico && !nativo;
   // Nativo: o "modelo" é o recurso da API, com o prefixo do provedor (explícito, o planejador aceita fora da lista).
   // A lista de modelos e o modelo fixo da chave não valem aqui: quem decide o alcance é o nível da chave.
   const prefixoNativo = nativo ? foto.provedores.find((p) => p.upstreamId === nativo.upstreamId)?.id : undefined;
@@ -257,8 +265,11 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     userAgent,
     endpoint,
     tokensDeEntrada,
-    temImagem: temImagem(corpo),
-    temAudio: temAudio(corpo),
+    temImagem: anexos.includes('imagem'),
+    temAudio: temAudio(corpo) || anexos.includes('audio'),
+    anexos: conferirAnexos
+      ? { tipos: anexos, chega: (p, modelo, tipo) => (repasseNativo(cabecalhos, corpo, p.upstreamId) ? 'chega' : comoChegaOAnexo(p.upstreamId, modelo, formato, tipo)) }
+      : null,
     // Decidido em 26/11/2026: conta que não garante o schema fica fora (com o motivo no rastro); sem nenhuma, 400.
     garanteSchema: pedeSchema ? (p) => comoChegaOSchema(p.upstreamId, formato) === 'nativo' : null,
     servico: nativo
@@ -307,7 +318,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
 
   if (plano.bloqueio) {
     const { http, codigo, mensagem } = plano.bloqueio;
-    return recusar(http, codigo, mensagem, http === 503 ? { 'Retry-After': '30' } : {});
+    return recusar(http, codigo, mensagem, http === 503 ? { 'Retry-After': '30' } : codigo === 'conta_ocupada' ? { 'Retry-After': String(SEGUNDOS_ATE_REPETIR_OCUPADA) } : {});
   }
 
   const reserva = reservar(chave.id, chave.limites, tokensDeEntrada, agora);
@@ -367,6 +378,8 @@ async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => ()
   const tentativas: Tentativa[] = [];
   let ultima: { status: number; mensagem: string; classe: ClasseDeFalha; ref: string } | null = null;
   let menorVolta: number | null = null;
+  /** Candidatas puladas por estarem no teto de simultâneas quando o pedido chegou nelas. */
+  let ocupadas = 0;
   const haProximo = (i: number) => plano.estagios.slice(i + 1).some((e) => e.candidatas.length > 0);
   if (ctx.nativo) passos.push({ tipo: 'estagio', estado: 'info', titulo: t.nativa, detalhe: cortar(`${ctx.nativo.metodo} ${ctx.nativo.caminho}`, 300) });
   /** O cliente foi embora: nenhuma conta nova é chamada, e a tentativa cortada não conta como falha da conta. */
@@ -381,67 +394,94 @@ async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => ()
     for (const [j, candidata] of estagio.candidatas.entries()) {
       if (noEstagio >= estagio.tentativas) break;
       if (tentativas.length >= MAX_TENTATIVAS) break laco;
-      noEstagio += 1;
-      const titulo = `${candidata.ref} · ${estagio.modelo}`;
-      const compressao = ctx.fases.medir('compress', () => compressaoDaTentativa(ctx, chave, candidata));
-      for (const passo of passosDaCompressao(compressao, idioma)) {
-        if (!passos.some((p) => p.tipo === 'compressao' && p.titulo === passo.titulo && p.detalhe === passo.detalhe)) passos.push(passo);
+      // Teto de simultâneas da conta: a vaga fica com este pedido até o fim da resposta (no stream, até o último byte).
+      // Sem vaga, a conta fica de fora desta vez e a próxima candidata é tentada (o planejador já a tira da rota quando vê o
+      // teto cheio; aqui pega o pedido que chegou junto com outro).
+      const liberarConta = ocuparConta(candidata.contaId, foto.contas.find((c) => c.id === candidata.contaId)?.maxSimultaneas ?? 0);
+      if (!liberarConta) {
+        ocupadas += 1;
+        passos.push({ tipo: 'tentativa', estado: 'info', titulo: `${candidata.ref} · ${estagio.modelo}`, detalhe: t.contaOcupada });
+        continue;
       }
-      // "Novas tentativas" do provedor: repetir na MESMA conta antes de passar à próxima (só 5xx, ver o motor).
-      const permitidas = foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0;
-      let classe: ClasseDeFalha = 'client';
-      for (let repetidas = 0; ; repetidas++) {
-        if (ctx.sinal.aborted) return desistiu();
-        const r = await tentar(ctx, candidata, estagio, compressao, tentativas.length + 1);
+      let entregueComAVaga = false;
+      try {
+        noEstagio += 1;
+        const titulo = `${candidata.ref} · ${estagio.modelo}`;
+        const compressao = ctx.fases.medir('compress', () => compressaoDaTentativa(ctx, chave, candidata));
+        for (const passo of passosDaCompressao(compressao, idioma)) {
+          if (!passos.some((p) => p.tipo === 'compressao' && p.titulo === passo.titulo && p.detalhe === passo.detalhe)) passos.push(passo);
+        }
+        // "Novas tentativas" do provedor: repetir na MESMA conta antes de passar à próxima (só 5xx, ver o motor).
+        const permitidas = foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0;
+        let classe: ClasseDeFalha = 'client';
+        for (let repetidas = 0; ; repetidas++) {
+          if (ctx.sinal.aborted) return desistiu();
+          const r = await tentar(ctx, candidata, estagio, compressao, tentativas.length + 1);
 
-        if (r.ok) {
-          tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'ok', status: r.resposta.status, erro: null, latenciaMs: r.latenciaMs });
-          passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: t.respondeuEm(r.latenciaMs), ms: r.latenciaMs });
-          passos.push({ tipo: 'fim', estado: 'ok', titulo: t.servidoPor(candidata.ref), detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
-          return entregar(ctx, chave.id, { estagio, indice: i, candidata, compressao, resultado: r, passos, tentativas, entregarAoStream });
+          if (r.ok) {
+            tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'ok', status: r.resposta.status, erro: null, latenciaMs: r.latenciaMs });
+            passos.push({ tipo: 'tentativa', estado: 'ok', titulo, detalhe: t.respondeuEm(r.latenciaMs), ms: r.latenciaMs });
+            passos.push({ tipo: 'fim', estado: 'ok', titulo: t.servidoPor(candidata.ref), detalhe: `${estagio.modelo} · ${estagio.rotulo}` });
+            // Sem stream, `entregar` só resolve com o corpo lido: a vaga solta no `finally`. Com stream, quem solta é o fim do corpo.
+            const comAVaga = () => {
+              entregueComAVaga = true;
+              const soltarChave = entregarAoStream();
+              return () => {
+                soltarChave();
+                liberarConta();
+              };
+            };
+            return await entregar(ctx, chave.id, { estagio, indice: i, candidata, compressao, resultado: r, passos, tentativas, entregarAoStream: comAVaga });
+          }
+
+          if (ctx.sinal.aborted) return desistiu();
+          tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
+          passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${status(r.status)} · ${mensagemLegivel(r.mensagem, idioma)}`, 300), ms: r.latenciaMs });
+          classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
+          ultima = { status: r.status, mensagem: r.mensagem, classe, ref: candidata.ref };
+          const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';
+          const efeito = efeitoNaConta({
+            classe,
+            status: r.status,
+            mensagem: r.mensagem,
+            agora: Date.now(),
+            esperaMaximaMin: servidor.configuracao.defaults.cooldownMaxMin,
+            renovaEm: r.renovaEm,
+            falhasSeguidas: estado.falhasSeguidas(candidata.contaId) + (contaComoFalhaSeguida ? 1 : 0),
+            fuso: foto.padroes.fuso,
+            idioma,
+          });
+          estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida, estagio.modelo);
+          if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
+          log.info({ id: ctx.id, conta: candidata.ref, modelo: estagio.modelo, status: r.status, classe }, 'tentativa falhou');
+          // Nativo fora da geração (criar, apagar, listar): nunca repete nem troca de conta. Um POST que cria algo não
+          // pode acontecer duas vezes, e o recurso (voz, dublagem, agente) mora numa conta só.
+          if (ctx.nativo && !ctx.nativo.trocaDeConta) break laco;
+
+          if (tentativas.length >= MAX_TENTATIVAS || !repeteNaMesmaConta({ classe, feitas: repetidas, permitidas, circuitoAbriu: efeito?.circuito === 'open' })) break;
+          passos.push({ tipo: 'tentativa', estado: 'info', titulo: t.novaTentativa(candidata.ref), detalhe: t.novaTentativaDetalhe(repetidas + 1, permitidas, status(r.status)) });
+          await new Promise((resolver) => setTimeout(resolver, PAUSA_ANTES_DE_REPETIR_MS * (repetidas + 1)));
         }
 
-        if (ctx.sinal.aborted) return desistiu();
-        tentativas.push({ estagio: i, contaId: candidata.contaId, modelo: estagio.modelo, resultado: 'failed', status: r.status || null, erro: r.mensagem, latenciaMs: r.latenciaMs });
-        passos.push({ tipo: 'tentativa', estado: 'fail', titulo, detalhe: cortar(`${status(r.status)} · ${mensagemLegivel(r.mensagem, idioma)}`, 300), ms: r.latenciaMs });
-        classe = classificarFalha({ status: r.status, mensagem: r.mensagem, estourouTempo: r.estourouTempo });
-        ultima = { status: r.status, mensagem: r.mensagem, classe, ref: candidata.ref };
-        const contaComoFalhaSeguida = classe === '5xx' || classe === 'timeout';
-        const efeito = efeitoNaConta({
-          classe,
-          status: r.status,
-          mensagem: r.mensagem,
-          agora: Date.now(),
-          esperaMaximaMin: servidor.configuracao.defaults.cooldownMaxMin,
-          renovaEm: r.renovaEm,
-          falhasSeguidas: estado.falhasSeguidas(candidata.contaId) + (contaComoFalhaSeguida ? 1 : 0),
-          fuso: foto.padroes.fuso,
-          idioma,
-        });
-        estado.registrarFalha(candidata.contaId, efeito, contaComoFalhaSeguida, estagio.modelo);
-        if (efeito?.cooldownAte) menorVolta = Math.min(menorVolta ?? efeito.cooldownAte, efeito.cooldownAte);
-        log.info({ id: ctx.id, conta: candidata.ref, modelo: estagio.modelo, status: r.status, classe }, 'tentativa falhou');
-        // Nativo fora da geração (criar, apagar, listar): nunca repete nem troca de conta. Um POST que cria algo não
-        // pode acontecer duas vezes, e o recurso (voz, dublagem, agente) mora numa conta só.
-        if (ctx.nativo && !ctx.nativo.trocaDeConta) break laco;
-
-        if (tentativas.length >= MAX_TENTATIVAS || !repeteNaMesmaConta({ classe, feitas: repetidas, permitidas, circuitoAbriu: efeito?.circuito === 'open' })) break;
-        passos.push({ tipo: 'tentativa', estado: 'info', titulo: t.novaTentativa(candidata.ref), detalhe: t.novaTentativaDetalhe(repetidas + 1, permitidas, status(r.status)) });
-        await new Promise((resolver) => setTimeout(resolver, PAUSA_ANTES_DE_REPETIR_MS * (repetidas + 1)));
-      }
-
-      const passo = decidir({ estagio, tentativasNoEstagio: noEstagio, restamCandidatas: j + 1 < estagio.candidatas.length, haProximoEstagio: haProximo(i), classe });
-      if (passo === 'devolver') break laco;
-      if (passo === 'proximo-estagio') {
-        passos.push({ tipo: 'estagio', estado: 'info', titulo: t.avanca, detalhe: t.avancaDetalhe(classe, i + 1) });
-        continue laco;
+        const passo = decidir({ estagio, tentativasNoEstagio: noEstagio, restamCandidatas: j + 1 < estagio.candidatas.length, haProximoEstagio: haProximo(i), classe });
+        if (passo === 'devolver') break laco;
+        if (passo === 'proximo-estagio') {
+          passos.push({ tipo: 'estagio', estado: 'info', titulo: t.avanca, detalhe: t.avancaDetalhe(classe, i + 1) });
+          continue laco;
+        }
+      } finally {
+        if (!entregueComAVaga) liberarConta();
       }
     }
   }
 
   // Nenhuma tentativa serviu.
-  const http = statusParaOCliente(ultima);
-  const mensagem = !ultima
+  // Ninguém foi chamado e o motivo foi só o teto de simultâneas: esperar uns segundos resolve (429), não é "sem conta" (503).
+  const soOcupadas = !ultima && ocupadas > 0;
+  const http = soOcupadas ? 429 : statusParaOCliente(ultima);
+  const mensagem = soOcupadas
+    ? textosDoMotor[idioma].recusas.contasOcupadas
+    : !ultima
     ? erros.nenhumaConta
     : ultima.classe === 'client' || ultima.classe === 'context'
       ? ultima.mensagem // o cliente precisa da mensagem do provedor como veio ("prompt is too long" → compactação)
@@ -457,23 +497,24 @@ async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => ()
     uso: null,
     custoUsd: null,
     equivalenteUsd: null,
-    motivoDoBloqueio: ultima ? `falha_${ultima.classe}` : 'sem_rota',
+    motivoDoBloqueio: soOcupadas ? 'conta_ocupada' : ultima ? `falha_${ultima.classe}` : 'sem_rota',
     compressao: null,
     rastro: passos,
     tentativas,
   });
   const extra: Record<string, string> = { 'X-MR-Attempts': String(tentativas.length) };
-  if (http === 429 || http === 503) extra['Retry-After'] = String(menorVolta ? Math.max(1, Math.ceil((menorVolta - Date.now()) / 1000)) : 30);
+  if (http === 429 || http === 503) extra['Retry-After'] = String(soOcupadas ? SEGUNDOS_ATE_REPETIR_OCUPADA : menorVolta ? Math.max(1, Math.ceil((menorVolta - Date.now()) / 1000)) : 30);
   if (ctx.explicar) extra['X-MR-Trace'] = rastroNoCabecalho(passos);
-  return respostaDeErro(ctx.endpoint, http, mensagem, { codigo: ultima ? `upstream_${ultima.classe}` : 'sem_rota', cabecalhos: { 'X-MR-Request-Id': ctx.id, ...extra } });
+  return respostaDeErro(ctx.endpoint, http, mensagem, { codigo: soOcupadas ? 'conta_ocupada' : ultima ? `upstream_${ultima.classe}` : 'sem_rota', cabecalhos: { 'X-MR-Request-Id': ctx.id, ...extra } });
 }
 
 /** O status que o CLIENTE recebe quando todas as tentativas falharam. */
-export function statusParaOCliente(ultima: { status: number; classe: ClasseDeFalha } | null): number {
+export function statusParaOCliente(ultima: { status: number; classe: ClasseDeFalha; mensagem?: string } | null): number {
   if (!ultima) return 503;
   switch (ultima.classe) {
     case 'quota':
-      return 429;
+      // Conta sem saldo: 429 mandaria o cliente tentar de novo, e só crédito resolve.
+      return semSaldo({ status: ultima.status, mensagem: ultima.mensagem ?? '' }) ? 402 : 429;
     case 'timeout':
       return 504;
     case 'auth':

@@ -10,10 +10,21 @@ export type ClasseDeFalha = PortaoDeAvanco | 'client';
 
 const CONTEXTO_ESTOURADO = /context|too long|too many tokens|maximum.*tokens|token limit|prompt is too long|context_length/i;
 
+const SEM_SALDO = /credit balance is too low|insufficient[ _](?:credits?|balance|funds)/i;
+
+/**
+ * O provedor recusou porque a CONTA ficou sem saldo (crédito pré-pago acabou): OpenRouter e DeepSeek respondem 402; a
+ * Anthropic responde 400 `invalid_request_error` ("Your credit balance is too low to access the Anthropic API"), então
+ * só o texto a distingue de um pedido malformado. Outra conta resolve, e pagar também: não é erro do pedido.
+ */
+export function semSaldo(falha: { status: number; mensagem: string }): boolean {
+  return falha.status === 402 || (falha.status === 400 && SEM_SALDO.test(falha.mensagem));
+}
+
 export function classificarFalha(falha: { status: number; mensagem: string; estourouTempo?: boolean }): ClasseDeFalha {
   const { status, mensagem } = falha;
   if (falha.estourouTempo || status === 408 || status === 504) return 'timeout';
-  if (status === 429) return 'quota';
+  if (status === 429 || semSaldo(falha)) return 'quota';
   if (status === 401 || status === 403) return 'auth';
   if (status === 413 || (status === 400 && CONTEXTO_ESTOURADO.test(mensagem))) return 'context';
   if (status >= 500 || status === 0) return '5xx';
@@ -144,6 +155,9 @@ export function efeitoNaConta(a: {
   const resumo = `${a.status || semResposta} · ${mensagemLegivel(a.mensagem, a.idioma).slice(0, 160)}`;
   switch (a.classe) {
     case 'quota': {
+      // Sem saldo vale para a CONTA inteira (o crédito é dela, não de um modelo) e só passa quando alguém paga: espera
+      // pouco (o teto do circuito) para a conta voltar logo depois de o crédito entrar, e não anuncia renovação nenhuma.
+      if (semSaldo(a)) return { status: 'cooldown', cooldownAte: a.agora + Math.min(a.esperaMaximaMin, 5) * 60_000, ultimoErro: t.semSaldo(resumo) };
       // Um 429 nunca trava a conta por dias: espera no máximo o teto e a sondagem confirma a renovação anunciada
       // (o "Resets in 158h" do Antigravity voltou em 30 minutos, ver memória 9routers-inventario).
       const teto = a.agora + a.esperaMaximaMin * 60_000;

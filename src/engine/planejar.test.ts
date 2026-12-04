@@ -132,7 +132,33 @@ describe('capacidade e contexto (o 9router trocava calado)', () => {
     const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato', temImagem: true }));
     expect(refs(plano, 0)).toEqual([]);
     expect(motivoDe(plano, 'glm@coding', 0)).toBe('GLM-5.1 Air não tem visão e o pedido traz imagem');
-    expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'anexo_sem_suporte' });
+  });
+
+  describe('anexo que não chega (o motor do 9router apagava o arquivo sem erro)', () => {
+    // Só o Claude recebe PDF; no Codex a tradução perde o arquivo.
+    const soClaude = { tipos: ['pdf' as const], chega: (p: { id: string }) => (p.id === 'cc' ? ('chega' as const) : p.id === 'cx' ? ('conversao' as const) : ('modelo' as const)) };
+
+    it('quem não recebe fica fora com o motivo certo; os outros seguem', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', anexos: soClaude }));
+      expect(refs(plano, 0)).toEqual(['cc@principal', 'cc@time-b']);
+      expect(refs(plano, 1)).toEqual([]);
+      expect(motivoDe(plano, 'cx@principal', 1)).toBe('o roteador não converte PDF ou arquivo deste formato de API para OpenAI Codex');
+      expect(motivoDe(plano, 'glm@coding', 2)).toMatch(/em GLM \(Z\.ai\) não recebe PDF ou arquivo, e o pedido traz$/);
+      expect(plano.bloqueio).toBeNull();
+    });
+
+    it('ninguém recebe: 400 que diz o que fazer (esperar não resolve), antes do 400 do schema', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'rapido-barato', anexos: soClaude, garanteSchema: () => true }));
+      expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'anexo_sem_suporte', mensagem: expect.stringContaining('PDF ou arquivo') });
+    });
+
+    it('o inverso: quem recebe existe mas está em espera → 503 de sempre, não 400', () => {
+      const foto = fotoDeExemplo();
+      foto.contas = foto.contas.map((c) => (c.provedorId === 'cc' ? { ...c, status: 'cooldown', cooldownAte: AGORA + 60_000 } : c));
+      const plano = planejar(foto, pedidoDeExemplo({ modelo: 'dev-pesado', anexos: soClaude }));
+      expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    });
   });
 
   describe('pedido com JSON schema (decidido em 26/11/2026: conta que não garante fica fora)', () => {
@@ -205,6 +231,43 @@ describe('estado das contas', () => {
     expect(emEspera.bloqueio?.mensagem).toContain('A primeira conta volta às 10:52');
     const depois = planejar(fotoDeExemplo(), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@pessoal', agora: AGORA + 30 * 60_000 }));
     expect(refs(depois)).toEqual(['cc@pessoal']);
+  });
+
+  describe('teto de pedidos simultâneos da conta', () => {
+    const chave = chaveDeExemplo({ escopo: { providers: { cc: { mode: 'all' } }, clientSelect: true } });
+    const comTeto = (maxSimultaneas: number, emCurso: number) => {
+      const foto = fotoDeExemplo();
+      foto.contas = foto.contas.map((c) => (c.id === 'cc.principal' ? { ...c, maxSimultaneas, emCurso } : c));
+      return foto;
+    };
+
+    it('conta no teto sai da rota com o motivo, e o pedido vai para outra conta do provedor', () => {
+      const plano = planejar(comTeto(2, 2), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5' }));
+      expect(refs(plano)).not.toContain('cc@principal');
+      expect(refs(plano)).toContain('cc@time-b');
+      expect(motivoDe(plano, 'cc@principal')).toBe('no teto de pedidos simultâneos da conta (2 de 2)');
+    });
+
+    it('abaixo do teto a conta serve; sem teto (0) a contagem não importa', () => {
+      expect(refs(planejar(comTeto(2, 1), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' })))).toEqual(['cc@principal']);
+      expect(refs(planejar(comTeto(0, 50), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' })))).toEqual(['cc@principal']);
+    });
+
+    it('só havia essa conta: 429 conta_ocupada (esperar resolve), não o 503 de "sem conta"', () => {
+      const plano = planejar(comTeto(1, 1), pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@principal' }));
+      expect(plano.bloqueio).toMatchObject({ http: 429, codigo: 'conta_ocupada' });
+      expect(plano.bloqueio?.mensagem).toContain('teto de pedidos simultâneos');
+    });
+
+    it('o inverso: conta em espera de cota continua 503, mesmo com outra no teto', () => {
+      const foto = comTeto(1, 1);
+      foto.contas = foto.contas.map((c) => (c.id === 'cc.time-b' ? { ...c, status: 'cooldown', cooldownAte: AGORA + 60_000 } : c));
+      const plano = planejar(foto, pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@{principal,time-b}' }));
+      // Uma no teto e a outra em espera: a que vaga em instantes manda, então o cliente repete (429), não desiste (503).
+      expect(plano.bloqueio).toMatchObject({ http: 429, codigo: 'conta_ocupada' });
+      const soEmEspera = planejar(foto, pedidoDeExemplo({ chave, modelo: 'cc/claude-opus-5-5@time-b' }));
+      expect(soEmEspera.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    });
   });
 
   it('espera de UM modelo tira a conta só daquele modelo: os outros modelos dela seguem servindo', () => {
