@@ -14,6 +14,8 @@ export const esquemaCondicao = z.discriminatedUnion('campo', [
   z.object({ campo: z.literal('input_tokens'), op: z.enum(['gt', 'lt']), valor: z.number().int().min(0) }),
   z.object({ campo: z.literal('has_images'), op: z.literal('is'), valor: z.boolean() }),
   z.object({ campo: z.literal('has_audio'), op: z.literal('is'), valor: z.boolean() }),
+  /** Arquivo reconhecido como documento/PDF pelo endpoint compatível com OpenAI. */
+  z.object({ campo: z.literal('has_file'), op: z.literal('is'), valor: z.boolean() }),
   z.object({
     campo: z.literal('time'),
     op: z.literal('between'),
@@ -51,6 +53,7 @@ export type ContextoDaRegra = {
   tokensDeEntrada: number;
   temImagem: boolean;
   temAudio: boolean;
+  temArquivo: boolean;
   chaveId: string;
   /** % do orçamento mensal gasto; null quando a chave não tem orçamento mensal. */
   orcamentoGastoPct: number | null;
@@ -81,6 +84,8 @@ export function condicaoVale(condicao: Condicao, ctx: ContextoDaRegra): boolean 
       return ctx.temImagem === condicao.valor;
     case 'has_audio':
       return ctx.temAudio === condicao.valor;
+    case 'has_file':
+      return ctx.temArquivo === condicao.valor;
     case 'time': {
       const { minutos, dia } = minutosEDiaNoFuso(ctx.agora, ctx.fuso);
       if (!condicao.valor.dias.includes(dia)) return false;

@@ -10,6 +10,7 @@ export const regrasTexto = {
     input_tokens: 'Tokens de entrada',
     has_images: 'Tem imagem',
     has_audio: 'Tem áudio',
+    has_file: 'Tem arquivo',
     time: 'Horário',
     key: 'Chave',
     key_budget: 'Orçamento do mês usado',

@@ -32,6 +32,7 @@ function rascunho(c?: Condicao): Rascunho {
   if (c.campo === 'input_tokens' || c.campo === 'key_budget') return { ...base, numero: String(c.valor) };
   if (c.campo === 'has_images') return { ...base, sim: c.valor };
   if (c.campo === 'has_audio') return { ...base, sim: c.valor };
+  if (c.campo === 'has_file') return { ...base, sim: c.valor };
   if (c.campo === 'time') return { ...base, de: c.valor.de, ate: c.valor.ate, dias: c.valor.dias };
   return { ...base, chaves: c.valor };
 }
@@ -49,6 +50,7 @@ function paraCondicao(r: Rascunho): unknown {
       return { campo: r.campo, op: 'gt', valor: Number(r.numero) };
     case 'has_images':
     case 'has_audio':
+    case 'has_file':
       return { campo: r.campo, op: 'is', valor: r.sim };
     case 'time':
       return { campo: r.campo, op: 'between', valor: { de: r.de, ate: r.ate, dias: r.dias } };
@@ -87,7 +89,7 @@ function ValorDaCondicao({ r, opcoes, mudar, id }: { r: Rascunho; opcoes: Opcoes
       <input className="input" id={id} aria-label={r.campo === 'key_budget' ? v.percentual : v.tokens} type="number" required min={0} max={r.campo === 'key_budget' ? 1000 : 10_000_000} step={1} value={r.numero} onChange={(e) => mudar({ numero: e.currentTarget.value })} placeholder={r.campo === 'key_budget' ? '80 (%)' : '150000'} />
     );
   }
-  if (r.campo === 'has_images' || r.campo === 'has_audio') {
+  if (r.campo === 'has_images' || r.campo === 'has_audio' || r.campo === 'has_file') {
     return (
       <Seletor
         id={id}

@@ -28,7 +28,7 @@ export const simulador = {
     ipDica: 'Só pesa se a chave tem lista de IPs; sem IP, ela recusa.',
     imagem: 'Tem imagem',
     audio: 'Tem áudio',
-    pdf: 'Tem PDF',
+    pdf: 'Tem arquivo (PDF)',
     schema: 'Pede JSON schema',
     exemplos: 'Exemplos prontos',
     simular: 'Simular rota',
