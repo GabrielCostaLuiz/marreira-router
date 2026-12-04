@@ -24,6 +24,8 @@ real provider: `src/upstream/teste/provedor-falso.ts` is a local fake one.
 - **One change per commit.** Conventional commits; the subject line in unaccented Portuguese (`fix(proxy): …`) or in English.
 - A fix comes with the test that would have caught it.
 - Docs change in the same commit as the behavior they describe.
+- A change a user or operator can see gets a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) and in
+  [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md), in the same commit.
 
 ## House rules
 

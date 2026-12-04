@@ -12,6 +12,7 @@ import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
 import { invalidarFoto } from '@/server/foto';
+import { pedidosEmCurso, zerarOcupacao } from '@/server/ocupacao';
 import { esquecerDestinos } from '@/upstream';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
 import { iniciarProvedorFalso, MODELO_SERVIDO, type ProvedorFalso } from '@/upstream/teste/provedor-falso';
@@ -101,6 +102,7 @@ beforeEach(async () => {
   esquecerChaves();
   esquecerCredencial();
   zerarLimitador();
+  zerarOcupacao();
   for (const id of ['conta-fa-ruim', 'conta-fa-boa', 'conta-fb', 'conta-fc']) estadoVivo().esquecer(id);
   provedor.pedidos.length = 0;
   provedor.cancelados.length = 0;
@@ -230,6 +232,51 @@ describe('chat/completions', () => {
     expect(r.headers.get('x-mr-attempts')).toBe('2');
   });
 
+  describe('conta sem saldo no provedor (a Anthropic responde 400, não 402)', () => {
+    async function trocarCredencial(id: string, apiKey: string) {
+      const { dados, dataKeyId } = await cofre().cifrarCredencial(id, { apiKey });
+      await db().account.update({ where: { id }, data: { credentials: Uint8Array.from(dados), dataKeyId } });
+      invalidarFoto();
+      esquecerCredencial();
+    }
+
+    it('é falha da CONTA: serve pela próxima e põe a conta inteira em espera, com o motivo', async () => {
+      await trocarCredencial('conta-fa-ruim', 'chave-sem-saldo');
+      const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens }));
+      expect(r.status).toBe(200);
+      expect(r.headers.get('x-mr-served')).toBe('fa@boa modelo-a');
+      expect(r.headers.get('x-mr-attempts')).toBe('2');
+
+      await descarregarRegistros();
+      await estadoVivo().descarregar();
+      const registro = await db().requestLog.findFirstOrThrow({ include: { attempts: { orderBy: { position: 'asc' } } } });
+      expect(registro.attempts.map((t) => [t.accountId, t.outcome, t.status])).toEqual([
+        ['conta-fa-ruim', 'failed', 400],
+        ['conta-fa-boa', 'ok', 200],
+      ]);
+      const ruim = await db().account.findUniqueOrThrow({ where: { id: 'conta-fa-ruim' } });
+      // O crédito é da conta, não de um modelo: a conta toda espera (pouco: 5 min), e a espera diz o que fazer.
+      expect(ruim.status).toBe('cooldown');
+      expect(ruim.cooldownUntil!.getTime()).toBeGreaterThan(Date.now());
+      expect(ruim.cooldownUntil!.getTime()).toBeLessThanOrEqual(Date.now() + 5 * 60_000);
+      expect(Object.keys(ruim.modelCooldowns as object)).toEqual([]);
+      expect(ruim.lastError).toContain('credit balance is too low');
+      expect(ruim.lastError).toContain('conta sem saldo no provedor');
+
+      // A próxima requisição nem tenta nela.
+      const segunda = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a', messages: mensagens }));
+      expect(segunda.headers.get('x-mr-attempts')).toBe('1');
+    });
+
+    it('sem outra conta que sirva, o cliente recebe 402 com a mensagem do provedor (429 faria repetir à toa)', async () => {
+      await trocarCredencial('conta-fa-ruim', 'chave-sem-saldo');
+      const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a@ruim', messages: mensagens }));
+      expect(r.status).toBe(402);
+      expect(r.headers.get('retry-after')).toBeNull();
+      expect(await r.json()).toMatchObject({ error: { code: 'upstream_quota', message: expect.stringContaining('credit balance is too low') } });
+    });
+  });
+
   it('com stream: SSE com [DONE] e o uso registrado no fim do stream', async () => {
     const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'fa/modelo-a@boa', messages: mensagens, stream: true }));
     expect(r.headers.get('content-type')).toContain('text/event-stream');
@@ -277,6 +324,93 @@ describe('cancelamento: ninguém paga por resposta que ninguém lê', () => {
     expect(estadoVivo().falhasSeguidas('conta-fa-boa')).toBe(0);
     await descarregarRegistros();
     expect(await db().requestLog.findFirst()).toMatchObject({ status: 499, blockReason: 'cliente_desistiu', servedAccountId: null });
+  });
+});
+
+describe('teto de pedidos simultâneos da conta', () => {
+  const ate = async (condicao: () => boolean, ms = 3_000) => {
+    for (const fim = Date.now() + ms; !condicao() && Date.now() < fim; ) await new Promise((r) => setTimeout(r, 25));
+  };
+  async function limitar(id: string, maximo: number) {
+    await db().account.update({ where: { id }, data: { maxConcurrent: maximo } });
+    invalidarFoto();
+  }
+  const chat = (modelo: string, extra: Record<string, unknown> = {}) => chatCompletions(pedir('/v1/chat/completions', { model: modelo, messages: mensagens, ...extra }));
+
+  it('conta no teto: o pedido seguinte vai para outra conta da rota, e a vaga volta ao fim da resposta', async () => {
+    await criarConta('conta-fa-boa2', 'fa', 'boa2', 3, { apiKey: 'chave-boa-a' });
+    await limitar('conta-fa-boa', 1);
+    const primeiro = chat('fa/lento-600@{boa,boa2}');
+    await ate(() => provedor.pedidos.length === 1);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(1);
+
+    const segundo = await chat('fa/lento-600@{boa,boa2}');
+    expect(segundo.status).toBe(200);
+    expect(segundo.headers.get('x-mr-served')).toBe('fa@boa2 lento-600');
+    const r1 = await primeiro;
+    expect(r1.headers.get('x-mr-served')).toBe('fa@boa lento-600');
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+    expect(pedidosEmCurso('conta-fa-boa2')).toBe(0);
+  });
+
+  it('sem outra conta na rota: 429 conta_ocupada com Retry-After, nada vai ao provedor e a conta não leva culpa; vaga livre, passa', async () => {
+    await limitar('conta-fa-boa', 1);
+    const primeiro = chat('fa/lento-600@boa');
+    await ate(() => provedor.pedidos.length === 1);
+
+    const barrado = await chat('fa/modelo-a@boa');
+    expect(barrado.status).toBe(429);
+    expect(barrado.headers.get('retry-after')).toBe('2');
+    expect(await barrado.json()).toMatchObject({ error: { code: 'conta_ocupada', message: expect.stringContaining('teto de pedidos simultâneos') } });
+    expect(provedor.pedidos).toHaveLength(1);
+    expect(estadoVivo().falhasSeguidas('conta-fa-boa')).toBe(0);
+
+    expect((await primeiro).status).toBe(200);
+    expect((await chat('fa/modelo-a@boa')).status).toBe(200);
+  });
+
+  it('dois pedidos ao mesmo tempo numa conta com teto 1: um serve e o outro recebe 429 (venha o corte do planejador ou do executor)', async () => {
+    await limitar('conta-fa-boa', 1);
+    const [a, b] = await Promise.all([chat('fa/lento-400@boa'), chat('fa/lento-400@boa')]);
+    expect([a.status, b.status].sort()).toEqual([200, 429]);
+    const barrado = a.status === 429 ? a : b;
+    expect(await barrado.json()).toMatchObject({ error: { code: 'conta_ocupada' } });
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('com stream a vaga fica presa até o último byte e solta no fim', async () => {
+    await limitar('conta-fa-boa', 1);
+    const r = await chat('fa/lento-400@boa', { stream: true });
+    expect(r.status).toBe(200);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(1); // a resposta já voltou ao cliente, o corpo ainda não terminou
+    expect((await chat('fa/modelo-a@boa')).status).toBe(429);
+    await r.text();
+    await ate(() => pedidosEmCurso('conta-fa-boa') === 0);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('o cliente que cancela o stream também devolve a vaga', async () => {
+    await limitar('conta-fa-boa', 1);
+    const r = await chat('fa/lento-2000@boa', { stream: true });
+    const leitor = r.body!.getReader();
+    await leitor.read();
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(1);
+    await leitor.cancel();
+    await ate(() => pedidosEmCurso('conta-fa-boa') === 0);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('falha do provedor devolve a vaga: conta que errou não fica presa', async () => {
+    await limitar('conta-fa-boa', 1);
+    const r = await chat('fa/erro-500@boa');
+    expect(r.status).toBeGreaterThanOrEqual(500);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
+  });
+
+  it('sem teto (o padrão, 0) a conta atende vários ao mesmo tempo', async () => {
+    const respostas = await Promise.all([chat('fa/lento-300@boa'), chat('fa/lento-300@boa'), chat('fa/lento-300@boa')]);
+    expect(respostas.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(pedidosEmCurso('conta-fa-boa')).toBe(0);
   });
 });
 
@@ -383,14 +517,16 @@ describe('messages (Claude Code)', () => {
   });
 
   it('imagem em base64 não conta como texto: um print grande cabe no contexto do modelo', async () => {
-    await db().model.update({ where: { id: 'modelo-a' }, data: { capabilities: ['tools', 'vision'] } });
+    // O modelo precisa ser um que o motor sabe que lê imagem: num nome desconhecido, a conta sai da rota.
+    await db().model.create({ data: { id: 'claude-opus-5-5', name: 'Opus', family: 'claude', contextTokens: 100_000, capabilities: ['tools', 'vision'], priceInPerM: 1, priceOutPerM: 2 } });
+    await db().provider.update({ where: { id: 'fb' }, data: { models: ['modelo-a', 'claude-opus-5-5'] } });
     invalidarFoto();
     const imagem = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo'.repeat(60_000) } };
-    const r = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: [{ role: 'user', content: [{ type: 'text', text: 'olha' }, imagem] }] }, { 'x-mr-dry-run': '1' }));
+    const r = await messages(pedir('/v1/messages', { model: 'fb/claude-opus-5-5', max_tokens: 50, messages: [{ role: 'user', content: [{ type: 'text', text: 'olha' }, imagem] }] }, { 'x-mr-dry-run': '1' }));
     const { plan } = await r.json();
     expect(plan.estagios[0].candidatas.map((c: { ref: string }) => c.ref)).toEqual(['fb@assinatura']);
     // Texto do mesmo tamanho, sim, não cabe (o modelo tem 100 mil tokens).
-    const texto = await messages(pedir('/v1/messages', { model: 'fb/modelo-a', max_tokens: 50, messages: [{ role: 'user', content: 'palavra '.repeat(82_500) }] }, { 'x-mr-dry-run': '1' }));
+    const texto = await messages(pedir('/v1/messages', { model: 'fb/claude-opus-5-5', max_tokens: 50, messages: [{ role: 'user', content: 'palavra '.repeat(82_500) }] }, { 'x-mr-dry-run': '1' }));
     const semLugar = (await texto.json()).plan;
     expect(semLugar.estagios.flatMap((e: { candidatas: unknown[] }) => e.candidatas)).toEqual([]);
   });
@@ -433,9 +569,9 @@ describe('messages (Claude Code)', () => {
     expect(texto).not.toContain('fora do escopo');
   });
 
-  it('o arquivo que a primeira conta não lê chega inteiro à segunda', async () => {
-    // O motor tira do corpo a mídia que o modelo não lê, e muda as mensagens no lugar: se as tentativas dividissem o
-    // mesmo corpo, a segunda conta receberia o pedido já sem a imagem e sem o PDF.
+  it('quem não recebe o arquivo nem é tentado, e quem recebe o leva inteiro', async () => {
+    // O estágio 1 do combo (modelo que o motor não sabe que lê arquivo) sai do plano: antes ele era chamado, e sem erro
+    // do provedor a resposta voltaria sem o modelo ter visto nada.
     await db().provider.update({ where: { id: 'fb' }, data: { models: ['modelo-a', 'claude-opus-5-5'] } });
     await db().comboStage.updateMany({ where: { comboId: 'combo-x', position: 1 }, data: { model: 'claude-opus-5-5' } });
     invalidarFoto();
@@ -443,10 +579,18 @@ describe('messages (Claude Code)', () => {
     const pdf = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } };
     const r = await messages(pedir('/v1/messages', { model: 'combo-x', max_tokens: 10, messages: [{ role: 'user', content: [imagem, pdf, { type: 'text', text: 'o que é isto?' }] }] }));
     expect(r.status, await r.text()).toBe(200);
-    expect([provedor.pedidos[0]!.corpo.model, provedor.pedidos.at(-1)!.corpo.model]).toEqual(['erro-500', 'claude-opus-5-5']);
+    expect(provedor.pedidos.map((p) => p.corpo.model)).toEqual(['claude-opus-5-5']);
     const chegou = JSON.stringify(provedor.pedidos.at(-1)!.corpo.messages);
     expect(chegou).toContain(imagem.source.data);
     expect(chegou).toContain(pdf.source.data);
+  });
+
+  it('arquivo que ninguém da rota recebe: 400 anexo_sem_suporte, e nada vai ao provedor', async () => {
+    const parte = { type: 'file', file: { filename: 'a.pdf', file_data: 'data:application/pdf;base64,JVBERi0=' } };
+    const r = await chatCompletions(pedir('/v1/chat/completions', { model: 'modelo-a', messages: [{ role: 'user', content: [parte, { type: 'text', text: 'resuma' }] }] }));
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ error: { code: 'anexo_sem_suporte', message: expect.stringContaining('PDF ou arquivo') } });
+    expect(provedor.pedidos).toHaveLength(0);
   });
 
   it('erro e rastro saem no idioma da instância; o código é o mesmo', async () => {

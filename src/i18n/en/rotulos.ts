@@ -13,7 +13,7 @@ export const rotulos = {
   },
 
   portao: {
-    quota: { rotulo: 'Quota exhausted (429)', curto: '429' },
+    quota: { rotulo: 'Quota exhausted or out of credit (429, 402)', curto: '429' },
     '5xx': { rotulo: 'Provider error (5xx)', curto: '5xx' },
     timeout: { rotulo: 'Timed out', curto: 'timeout' },
     context: { rotulo: 'Context over the limit', curto: 'context' },
@@ -55,6 +55,7 @@ export const rotulos = {
     combo_inativo: 'combo turned off',
     virtual_sem_modelo: 'virtual model with no model set',
     sem_rota: 'no account available',
+    conta_ocupada: 'every account at its concurrent-request limit',
   },
   semMotivo: 'no route',
   asTentativasFalharam: (classe) => `the attempts failed: ${classe}`,

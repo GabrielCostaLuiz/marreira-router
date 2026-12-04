@@ -6,6 +6,7 @@ import { gerarChaveDeApi } from '@/server/chaves-de-api';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { obterFoto } from '@/server/foto';
+import { anexosPorFormato } from '@/upstream';
 import type { Ator } from './acao';
 import { criarModeloVirtual, editarModeloDoCatalogo, editarModeloVirtual, esquemaDoModeloDoCatalogo, esquemaDoModeloVirtual, excluirModeloVirtual, listarCatalogo } from './modelos';
 
@@ -36,11 +37,16 @@ describe('catálogo', () => {
     const c = await listarCatalogo();
     expect(c.modelos.map((m) => [m.id, m.servidoPor.map((p) => `${p.id} ${p.atendendo}/${p.total}`)])).toEqual([['opus', ['cc 1/1']]]);
     expect(c.semPreco.map((m) => m.id)).toEqual(['sem-preco']);
+    // Cada provedor diz o que recebe com o modelo; aqui o catálogo está sem visão, então a imagem não entra.
+    expect(c.modelos[0]!.servidoPor[0]!.anexos.imagem).toEqual([]);
   });
 
   it('editar troca preço, contexto e capacidades, e o proxy enxerga na hora', async () => {
     await editarModeloDoCatalogo('opus', esquemaDoModeloDoCatalogo.parse({ nome: 'Claude Opus', contexto: 1_000_000, precoEntrada: 4, precoSaida: 20, capacidades: ['tools', 'vision'] }), ator);
     expect((await obterFoto()).foto.modelos.find((m) => m.id === 'opus')).toMatchObject({ contexto: 1_000_000, precoEntrada: 4, capacidades: ['tools', 'vision'] });
+    // Com a visão marcada, vale o que o motor leva ao provedor: 'opus' é um nome que ele não conhece.
+    const servido = (await listarCatalogo()).modelos[0]!.servidoPor[0]!;
+    expect(servido.anexos).toEqual(anexosPorFormato('claude', 'opus'));
     expect(() => esquemaDoModeloDoCatalogo.parse({ nome: 'x', contexto: 10, precoEntrada: 1, precoSaida: 1 })).toThrow(/1.000/);
   });
 });

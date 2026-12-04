@@ -19,7 +19,8 @@ combos, keys scoped per account and the trace of every decision.
 | **Scoped keys** | Which accounts, models and combos, requests per minute, tokens per minute, concurrency, daily and monthly budget, allowed IPs, expiration, rotation with a grace period |
 | **Trace of every decision** | Who asked, which route it took, why each account stayed out, what failed and what it cost. Conversation content is never stored |
 | **Token savings** | A compressor for tool outputs that respects the provider's prompt cache and measures what it saved. See [Token savings](#token-savings) |
-| **Health** | Circuit breaker, per-model cooldowns, quota reading, proactive token refresh, probing of accounts that failed |
+| **Health** | Circuit breaker, per-model cooldowns, an account out of credit at the provider (Anthropic reports it as a 400) leaves the route until the credit is back, a per-account cap on concurrent requests (the overflow goes to another account), quota reading, proactive token refresh, probing of accounts that failed |
+| **Limit resets** | For Codex and Claude accounts, the panel shows how many limit resets there are and when they expire. On Codex, a button with confirmation uses one (never by itself), takes the account out of cooldown and reads the quota again; for Claude, a link opens the website where the reset is used |
 | **Rules** | Reroute by client, model, size, time, image or budget, without touching the client |
 | **Secure panel** | Two-factor, passkeys, roles, audit log, credentials encrypted at rest |
 | **Two languages** | Panel, API errors and the agent skill in English and Brazilian Portuguese |
@@ -87,7 +88,7 @@ An AI agent can learn to use the router by itself: `GET /skill.md` is a public s
 | `POST /v1/messages` | Anthropic format (Claude Code) |
 | `POST /v1/messages/count_tokens` | local token estimate |
 | `POST /v1/responses`, `/v1/responses/compact` | Responses API (Codex) |
-| `GET /v1/models` | only what the key may call and has an account serving it now; Anthropic format with `anthropic-version` |
+| `GET /v1/models` | only what the key may call and has an account serving it now; Anthropic format with `anthropic-version`. Each item has `attachments`: for `image`, `pdf` and `audio`, the API formats it arrives through (`chat_completions`, `responses`, `messages`, `gemini`; empty = it does not) |
 | `POST /v1/embeddings`, `/v1/images/generations` | vectors and images, through the provider that does it (prefixed model: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | speech (TTS) and transcription (STT, `multipart/form-data`). ElevenLabs: `el/eleven_v4` with the voice id in `voice`, `el/scribe_v1` |
 | Any method on `/v1/elevenlabs/{api path}` | the native ElevenLabs API, as is. The key needs the "Generate only" or "Everything" level. No WebSocket |
@@ -110,6 +111,12 @@ or `xi-api-key`). A request without `stream` gets JSON back.
 | `X-MR-Served` | response | account and model that served it (`cc@main claude-opus-5-5`): a model change is never silent |
 | `X-MR-Route` / `X-MR-Attempts` | response | combo and stage (`dev-heavy#2`) / how many attempts |
 | `X-MR-Schema` | response | `nativo` on requests with a JSON schema: it went in the provider's structured output field. An account that does not guarantee the schema stays out of the route; if none does, the answer is 400 |
+
+**Attachments.** An image, a PDF/file or audio only goes to an account that actually receives it through the API format
+you use: the engine drops what its model table does not declare, and some format conversions lose the file. Such accounts
+stay out of the route, with the reason in the trace; if none receives it, the answer is 400 `anexo_sem_suporte`. An
+attachment earlier in the conversation counts too. Native pass-through (Claude Code on a Claude account, Codex CLI on a
+Codex account) sends the body as it came. There is no upload by `file_id` (`/v1/files`): send the content in the request.
 
 ## Token savings
 
@@ -191,6 +198,11 @@ pnpm test && pnpm build                        # the contract suite tells whethe
 | 003 | configurable path of the DeepSeek Web worker (`DEEPSEEK_POW_WORKER_PATH`) |
 | 004 | structured output (JSON schema) no longer disappears in translation |
 | 005 | the request to the provider is cancelled when the client leaves or the deadline expires |
+| 006 | without streaming, the returned usage is the real one (no +2000 margin) and Gemini reasoning counts as output |
+| 007 | PDF no longer disappears or turns into text in translation between formats |
+| 008 | Codex models that read images receive PDF |
+| 009 | on Codex, the quota read and the reset target the same account as the conversation |
+| 010 | an Anthropic API key is no longer sent as Claude Code (beta flag and system phrase): Anthropic answered "credit balance is too low" to a funded key |
 
 Coming from 9router? Settings → Import reads its database file (preview, choice of accounts, combos and a new key). No
 provider is called, and credentials are stored encrypted.
@@ -295,7 +307,8 @@ pnpm dev              # http://localhost:20140
 | `SEED_EMAIL=… SEED_NOME=… SEED_PASSWORD=… pnpm db:seed` | development only, local database: creates an owner account without the first access |
 | `ARQUIVO_9ROUTER=<data.sqlite> pnpm importar:9router` | preview of importing a 9router into the `.env` database; with `APLICAR=1`, imports it |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. What changed in each version:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Security
 

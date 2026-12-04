@@ -2,7 +2,7 @@
 // Ações da tela de Provedores e contas. Sessão e permissão conferidas no servidor por `executar`; os dados passam
 // pelo mesmo esquema Zod da operação. Conectar, editar, trocar credencial, remover e ajustar o provedor mudam a
 // configuração (`roteamento.editar`), e o login pela conta da assinatura também; testar, pausar, religar e mover a
-// prioridade são operação do dia a dia (`contas.operar`).
+// prioridade são operação do dia a dia (`contas.operar`). Gastar um reset de limite não tem volta: `roteamento.editar`.
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { executar } from '@/server/painel/acao';
@@ -26,6 +26,7 @@ import {
 } from '@/server/painel/provedores';
 import { acrescentarModelo, esquemaIdDoModelo, modelosDeTodosOsProvedores, modelosDoProvedor, removerModelo, restaurarModelo, testarModelo } from '@/server/painel/modelos-do-provedor';
 import { testarConta } from '@/server/painel/testar-conta';
+import { usarResetDoCodex } from '@/server/painel/resets';
 import { apagarVoz, desenharVoz, esquemaDesenhoDeVoz, esquemaVozDesenhada, listarVozes, salvarVozDesenhada } from '@/server/painel/vozes';
 
 const id = z.string().min(1).max(80);
@@ -98,6 +99,15 @@ export async function acaoPausarConta(contaId: string) {
 export async function acaoTestarConta(contaId: string) {
   return executar('contas.operar', async (ator) => {
     const r = await testarConta(id.parse(contaId), ator);
+    atualizar();
+    return r;
+  });
+}
+
+/** GASTA um reset de limite da conta do Codex. Não tem volta: é de quem configura o roteamento, não da operação. */
+export async function acaoUsarReset(contaId: string) {
+  return executar('roteamento.editar', async (ator) => {
+    const r = await usarResetDoCodex(id.parse(contaId), ator);
     atualizar();
     return r;
   });

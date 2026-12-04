@@ -19,7 +19,8 @@ estágios, chaves com escopo por conta e o rastro de cada decisão.
 | **Chaves com escopo** | Quais contas, modelos e combos, requisições e tokens por minuto, simultâneas, teto por dia e por mês, IPs liberados, validade, rotação com janela de troca |
 | **Rastro de cada decisão** | Quem pediu, por onde foi, por que cada conta ficou fora, o que falhou e quanto custou. O conteúdo da conversa nunca é guardado |
 | **Economia de tokens** | Um compressor de saídas de ferramenta que respeita o cache de prompt do provedor e mede o que economizou. Ver [Economia de tokens](#economia-de-tokens) |
-| **Saúde** | Disjuntor, espera por modelo, leitura de cota, renovação de token antes de vencer, sondagem das contas que falharam |
+| **Saúde** | Disjuntor, espera por modelo, conta sem saldo no provedor (a Anthropic avisa com 400) sai da rota até o crédito entrar, teto de pedidos simultâneos por conta (o excedente vai para outra conta), leitura de cota, renovação de token antes de vencer, sondagem das contas que falharam |
+| **Resets de limite** | Nas contas do Codex e do Claude, o painel mostra quantos resets de limite há e a validade. No Codex, um botão com confirmação usa um (nunca sozinho), tira a conta da espera e relê a cota; no Claude, um atalho leva ao site, onde o reset é usado |
 | **Regras** | Muda a rota pelo cliente, modelo, tamanho, horário, imagem ou orçamento, sem mexer no cliente |
 | **Painel seguro** | Verificação em duas etapas, chaves de acesso (passkeys), papéis, auditoria, credenciais cifradas |
 | **Dois idiomas** | Painel, erros da API e a skill para agentes em português e em inglês |
@@ -87,7 +88,7 @@ Um agente de IA aprende a usar o roteador sozinho: `GET /skill.md` é uma skill 
 | `POST /v1/messages` | formato Anthropic (Claude Code) |
 | `POST /v1/messages/count_tokens` | estimativa local de tokens |
 | `POST /v1/responses`, `/v1/responses/compact` | Responses API (Codex) |
-| `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version` |
+| `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version`. Cada item tem `attachments`: para `image`, `pdf` e `audio`, os formatos de API por onde o anexo chega (`chat_completions`, `responses`, `messages`, `gemini`; vazio = não chega) |
 | `POST /v1/embeddings`, `/v1/images/generations` | vetores e imagem, pelo provedor que faz o serviço (modelo com prefixo: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`). ElevenLabs: `el/eleven_v4` com o id da voz em `voice`, `el/scribe_v1` |
 | Qualquer método em `/v1/elevenlabs/{caminho da API}` | API nativa do ElevenLabs, como veio. A chave precisa do nível "Só gerar" ou "Tudo". WebSocket não passa |
@@ -110,6 +111,12 @@ Todo `/v1/*` e `/v1beta/*` exige a chave do roteador (`Authorization: Bearer mr_
 | `X-MR-Served` | resposta | conta e modelo que serviram (`cc@principal claude-opus-5-5`): troca de modelo nunca é silenciosa |
 | `X-MR-Route` / `X-MR-Attempts` | resposta | combo e estágio (`dev-pesado#2`) / quantas tentativas |
 | `X-MR-Schema` | resposta | `nativo` em pedido com JSON schema: foi no campo de saída estruturada do provedor. Conta que não garante o schema fica fora da rota; se nenhuma garante, a resposta é 400 |
+
+**Anexos.** Imagem, PDF/arquivo ou áudio só vão para uma conta que de fato os receba pelo formato de API que você usa:
+o motor apaga o que a tabela de modelos dele não declara, e algumas conversões de formato perdem o arquivo. Essas contas
+ficam fora da rota, com o motivo no rastro; se nenhuma recebe, a resposta é 400 `anexo_sem_suporte`. Anexo no histórico
+da conversa também conta. Na passagem nativa (Claude Code numa conta Claude, Codex CLI numa conta Codex) o corpo vai como
+veio. Não há envio por `file_id` (`/v1/files`): o conteúdo vai no próprio pedido.
 
 ## Economia de tokens
 
@@ -190,6 +197,11 @@ pnpm test && pnpm build                        # a suíte de contrato diz se o m
 | 003 | caminho do worker do DeepSeek Web configurável (`DEEPSEEK_POW_WORKER_PATH`) |
 | 004 | a saída estruturada (JSON schema) não some mais na tradução |
 | 005 | o pedido ao provedor é cancelado quando o cliente sai ou o prazo vence |
+| 006 | sem stream, o uso devolvido é o real (sem a margem de +2000) e o raciocínio do Gemini conta como saída |
+| 007 | PDF não some nem vira texto na tradução entre os formatos |
+| 008 | os modelos do Codex que leem imagem recebem PDF |
+| 009 | no Codex, a leitura de cota e o reset vão na mesma conta da conversa |
+| 010 | chave de API da Anthropic deixa de ir como Claude Code (cabeçalho beta e frase do sistema): a Anthropic respondia "credit balance is too low" a uma chave com crédito |
 
 Vem do 9router? Configurações → Importar lê o arquivo de banco dele (prévia, escolha das contas, combos e chave nova).
 Nenhum provedor é chamado, e a credencial é gravada cifrada.
@@ -295,7 +307,8 @@ pnpm dev              # http://localhost:20140
 | `SEED_EMAIL=… SEED_NOME=… SEED_PASSWORD=… pnpm db:seed` | só em dev, banco local: cria uma conta de proprietário sem passar pelo primeiro acesso |
 | `ARQUIVO_9ROUTER=<data.sqlite> pnpm importar:9router` | prévia da importação de um 9router no banco do `.env`; com `APLICAR=1`, importa |
 
-Antes de abrir um pull request, leia o [CONTRIBUTING.md](CONTRIBUTING.md).
+Antes de abrir um pull request, leia o [CONTRIBUTING.md](CONTRIBUTING.md). O que mudou em cada versão:
+[CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md).
 
 ## Segurança
 

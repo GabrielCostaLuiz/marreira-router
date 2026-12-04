@@ -19,7 +19,9 @@ import {
   conectarConta,
   criarProvedorCompativel,
   detalheDoProvedor,
+  editarConta,
   esquemaAjustesDoProvedor,
+  esquemaDadosDaConta,
   esquemaNovaConta,
   esquemaProvedorCompativel,
   garantirProvedorDoCatalogo,
@@ -37,7 +39,7 @@ process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
 const ATOR: Ator = { id: 'u1', nome: 'Dono', email: 'dono@exemplo.com', papel: 'owner', doisFatores: true, ip: '10.0.0.1' };
 
 const nova = (extra: Partial<NovaConta> & Pick<NovaConta, 'credencial'>): NovaConta =>
-  esquemaNovaConta.parse({ alias: 'trabalho', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, ...extra });
+  esquemaNovaConta.parse({ alias: 'trabalho', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, maxSimultaneas: 0, ...extra });
 
 async function conta(id: string, providerId: string, alias: string) {
   const { dados, dataKeyId } = await cofre().cifrarCredencial(id, { apiKey: `segredo-${id}` });
@@ -131,7 +133,7 @@ describe('conectar', () => {
         formato: 'openai-chat',
         baseUrl: 'http://203.0.113.5:8000/v1',
         modelos: ['qwen3-coder', 'qwen3-coder'],
-        conta: { alias: 'gpu', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, credencial: { tipo: 'sem-credencial' } },
+        conta: { alias: 'gpu', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, maxSimultaneas: 0, credencial: { tipo: 'sem-credencial' } },
       });
     await expect(criarProvedorCompativel(dados('cc'), ATOR)).rejects.toThrow(/prefixo cc\/ já é de Claude Code/);
     await expect(criarProvedorCompativel(dados('pa'), ATOR)).rejects.toThrow(/Provedor A/);
@@ -150,7 +152,7 @@ describe('conectar', () => {
       formato: 'openai-chat',
       baseUrl: 'http://203.0.113.6:4000/v1',
       modelos: ['gpt-5'],
-      conta: { alias: 'empresa', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, credencial: { tipo: 'chave', valor: 'sk-litellm-teste' } },
+      conta: { alias: 'empresa', rotulo: '', etiquetas: [], peso: 100, tetoMensalUsd: null, maxSimultaneas: 0, credencial: { tipo: 'chave', valor: 'sk-litellm-teste' } },
     });
     const cifrar = vi.spyOn(cofre(), 'cifrarCredencial').mockRejectedValueOnce(new Error('cofre fora do ar'));
     try {
@@ -254,6 +256,27 @@ describe('provedor', () => {
     expect((await db().provider.findUniqueOrThrow({ where: { id: 'pa' } })).config).toEqual({ baseUrl: 'http://127.0.0.1:9/v1', compressao });
     expect((await detalheDoProvedor('pa'))?.compressao).toEqual(compressao);
     expect(() => esquemaAjustesDoProvedor.parse({ ...ajustes, compressao: { modo: 'turbo' } })).toThrow();
+  });
+
+  it('o teto de pedidos simultâneos da conta: nasce sem limite, a edição grava, vai à foto e ao detalhe, e fica na auditoria', async () => {
+    expect(esquemaDadosDaConta.shape.maxSimultaneas.safeParse(0).success).toBe(true);
+    expect(esquemaDadosDaConta.shape.maxSimultaneas.safeParse(101).success).toBe(false);
+    expect(esquemaDadosDaConta.shape.maxSimultaneas.safeParse(-1).success).toBe(false);
+    expect(esquemaDadosDaConta.shape.maxSimultaneas.safeParse(1.5).success).toBe(false);
+    expect((await db().account.findUniqueOrThrow({ where: { id: 'a1' } })).maxConcurrent).toBe(0);
+
+    await editarConta('a1', { rotulo: 'Um', etiquetas: [], peso: 100, tetoMensalUsd: null, maxSimultaneas: 3 }, ATOR);
+    expect((await db().account.findUniqueOrThrow({ where: { id: 'a1' } })).maxConcurrent).toBe(3);
+    invalidarFoto();
+    expect((await obterFoto()).foto.contas.find((c) => c.id === 'a1')).toMatchObject({ maxSimultaneas: 3, emCurso: 0 });
+    expect((await detalheDoProvedor('pa'))!.contas.find((c) => c.id === 'a1')).toMatchObject({ maxSimultaneas: 3 });
+    const auditoria = await db().auditLog.findFirstOrThrow({ where: { action: 'conta.editada' }, orderBy: { at: 'desc' } });
+    expect(JSON.stringify(auditoria.after)).toContain('"maxSimultaneas":3');
+    expect(JSON.stringify(auditoria.before)).toContain('"maxSimultaneas":0');
+
+    // Voltar a 0 tira o limite.
+    await editarConta('a1', { rotulo: 'Um', etiquetas: [], peso: 100, tetoMensalUsd: null, maxSimultaneas: 0 }, ATOR);
+    expect((await db().account.findUniqueOrThrow({ where: { id: 'a1' } })).maxConcurrent).toBe(0);
   });
 
   it('ajustes valem na foto e listagem/detalhe trazem o estado vivo e o uso de 24 h', async () => {

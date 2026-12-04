@@ -1,7 +1,9 @@
 // Cota de uma conta: lê no provedor (pelo motor do 9router) e grava as janelas em QuotaWindow, de onde leem a
 // estratégia "Cliente de cota", os medidores do provedor e o "Cotas que acabam primeiro" da Visão geral. Usada pela
-// tarefa de fundo e pelo "Testar conta". Janela que o provedor deixou de informar some junto. O plano que o provedor
-// informa (o `tier` do ElevenLabs, o plano do Claude) vai para a conta.
+// tarefa de fundo, pelo "Testar conta" e depois de um reset. Janela que o provedor deixou de informar some junto. O
+// plano que o provedor informa (o `tier` do ElevenLabs, o plano do Claude) vai para a conta, e os resets de limite
+// (Codex e Claude) também: leitura que não fala deles não apaga o que se sabia.
+import { Prisma } from '@/generated/prisma/client';
 import type { Idioma } from '@/i18n/idioma';
 import { textosDoUpstream } from '@/i18n/upstream';
 import type { JanelaLida } from '@/upstream';
@@ -35,7 +37,17 @@ export async function atualizarCotaDaConta(contaId: string, upstreamId: string, 
         update: { usedPct: j.usadoPct, used: j.usado, total: j.total, resetsAt: j.renovaEm },
       }),
     ),
-    ...(lida.plano ? [db().account.update({ where: { id: contaId }, data: { plan: lida.plano.slice(0, 80) } })] : []),
+    ...(lida.plano || lida.resets !== undefined
+      ? [
+          db().account.update({
+            where: { id: contaId },
+            data: {
+              ...(lida.plano ? { plan: lida.plano.slice(0, 80) } : {}),
+              ...(lida.resets !== undefined ? { limitResets: lida.resets ?? Prisma.DbNull } : {}),
+            },
+          }),
+        ]
+      : []),
   ]);
   return { janelas };
 }

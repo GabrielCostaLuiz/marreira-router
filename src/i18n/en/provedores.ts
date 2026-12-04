@@ -50,7 +50,6 @@ export const provedores = {
       nenhumLigado: 'None on: the provider only serves requests with an explicit prefix.',
       buscar: 'Search',
       contexto: (tokens) => `${tokens} context`,
-      visao: 'vision',
       foraDoCatalogo: 'not in the model catalog',
       servir: (id) => `Serve ${id}`,
       remover: (id) => `Remove ${id} from this provider`,

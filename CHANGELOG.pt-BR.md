@@ -1,0 +1,101 @@
+# Changelog
+
+Tudo o que muda de relevante no Marreira Router fica registrado aqui. O formato segue o
+[Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto segue o
+[Versionamento Semântico](https://semver.org/lang/pt-BR/). English: [CHANGELOG.md](CHANGELOG.md).
+
+Acrescente uma linha em **Não publicado** no mesmo commit da mudança, nos dois idiomas (veja o
+[CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request)). Refatoração, teste e correção que não muda nada que um
+usuário ou operador enxergue não precisam de linha.
+
+## [Não publicado]
+
+### Adicionado
+- Teto de pedidos simultâneos por conta (**Editar conta → Pedidos simultâneos**, `0` = sem limite). A conta no teto sai
+  da rota e o pedido vai para outra conta; sem outra, o cliente recebe `429 conta_ocupada` com `Retry-After`. A vaga
+  fica presa até o fim da resposta, inclusive no stream. Serve para assinatura: um teto baixo evita o padrão de uso
+  contínuo em paralelo que os provedores restringem.
+
+### Alterado
+- O aviso de risco dos provedores de assinatura agora aponta para o teto e para a chave de API como opção de menor risco.
+
+## [0.1.0] - 2026-12-01
+
+Primeira versão: o roteador, o painel e a instalação de produção.
+
+### Adicionado
+
+**Roteamento**
+- Planejador de rota com seletor, escopo, regras e estratégias, e um rastro que diz por que cada conta foi escolhida ou
+  descartada.
+- Combos (estágios com um modelo e suas contas), pools de contas e modelos virtuais.
+- Afinidade de sessão: a conversa fica na mesma conta; o cabeçalho `X-MR-Session` define a sessão.
+- `X-MR-Schema` informa se a saída em JSON schema foi garantida; a conta que não consegue garantir fica fora da rota.
+- Espera por modelo: cota ou `403` num modelo põe só esse modelo em espera, a conta segue servindo os outros.
+- Saúde: renovação de token em segundo plano, sondagem ativa de espera longa de `429` e de circuito aberto, leitura de
+  cota e **Testar conta** no menu da conta.
+- Conta sem saldo no provedor (`400` da Anthropic, `402` dos outros) sai da rota por 5 minutos com o motivo à vista, e o
+  cliente recebe `402 upstream_quota` quando nenhuma outra conta responde.
+- Anexo que a conta escolhida não recebe (PDF, imagem) tira a conta da rota em vez de sumir do pedido; `/v1/models` diz
+  quais anexos cada modelo recebe, e o painel mostra isso em cada provedor.
+
+**API** (`/v1`)
+- Chat compatível com OpenAI, Anthropic e Gemini, além de embeddings, imagem e áudio.
+- Passagem nativa da API do ElevenLabs em `/v1/elevenlabs`, com fala e transcrição pelo roteador.
+- Teto de tamanho do corpo do pedido e limites por chave (requisições por minuto, tokens, simultâneas, tetos diário e
+  mensal).
+
+**Provedores**
+- O motor do [9router](https://github.com/decolua/9router), copiado verbatim em `vendor/9router/`, com as correções
+  nossas em patches numerados, e uma fachada tipada em `src/upstream/`.
+- Login das assinaturas (OAuth) pelo painel, contas por chave de API e importação de um 9router existente pelo painel ou
+  pela linha de comando.
+- Buscador e testador de modelos por provedor, lixeira com desfazer nos modelos servidos, logotipo de cada provedor.
+- ElevenLabs por chave de API: créditos e plano, vozes (ver, ouvir, apagar, clonar por arquivo, criar por descrição).
+- Reset de limite do Codex com confirmação, e o reset do Claude à vista na conta.
+
+**Economia de tokens**
+- Compressor com política herdada e três perfis, filtros de saída de comando do RTK, resposta concisa por política, e a
+  economia medida por requisição, por chave, por combo, por provedor e na Visão geral.
+- Tokens de escrita de cache contados no registro e no custo.
+
+**Painel**
+- Visão geral com o mapa do tráfego, requisições com filtros, rastro e CSV, saúde das contas nas últimas 24 horas,
+  simulador de rota (uma conversa de verdade pelo roteador), integrações com perfil isolado por ferramenta (inclusive o
+  Gemini CLI), chaves, provedores, combos, pools, modelos, editor de regras, configurações, auditoria e convite da
+  equipe por link de uso único.
+- Português (Brasil) e inglês, decididos no servidor; recusas, erros e o rastro saem no idioma de quem olha.
+- Navegação instantânea com esqueleto em toda tela, e o erro de uma tela não derruba o painel.
+
+**Login e segurança**
+- Primeiro acesso por token (com link pronto), trava depois de senhas erradas, autenticação em dois fatores, passkeys e
+  papéis.
+- Credenciais cifradas em repouso (AES-256-GCM, ligadas à conta), chaves de API guardadas como hash, segredo mascarado no
+  log.
+- Cabeçalhos de segurança em toda resposta; lista de IPs por chave, dizendo o motivo quando um IP é recusado.
+
+**Produção**
+- Imagem Docker, compose de produção, primeira instalação num comando, deploy sem queda atrás de um proxy reverso,
+  backup validado com restauração, desligamento limpo e redefinição de senha pelo Docker.
+- A CI roda typecheck, lint, testes e build a cada push e pull request.
+- Uma página pública que ensina agentes de IA a usar o roteador.
+
+### Alterado
+- `403` do provedor põe a conta em espera em vez de desligá-la.
+- As novas tentativas do provedor repetem na mesma conta.
+- O pedido Gemini vai no envelope do Antigravity; sem stream, o cliente recebe o uso real e o raciocínio.
+- Sete opções de segurança do motor que não faziam nada saíram do esquema.
+
+### Corrigido
+- Chave de API da Anthropic com crédito respondia "credit balance is too low": o motor a apresentava como Claude Code, e
+  a Anthropic recusa isso para chave de API. Agora ela vai como chamada de API comum.
+- PDF não some nem vira texto quando o pedido troca de formato; o Codex o recebe como `input_file`.
+- Endurecimento de uma varredura de segurança: endereço de provedor não aponta mais para dentro do servidor, faixa de IP
+  malformada não libera mais todos os endereços, a contagem de senhas erradas é atômica, o token do convite vai no
+  fragmento da URL, o `curl` copiável do simulador não executa mais o que a URL trouxer, e o log mascara cookie e
+  `x-api-key`.
+- Várias falhas do painel: botão preso em "Salvando", tela de combos que quebrava ao trocar a estratégia, pool que ficava
+  vazio ao remover a única conta, e respostas `500` para parâmetros de busca ou cabeçalhos `Origin` estranhos.
+
+[Não publicado]: https://github.com/marreiradigital/marreira-router/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/marreiradigital/marreira-router/releases/tag/v0.1.0

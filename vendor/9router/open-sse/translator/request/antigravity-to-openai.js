@@ -151,12 +151,11 @@ function convertContent(content) {
 
     // Inline data (images)
     if (part.inlineData) {
-      textParts.push({
-        type: OPENAI_BLOCK.IMAGE_URL,
-        image_url: {
-          url: encodeDataUri(part.inlineData.mimeType, part.inlineData.data)
-        }
-      });
+      // marreira-router (vendor/patches/007): a PDF went out as an image_url, which providers reject.
+      const dataUri = encodeDataUri(part.inlineData.mimeType, part.inlineData.data);
+      textParts.push(part.inlineData.mimeType === "application/pdf"
+        ? { type: OPENAI_BLOCK.FILE, file: { filename: "document.pdf", file_data: dataUri } }
+        : { type: OPENAI_BLOCK.IMAGE_URL, image_url: { url: dataUri } });
     }
 
     // Function call

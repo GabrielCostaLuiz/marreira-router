@@ -6,6 +6,9 @@ export const motor = {
   tokens: (n: number) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${n >= 2e6 ? 'milhões' : 'milhão'}` : `${Math.round(n / 1e3)} mil`),
   semResposta: 'sem resposta',
 
+  /** O nome de cada tipo de anexo no meio de uma frase. */
+  anexo: { imagem: 'imagem', pdf: 'PDF ou arquivo', audio: 'áudio' },
+
   chave: {
     titulo: (nome: string) => `Chave “${nome}”`,
     valida: (n: number) => `Válida · ${n} ${n === 1 ? 'conta' : 'contas'} no escopo`,
@@ -71,9 +74,12 @@ export const motor = {
     modeloDesconhecido: (modelo: string, parecidos: string[]) => `Nenhum provedor conectado serve "${modelo}".${parecidos.length ? ` Parecidos: ${parecidos.join(', ')}.` : ''}`,
     semSchema:
       'O pedido traz um JSON schema e nenhuma conta desta rota o garante (o formato do provedor não tem saída estruturada). Use um modelo da família Claude, Codex ou OpenAI, ou tire o schema do pedido.',
+    semAnexo: (anexos: string) =>
+      `O pedido traz ${anexos} e nenhum modelo desta rota o recebe por este formato de API. Peça um modelo que receba (veja \`attachments\` em /v1/models), use outro formato de API ou tire o anexo.`,
     semServico: (servico: string) =>
       `Nenhum provedor que esta chave alcança faz ${servico} com o modelo pedido. Use prefixo/modelo de um provedor que faça (ex.: openai/text-embedding-3-small).`,
     semRota: (volta: string | null) => `Nenhuma conta disponível em nenhum estágio.${volta ? ` A primeira conta volta às ${volta}.` : ''}`,
+    contasOcupadas: 'Todas as contas desta rota estão no teto de pedidos simultâneos. Repita em instantes (veja o Retry-After).',
   },
 
   /** Por que uma conta ficou fora do estágio. */
@@ -83,6 +89,8 @@ export const motor = {
     naoServe: (modelo: string) => `o provedor não serve ${modelo}`,
     automatico: 'fora do roteamento automático (só atende quando pedida pelo nome)',
     semVisao: (modelo: string) => `${modelo} não tem visão e o pedido traz imagem`,
+    naoLeAnexo: (modelo: string, provedor: string, anexo: string) => `${modelo} em ${provedor} não recebe ${anexo}, e o pedido traz`,
+    naoConverteAnexo: (anexo: string, provedor: string) => `o roteador não converte ${anexo} deste formato de API para ${provedor}`,
     semServico: (provedor: string, servico: string) => `${provedor} não faz ${servico}`,
     semSchema: (provedor: string) => `${provedor} não garante o JSON schema pedido`,
     semCapacidade: (lista: string) => `modelo sem ${lista}`,
@@ -92,6 +100,7 @@ export const motor = {
     modeloEmEspera: (modelo: string, ate: string, erro: string) => `${modelo} em espera nesta conta até ${ate} (${erro})`,
     comErro: (erro: string | null) => `com erro${erro ? ` (${erro})` : ''}`,
     circuitoAberto: 'circuito aberto: fora até a próxima sondagem',
+    lotada: (emCurso: number, maximo: number) => `no teto de pedidos simultâneos da conta (${emCurso} de ${maximo})`,
     cobrada: 'cobrada por uso, e o orçamento da chave só permite rotas sem custo',
   },
 
@@ -122,6 +131,7 @@ export const motor = {
     voltaAnunciada: (resumo: string, quando: string) => `${resumo} (o provedor diz que volta em ${quando}; confirmando por sondagem)`,
     credencialRecusada: (resumo: string) => `${resumo} (credencial recusada; refaça o login da conta)`,
     acessoNegado: (resumo: string) => `${resumo} (acesso negado pelo provedor)`,
+    semSaldo: (resumo: string) => `${resumo} (conta sem saldo no provedor: adicione créditos lá e use “Testar conta” para liberar)`,
     circuitoAberto: (resumo: string, n: number) => `${resumo} (${n} falhas seguidas: circuito aberto)`,
   },
 };

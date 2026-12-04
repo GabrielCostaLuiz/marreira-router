@@ -18,7 +18,11 @@ export default {
     format: "claude",
     headers: {
       "anthropic-version": "2023-06-01",
-      "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
+      // marreira-router (vendor/patches/010): without "claude-code-20250219". That flag, like the Claude Code phrase the
+      // translator puts in `system`, marks the request as Claude Code traffic; on a plain API key Anthropic then answers
+      // 400 "credit balance is too low" although the key has credit. Checked live on 2026-12-01: one funded key answers
+      // 200 without the flag and 400 with it.
+      "Anthropic-Beta": "interleaved-thinking-2025-05-14",
     },
   },
   models: [

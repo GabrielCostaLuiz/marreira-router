@@ -27,6 +27,7 @@ export const simulador = {
     ip: 'IP do cliente',
     ipDica: 'Só pesa se a chave tem lista de IPs; sem IP, ela recusa.',
     imagem: 'Tem imagem',
+    pdf: 'Tem PDF',
     schema: 'Pede JSON schema',
     exemplos: 'Exemplos prontos',
     simular: 'Simular rota',

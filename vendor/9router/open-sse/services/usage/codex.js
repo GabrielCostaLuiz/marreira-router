@@ -28,8 +28,16 @@ function errorMessage(value, fallback) {
   return JSON.stringify(value);
 }
 
+// marreira-router (vendor/patches/009): same order the chat executor uses, so the quota read, the reset credits and the
+// redemption target the very account the requests spend. The official client sends ChatGPT-Account-ID on all of them;
+// here the usage read and the redemption went without it.
 function getCodexAccountId(providerSpecificData) {
-  return providerSpecificData?.workspaceId || providerSpecificData?.accountId || providerSpecificData?.chatgptAccountId || null;
+  return providerSpecificData?.workspaceId || providerSpecificData?.chatgptAccountId || providerSpecificData?.accountId || null;
+}
+
+function accountHeaders(providerSpecificData) {
+  const accountId = getCodexAccountId(providerSpecificData);
+  return accountId ? { "ChatGPT-Account-ID": accountId } : {};
 }
 
 function getCodexRateLimitBody(snapshot) {
@@ -104,13 +112,14 @@ function getCodexSparkRateLimit(data) {
   }) || null;
 }
 
-export async function getCodexUsage(accessToken, proxyOptions = null) {
+export async function getCodexUsage(accessToken, proxyOptions = null, providerSpecificData = null) {
   try {
     const response = await proxyAwareFetch(CODEX_CONFIG.usageUrl, {
       method: "GET",
       headers: {
         "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/json",
+        ...accountHeaders(providerSpecificData),
       },
     }, proxyOptions);
 
@@ -185,7 +194,7 @@ export async function getCodexRateLimitResetCredits(accessToken, proxyOptions = 
 }
 
 // Consume one Codex rate-limit reset credit (irreversible, spends 1 credit)
-export async function consumeCodexRateLimitResetCredit(accessToken, redeemRequestId, proxyOptions = null) {
+export async function consumeCodexRateLimitResetCredit(accessToken, redeemRequestId, proxyOptions = null, providerSpecificData = null) {
   if (!accessToken) {
     throw new Error("No Codex access token available. Please re-authorize the connection.");
   }
@@ -202,6 +211,7 @@ export async function consumeCodexRateLimitResetCredit(accessToken, redeemReques
         "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/json",
         "Content-Type": "application/json",
+        ...accountHeaders(providerSpecificData),
       },
       body: JSON.stringify({ redeem_request_id: redeemRequestId }),
     }, proxyOptions);

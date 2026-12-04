@@ -2,17 +2,18 @@ import type { TextosDaSkill } from '../pt/skill';
 
 const ERROS: string[][] = [
   ['400', '`corpo_invalido`, `modelo_ausente`', 'The body is not a JSON object, or `model` is missing. Fix the request; retrying does not help.'],
+  ['400', '`anexo_sem_suporte`', 'The request carries an image, a PDF/file or audio and no model on the route receives it through this API format. Check each model’s `attachments` in `GET /v1/models`; change the model or the format, or drop the attachment. An attachment in the conversation history counts too.'],
   ['400', '`schema_sem_garantia`', 'It asked for JSON schema output and no account in the route guarantees the schema natively. Change the model or drop the schema.'],
   ['400', '`servico_sem_provedor`', 'Embeddings, image or audio with a model whose provider does not offer the service. Use `prefix/model` from a provider that does.'],
   ['413', '`corpo_grande`', 'The body is over the router’s cap: 64 MB for a JSON request, 100 MB for transcription audio. Make the request smaller; retrying does not help.'],
   ['400/413', 'provider message', 'Context overflow (`prompt is too long`): the provider’s message comes through as is. Compact the conversation and send it again.'],
   ['401', '`chave_invalida`, `chave_revogada`, `chave_expirada`', 'The router key is not valid. Ask the administrator for another; do not retry with the same one.'],
-  ['402', '`orcamento_esgotado`', 'The key hit its spending cap for the day or the month.'],
+  ['402', '`orcamento_esgotado`, `upstream_quota`', 'The key hit its spending cap for the day or the month, or every account on the route is out of credit at the provider (the message says which). Retrying does not help: the administrator adds credit at the provider.'],
   ['403', '`modelo_fora_da_chave`, `seletor_recusado`, `ip_recusado`, `diagnostico_desligado`', 'The key does not allow this model, does not let you choose the account, does not accept this IP or does not have diagnostics on.'],
   ['403', '`elevenlabs_desligado`, `elevenlabs_so_geracao`', 'The key does not have the native ElevenLabs API on, or it only generates and reads (creating, changing or deleting takes the "Everything" level). The administrator changes it on the key.'],
   ['400/413', '`caminho_invalido`, `corpo_grande`', 'On the native ElevenLabs API: the path must start with the version (`/v1/elevenlabs/v1/...`), and the body is capped at 100 MB.'],
   ['404', '`modelo_desconhecido`, `provedor_desconhecido`, `combo_desconhecido`', 'Nobody serves that name. List with `GET /v1/models` and use one of the ids.'],
-  ['429', '`limite_da_chave`, `upstream_quota`', 'Per-minute limit of the key, or quota exhausted on every account. Wait for `Retry-After` (seconds) and retry.'],
+  ['429', '`limite_da_chave`, `conta_ocupada`, `upstream_quota`', 'Per-minute limit of the key, every account on the route at its concurrent-request limit, or quota exhausted on every account. Wait for `Retry-After` (seconds) and retry.'],
   ['502/504', '`upstream_5xx`, `upstream_timeout`', 'The provider failed or did not respond on any account the router tried. Retrying later usually works.'],
   ['503', '`sem_rota`, `upstream_auth`, `combo_inativo`', 'No account available right now (cooling down, signed out, combo turned off). Wait for `Retry-After`. A credential refused AT THE PROVIDER comes back as 503, never 401: your router key is still valid.'],
 ];
@@ -66,7 +67,7 @@ ${tabela(['Method', 'Route', 'Format', 'Note'], rotas)}
 
 ## Models
 
-- **\`GET /v1/models\` is the source of truth:** it lists only what your key may call and that has an account serving right now. Do not make up an id.
+- **\`GET /v1/models\` is the source of truth:** it lists only what your key may call and that has an account serving right now. Do not make up an id. Before sending an image, a PDF or audio, check the model’s \`attachments\`: \`image\`, \`pdf\` and \`audio\` say through which API formats each one arrives (empty = it does not).
 - **\`prefix/model\`** (\`cc/claude-opus-5-5\`, \`cx/gpt-5.5\`): the prefix is the provider. Without a prefix, the router looks for whoever serves the model.
 - **Combo or virtual model name** (created in the panel): the router walks through its stages, changing account or model only when the combo says so, and always tells you in \`X-MR-Served\` and \`X-MR-Route\`.
 - **The \`[1m]\` suffix** (Claude Code's context marker) may be sent: the router strips it before choosing the account.

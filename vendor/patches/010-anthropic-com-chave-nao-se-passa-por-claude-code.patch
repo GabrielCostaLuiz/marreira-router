@@ -1,0 +1,58 @@
+diff --git a/open-sse/providers/registry/anthropic.js b/open-sse/providers/registry/anthropic.js
+index f83937f..f94a7c7 100644
+--- a/open-sse/providers/registry/anthropic.js
++++ b/open-sse/providers/registry/anthropic.js
+@@ -18,7 +18,11 @@ export default {
+     format: "claude",
+     headers: {
+       "anthropic-version": "2023-06-01",
+-      "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14",
++      // marreira-router (vendor/patches/010): without "claude-code-20250219". That flag, like the Claude Code phrase the
++      // translator puts in `system`, marks the request as Claude Code traffic; on a plain API key Anthropic then answers
++      // 400 "credit balance is too low" although the key has credit. Checked live on 2026-12-01: one funded key answers
++      // 200 without the flag and 400 with it.
++      "Anthropic-Beta": "interleaved-thinking-2025-05-14",
+     },
+   },
+   models: [
+diff --git a/open-sse/translator/index.js b/open-sse/translator/index.js
+index 02ff909..f0151f6 100644
+--- a/open-sse/translator/index.js
++++ b/open-sse/translator/index.js
+@@ -11,6 +11,7 @@ import { ensureStreamToolCallIds } from "../utils/streamHelpers.js";
+ import { AntigravityExecutor } from "../executors/antigravity.js";
+ import { PROVIDERS } from "../providers/index.js";
+ import { ROLE, GEMINI_ROLE } from "./schema/roles.js";
++import { CLAUDE_SYSTEM_PROMPT } from "../config/appConstants.js";
+ 
+ // Registry for translators. Lazy-init guards against circular-import order:
+ // translator modules call register() (side-effect) before this module's body runs.
+@@ -65,6 +66,19 @@ function detectClientLastRole(body) {
+   return role === ROLE.ASSISTANT || role === GEMINI_ROLE.MODEL ? ROLE.ASSISTANT : undefined;
+ }
+ 
++// marreira-router (vendor/patches/010): the openai->claude translator opens `system` with the Claude Code phrase, which
++// a subscription login needs. On a plain Anthropic API key that phrase marks the request as Claude Code traffic and
++// Anthropic answers 400 "credit balance is too low" although the key has credit (checked live on 2026-12-01: the same
++// key answers 200 without the phrase). Only the block the translator itself added is removed.
++function withoutClaudeCodePrompt(body) {
++  if (!Array.isArray(body?.system)) return body;
++  const system = body.system.filter((block) => block?.text !== CLAUDE_SYSTEM_PROMPT);
++  if (system.length === body.system.length) return body;
++  if (system.length) return { ...body, system };
++  const { system: _removed, ...rest } = body;
++  return rest;
++}
++
+ // Translate request: source -> openai -> target
+ export function translateRequest(sourceFormat, targetFormat, model, body, stream = true, credentials = null, provider = null, reqLogger = null, stripList = [], connectionId = null, clientTool = null) {
+   ensureInitialized();
+@@ -150,6 +164,8 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
+ 
+   // Final step: prepare request for Claude format endpoints
+   if (targetFormat === FORMATS.CLAUDE) {
++    // A client that already speaks Claude (sourceFormat claude) keeps its own system; only the translated one is touched.
++    if (provider === "anthropic" && sourceFormat !== FORMATS.CLAUDE) result = withoutClaudeCodePrompt(result);
+     const apiKey = credentials?.accessToken || credentials?.apiKey || null;
+     result = prepareClaudeRequest(result, provider, apiKey, connectionId, credentials?.rawHeaders, clientSessionId);
+     if (Array.isArray(result?.messages)) result.messages = ensureTrailingUserTurn(result.messages, clientLastRole);

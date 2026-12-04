@@ -3,6 +3,7 @@
 // e o "Completar pelo motor". Gravar responde em modal.
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
+import { IconesDeAnexo } from '@/components/anexos-do-modelo';
 import { Dialogo } from '@/components/dialogo';
 import { Icone } from '@/components/icone';
 import { Vazio } from '@/components/pecas';
@@ -17,6 +18,9 @@ import { rico } from '@/i18n/rico';
 import { seloDoProvedor } from '@/lib/selos';
 import type { ModeloDaLista } from '@/server/painel/modelos';
 import { acaoCompletarCatalogo, acaoEditarModeloDoCatalogo } from './acoes';
+
+/** A imagem é do provedor: o modelo aparece no filtro quando algum a recebe (sem provedor, vale o catálogo). */
+const recebeImagem = (m: ModeloDaLista) => (m.servidoPor.length ? m.servidoPor.some((p) => p.anexos.imagem.length > 0) : m.capacidades.includes('vision'));
 
 /** O ícone de cada capacidade; o nome dela mora no dicionário. */
 const ICONE_DA_CAPACIDADE = { tools: 'wrench', vision: 'image', reasoning: 'sparkles' } as const;
@@ -40,6 +44,7 @@ function Servidores({ lista }: { lista: Servido }) {
             <span className="t-xs">
               {p.atendendo}/{p.total}
             </span>
+            <IconesDeAnexo anexos={p.anexos} />
           </span>
         );
       })}
@@ -122,6 +127,7 @@ function DialogoDoModelo({ modelo, aoFechar }: { modelo: ModeloDaLista | null; a
                     </label>
                   ))}
                 </div>
+                <span className="field__hint">{t.dialogo.visaoDica}</span>
               </fieldset>
             </div>
           </div>
@@ -153,7 +159,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
   const [completando, setCompletando] = useState(false);
   const familias = useMemo(() => [...new Set(modelos.map((m) => m.familia))], [modelos]);
   const q = busca.trim().toLowerCase();
-  const lista = modelos.filter((m) => (!q || `${m.id} ${m.nome}`.toLowerCase().includes(q)) && (!familia || m.familia === familia) && (!soVisao || m.capacidades.includes('vision')));
+  const lista = modelos.filter((m) => (!q || `${m.id} ${m.nome}`.toLowerCase().includes(q)) && (!familia || m.familia === familia) && (!soVisao || recebeImagem(m)));
 
   async function completar() {
     setCompletando(true);
@@ -193,6 +199,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
           {t.catalogo.soComVisao}
         </label>
       </div>
+      <p className="t-xs t-faint">{t.catalogo.legendaDosAnexos}</p>
       <section className="card">
         {lista.length ? (
           <div className="card__body card__body--flush table-wrap">
@@ -229,7 +236,7 @@ export function TabelaDoCatalogo({ modelos, semPreco, podeEditar }: { modelos: M
                     <td>
                       <div className="chip-list">
                         {m.capacidades
-                          .filter((cap): cap is Capacidade => Object.hasOwn(ICONE_DA_CAPACIDADE, cap))
+                          .filter((cap): cap is Capacidade => cap !== 'vision' && Object.hasOwn(ICONE_DA_CAPACIDADE, cap))
                           .map((cap) => (
                             <span key={cap} className="badge" title={t.catalogo.capacidade[cap]}>
                               <Icone nome={ICONE_DA_CAPACIDADE[cap]} />

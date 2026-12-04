@@ -2,12 +2,13 @@
 // planejador do proxy (um plano sem bloqueio por modelo), então a lista nunca promete o que a rota recusaria. O
 // 9router listava o catálogo inteiro, inclusive modelo sem conta nenhuma.
 import { planejar } from '@/engine/planejar';
-import type { Chave, Foto, Pedido } from '@/engine/tipos';
+import type { Chave, Foto, Pedido, Plano } from '@/engine/tipos';
+import { anexosDasCandidatas, type AnexosAceitos } from '@/server/anexos';
 
-export type ModeloListado = { id: string; tipo: 'modelo' | 'combo' | 'virtual'; nome: string; contexto: number | null };
+export type ModeloListado = { id: string; tipo: 'modelo' | 'combo' | 'virtual'; nome: string; contexto: number | null; anexos: AnexosAceitos };
 
 export function modelosDaChave(foto: Foto, chave: Chave, contexto: Pick<Pedido, 'ip' | 'gasto' | 'agora'>): ModeloListado[] {
-  const servivel = (modelo: string) =>
+  const plano = (modelo: string): Plano =>
     planejar(foto, {
       chave,
       modelo,
@@ -26,25 +27,32 @@ export function modelosDaChave(foto: Foto, chave: Chave, contexto: Pick<Pedido, 
       aleatorio: () => 0,
       afinidade: () => null,
       rodizio: () => 0,
-    }).bloqueio === null;
+    });
 
   const saida: ModeloListado[] = [];
-  for (const combo of foto.combos) if (combo.ativo && servivel(combo.id)) saida.push({ id: combo.id, tipo: 'combo', nome: `Combo ${combo.id}`, contexto: null });
-  for (const virtual of foto.modelosVirtuais) if (servivel(virtual.id)) saida.push({ id: virtual.id, tipo: 'virtual', nome: virtual.id, contexto: null });
+  // Entra o que tem rota agora, com os anexos que alguma candidata dessa rota recebe.
+  const listar = (id: string, tipo: ModeloListado['tipo'], nome: string, contexto: number | null) => {
+    const doPedido = plano(id);
+    if (doPedido.bloqueio === null) saida.push({ id, tipo, nome, contexto, anexos: anexosDasCandidatas(foto, doPedido) });
+  };
+  for (const combo of foto.combos) if (combo.ativo) listar(combo.id, 'combo', `Combo ${combo.id}`, null);
+  for (const virtual of foto.modelosVirtuais) listar(virtual.id, 'virtual', virtual.id, null);
   const servidos = [...new Set(foto.provedores.flatMap((p) => p.modelos.filter((m) => m !== '*')))].sort();
   for (const id of servidos) {
-    if (!servivel(id)) continue;
     const doCatalogo = foto.modelos.find((m) => m.id === id);
-    saida.push({ id, tipo: 'modelo', nome: doCatalogo?.nome ?? id, contexto: doCatalogo?.contexto ?? null });
+    listar(id, 'modelo', doCatalogo?.nome ?? id, doCatalogo?.contexto ?? null);
   }
   return saida;
 }
+
+/** Na API as chaves saem em inglês; cada lista diz por quais formatos de API aquele anexo chega (vazia = não chega). */
+const anexosNaApi = (a: AnexosAceitos) => ({ image: a.imagem, pdf: a.pdf, audio: a.audio });
 
 /** No formato da OpenAI, ou da Anthropic quando o cliente manda `anthropic-version` (Claude Code, SDK Anthropic). */
 export function respostaDeModelos(modelos: ModeloListado[], formato: 'openai' | 'anthropic', criadoEm: Date): unknown {
   if (formato === 'anthropic') {
     return {
-      data: modelos.map((m) => ({ type: 'model', id: m.id, display_name: m.nome, created_at: criadoEm.toISOString() })),
+      data: modelos.map((m) => ({ type: 'model', id: m.id, display_name: m.nome, created_at: criadoEm.toISOString(), attachments: anexosNaApi(m.anexos) })),
       has_more: false,
       first_id: modelos[0]?.id ?? null,
       last_id: modelos.at(-1)?.id ?? null,
@@ -53,6 +61,6 @@ export function respostaDeModelos(modelos: ModeloListado[], formato: 'openai' | 
   const created = Math.floor(criadoEm.getTime() / 1000);
   return {
     object: 'list',
-    data: modelos.map((m) => ({ id: m.id, object: 'model', created, owned_by: 'marreira-router', ...(m.contexto ? { context_length: m.contexto } : {}) })),
+    data: modelos.map((m) => ({ id: m.id, object: 'model', created, owned_by: 'marreira-router', ...(m.contexto ? { context_length: m.contexto } : {}), attachments: anexosNaApi(m.anexos) })),
   };
 }

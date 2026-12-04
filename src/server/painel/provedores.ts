@@ -2,6 +2,7 @@
 // pausar, religar, trocar a credencial, remover, ajustar o provedor). Credencial entra cifrada no cofre e nunca volta
 // para a tela. Toda operação audita sem segredo, esquece os caches do proxy e redefine o estado vivo da conta, para
 // valer na próxima requisição.
+import { anexosDoModeloNoProvedor } from '@/server/anexos';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { esquemaAlvo, esquemaAlvosDoModeloVirtual, esquemaConfigDoProvedor, esquemaEscopoDaChave, esquemaEstrategia, esquemaPoliticaHerdavel, esquemaTempoLimiteS, type Estrategia } from '@/engine/esquemas';
@@ -17,6 +18,7 @@ import { esquecerCredencial } from '@/server/proxy/credenciais';
 import { motivoDoDestino, problemaNaFormaDoDestino, problemaNoDestino } from '@/upstream';
 import { catalogoDeProvedores, itemDoCatalogo, servicoDoModelo, type ItemDoCatalogo, type TipoDoProvedor } from '@/upstream/catalogo';
 import { Recusa, type Ator } from './acao';
+import { resetsNoPainel } from './resets';
 import { regra } from './validacao';
 
 const DIA = 86_400_000;
@@ -39,6 +41,8 @@ export const esquemaDadosDaConta = z.object({
   etiquetas: esquemaEtiquetas,
   peso: z.number().int().min(0, regra('entre', { min: 0, max: 100 })).max(100, regra('entre', { min: 0, max: 100 })),
   tetoMensalUsd: z.number().min(0, regra('tetoNegativo')).max(1_000_000).nullable(),
+  /** Pedidos ao mesmo tempo na conta; 0 = sem limite. */
+  maxSimultaneas: z.number().int().min(0, regra('entre', { min: 0, max: 100 })).max(100, regra('entre', { min: 0, max: 100 })),
 });
 export type DadosDaConta = z.infer<typeof esquemaDadosDaConta>;
 
@@ -129,8 +133,8 @@ function mudouOEstado(contaId: string): void {
 
 const refDaConta = (provedorId: string, alias: string) => `${provedorId}@${alias}`;
 
-function resumoDaConta(c: { label: string; tags: string[]; weight: number; monthlyCapUsd: unknown; status: string }) {
-  return { rotulo: c.label, etiquetas: c.tags, peso: c.weight, tetoMensalUsd: c.monthlyCapUsd === null ? null : Number(c.monthlyCapUsd), status: c.status };
+function resumoDaConta(c: { label: string; tags: string[]; weight: number; monthlyCapUsd: unknown; maxConcurrent: number; status: string }) {
+  return { rotulo: c.label, etiquetas: c.tags, peso: c.weight, tetoMensalUsd: c.monthlyCapUsd === null ? null : Number(c.monthlyCapUsd), maxSimultaneas: c.maxConcurrent, status: c.status };
 }
 
 async function contaOuRecusa(id: string) {
@@ -156,6 +160,7 @@ async function criarConta(provedorId: string, dados: Omit<NovaConta, 'credencial
       weight: dados.peso,
       priority: prioridade,
       monthlyCapUsd: dados.tetoMensalUsd,
+      maxConcurrent: dados.maxSimultaneas,
       credentials: Uint8Array.from(credenciais),
       dataKeyId,
       tokenExpiresAt: credencial.expiraEm,
@@ -288,7 +293,7 @@ export async function editarConta(id: string, dados: DadosDaConta, ator: Ator) {
   const antes = await contaOuRecusa(id);
   const depois = await db().account.update({
     where: { id },
-    data: { label: dados.rotulo || antes.alias, tags: dados.etiquetas, weight: dados.peso, monthlyCapUsd: dados.tetoMensalUsd },
+    data: { label: dados.rotulo || antes.alias, tags: dados.etiquetas, weight: dados.peso, monthlyCapUsd: dados.tetoMensalUsd, maxConcurrent: dados.maxSimultaneas },
   });
   invalidarFoto();
   await auditar({ atorId: ator.id, atorNome: ator.nome, acao: 'conta.editada', alvo: refDaConta(antes.providerId, antes.alias), ip: ator.ip, antes: resumoDaConta(antes), depois: resumoDaConta(depois) });
@@ -535,9 +540,10 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
           WHERE r.at >= ${new Date(agora - DIA)} AND a."accountId" = ANY(${ids}) AND a.outcome = 'ok' AND a."latencyMs" IS NOT NULL
           GROUP BY a."accountId"`
       : Promise.resolve([]),
-    db().model.findMany({ select: { id: true, name: true, contextTokens: true, capabilities: true } }),
+    db().model.findMany({ select: { id: true, name: true, contextTokens: true } }),
   ]);
   const lat = new Map(latencias.map((l) => [l.id, l]));
+  const { foto: fotoAtual } = await obterFoto();
   const catalogoDeModelos = new Map(modelosDoCatalogo.map((m) => [m.id, m]));
   // O removido pela lixeira do cartão some daqui mesmo vindo do catálogo do motor (o buscador ainda o acha).
   const disponiveis = [...new Set([...(item?.modelos.map((m) => m.id) ?? []), ...p.models])].filter((m) => p.models.includes(m) || !p.hiddenModels.includes(m));
@@ -567,7 +573,8 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         id: m,
         nome: conhecido?.name ?? item?.modelos.find((x) => x.id === m)?.nome ?? m,
         contexto: conhecido?.contextTokens ?? null,
-        visao: conhecido?.capabilities.includes('vision') ?? false,
+        /** O que este provedor recebe com este modelo. Provedor só de mídia não tem conversa para anexar. */
+        anexos: item?.soMidia ? null : anexosDoModeloNoProvedor(fotoAtual, p.upstreamId, m),
         ligado: p.models.includes(m),
         /** Só em provedor só de mídia: fala ou transcrição. */
         servico: servicoDoModelo(p.upstreamId, m),
@@ -586,6 +593,7 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         prioridade: a.priority,
         peso: a.weight,
         tetoMensalUsd: a.monthlyCapUsd === null ? null : Number(a.monthlyCapUsd),
+        maxSimultaneas: a.maxConcurrent,
         status: v?.status ?? a.status,
         circuito: v?.circuito ?? a.circuit,
         cooldownAte: v ? v.cooldownAte : (a.cooldownUntil?.getTime() ?? null),
@@ -594,6 +602,7 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
         tokenExpiraEm: a.tokenExpiresAt?.getTime() ?? null,
         ultimoUso: a.lastUsedAt?.getTime() ?? null,
         cotas: a.quotas.map((q) => ({ rotulo: q.label, usadoPct: q.usedPct, renovaEm: q.resetsAt?.getTime() ?? null, usado: q.used, total: q.total })),
+        resets: resetsNoPainel(a, agora),
         p50: l?.p50 === null || l?.p50 === undefined ? null : Number(l.p50),
         p95: l?.p95 === null || l?.p95 === undefined ? null : Number(l.p95),
         ...(uso.get(a.id) ?? { requisicoes: 0, tokens: 0 }),

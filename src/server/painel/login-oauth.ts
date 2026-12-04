@@ -220,6 +220,6 @@ async function gravar(p: Pendente, tokens: TokensDoLogin, ator: Ator): Promise<L
   const item = itemDoCatalogo(p.upstreamId);
   const existente = await db().provider.findFirst({ where: { upstreamId: p.upstreamId }, select: { id: true } });
   const alias = await apelidoLivre(existente?.id ?? item?.prefixo ?? p.upstreamId, p.destino.alias, credencial.identificacao);
-  const r = await conectarContaPorLogin(p.upstreamId, { alias, rotulo: (p.destino.rotulo || credencial.identificacao || alias).slice(0, 60), etiquetas: [], peso: 100, tetoMensalUsd: null }, credencial, ator);
+  const r = await conectarContaPorLogin(p.upstreamId, { alias, rotulo: (p.destino.rotulo || credencial.identificacao || alias).slice(0, 60), etiquetas: [], peso: 100, tetoMensalUsd: null, maxSimultaneas: 0 }, credencial, ator);
   return { ...r, nova: true };
 }
