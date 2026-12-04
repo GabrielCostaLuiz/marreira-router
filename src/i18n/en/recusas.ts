@@ -84,6 +84,8 @@ export const recusas = {
   // ── src/server/painel/conversa.ts ──
   conversaChaveSumiu: { titulo: 'Key not found', mensagem: 'The chosen key no longer exists.' },
   conversaChaveRevogada: { titulo: 'Key revoked', mensagem: 'Choose an active key: a revoked one would refuse the request.' },
+  conversaAnexosGrandes: { titulo: 'Attachments too large', mensagem: 'Conversation files can total up to 8 MiB.' },
+  conversaAnexoInvalido: { titulo: 'Invalid attachment', mensagem: 'Use non-empty files: PNG, JPEG or WebP images and MP3 or WAV audio.' },
 
   // ── src/server/painel/configuracoes.ts ──
   configuracaoIlegivel: { titulo: 'Unreadable settings', mensagem: 'The settings stored in the database are not in the expected shape. Fix the Settings row before saving from the panel.' },

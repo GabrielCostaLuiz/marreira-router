@@ -16,15 +16,43 @@ import { regra } from './validacao';
 /** O nome do cliente em Requisições: dá para filtrar e separar o teste do tráfego de verdade. */
 export const AGENTE_DA_CONVERSA = 'gabriel-router-painel/conversa-de-teste';
 
+export const LIMITE_DA_CONVERSA_BYTES = 8 * 1024 * 1024;
+
+const esquemaReferenciaDeArquivo = z.object({ indice: z.number().int().min(0), tipo: z.enum(['imagem', 'audio']) });
+
 export const esquemaConversa = z.object({
   chave: z.string().trim().min(1, regra('escolhaAChave')).max(100),
   modelo: z.string().trim().min(1, regra('informeOModelo')).max(200),
   mensagens: z
-    .array(z.object({ papel: z.enum(['user', 'assistant']), texto: z.string().trim().min(1, regra('mensagemVazia')).max(20_000, regra('mensagemLonga')) }))
+    .array(z.object({
+      papel: z.enum(['user', 'assistant']),
+      texto: z.string().trim().max(20_000, regra('mensagemLonga')),
+      anexos: z.array(esquemaReferenciaDeArquivo).max(20).default([]),
+    }))
     .min(1)
-    .max(40, regra('conversaLonga', { max: 40 })),
+    .max(40, regra('conversaLonga', { max: 40 }))
+    .superRefine((mensagens, contexto) => {
+      for (const [indice, mensagem] of mensagens.entries()) {
+        if (mensagem.papel === 'assistant' && (!mensagem.texto || mensagem.anexos.length)) {
+          contexto.addIssue({ code: 'custom', path: [indice], message: regra('mensagemVazia') });
+        }
+        if (mensagem.papel === 'user' && !mensagem.texto && !mensagem.anexos.length) {
+          contexto.addIssue({ code: 'custom', path: [indice], message: regra('mensagemVazia') });
+        }
+      }
+    }),
 });
-export type DadosDaConversa = z.infer<typeof esquemaConversa>;
+const MIME_IMAGEM = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const FORMATO_AUDIO: Record<string, 'mp3' | 'wav'> = {
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+};
+
+function base64DoArquivo(arquivo: File): Promise<string> {
+  return arquivo.arrayBuffer().then((bytes) => Buffer.from(bytes).toString('base64'));
+}
 
 export type RespostaDaConversa = {
   ok: boolean;
@@ -50,12 +78,42 @@ function textoDe(conteudo: unknown): string {
   return '';
 }
 
-export async function conversarDeTeste(dados: DadosDaConversa, ator: Ator): Promise<RespostaDaConversa> {
+export async function conversarDeTeste(entrada: unknown, ator: Ator, arquivos: File[] = []): Promise<RespostaDaConversa> {
+  const dados = esquemaConversa.parse(entrada);
   const linha = await db().apiKey.findUnique({ where: { id: dados.chave } });
   if (!linha) throw new Recusa('conversaChaveSumiu');
   if (linha.status !== 'active') throw new Recusa('conversaChaveRevogada');
 
-  const corpo = { model: dados.modelo, stream: false, messages: dados.mensagens.map((m) => ({ role: m.papel, content: m.texto })) };
+  const referencias = dados.mensagens.flatMap((m) => m.anexos);
+  if (referencias.length > 20 || referencias.some((a) => a.indice >= arquivos.length) || new Set(referencias.map((a) => a.indice)).size !== referencias.length || referencias.length !== arquivos.length) {
+    throw new Recusa('conversaAnexoInvalido');
+  }
+  if (arquivos.some((a) => !a.size) || arquivos.reduce((soma, a) => soma + a.size, 0) > LIMITE_DA_CONVERSA_BYTES) {
+    if (arquivos.some((a) => !a.size)) throw new Recusa('conversaAnexoInvalido');
+    throw new Recusa('conversaAnexosGrandes');
+  }
+  if (arquivos.some((a) => !MIME_IMAGEM.has(a.type) && !FORMATO_AUDIO[a.type])) {
+    throw new Recusa('conversaAnexoInvalido');
+  }
+
+  const mensagens = await Promise.all(dados.mensagens.map(async (m) => {
+    if (!m.anexos.length) return { role: m.papel, content: m.texto };
+    const conteudo: Array<Record<string, unknown>> = [];
+    if (m.texto) conteudo.push({ type: 'text', text: m.texto });
+    for (const anexo of m.anexos) {
+      const arquivo = arquivos[anexo.indice]!;
+      if (anexo.tipo === 'imagem' && MIME_IMAGEM.has(arquivo.type)) {
+        const base64 = await base64DoArquivo(arquivo);
+        conteudo.push({ type: 'image_url', image_url: { url: `data:${arquivo.type};base64,${base64}` } });
+      } else if (anexo.tipo === 'audio' && FORMATO_AUDIO[arquivo.type]) {
+        conteudo.push({ type: 'input_audio', input_audio: { data: await base64DoArquivo(arquivo), format: FORMATO_AUDIO[arquivo.type] } });
+      } else {
+        throw new Recusa('conversaAnexoInvalido');
+      }
+    }
+    return { role: m.papel, content: conteudo };
+  }));
+  const corpo = { model: dados.modelo, stream: false, messages: mensagens };
   const pedido = new Request('http://painel.interno/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'user-agent': AGENTE_DA_CONVERSA },

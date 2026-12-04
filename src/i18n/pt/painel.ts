@@ -68,6 +68,8 @@ export const painel = {
     outraOrigem: 'Origem diferente do painel.',
     audiosGrandes: 'Áudios grandes demais',
     audiosGrandesTexto: 'Os áudios passam de 50 MB juntos. Envie menos amostras ou amostras mais curtas.',
+    conversaAnexosGrandes: 'Anexos grandes demais',
+    conversaAnexosGrandesTexto: 'A soma dos anexos da conversa passa de 8 MiB.',
   },
 
   /** Prévia e resultado da importação do 9router. */

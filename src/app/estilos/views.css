@@ -191,7 +191,16 @@
 .play .card__head .select { width: auto; }
 .play__log { min-height: 340px; max-height: 56dvh; overflow-y: auto; gap: var(--sp-3); }
 .play__input { display: flex; gap: var(--sp-3); align-items: flex-end; padding: var(--sp-4) var(--sp-5); border-top: 1px solid var(--line); }
-.play__input .textarea { min-height: 64px; }
+.play__input .textarea { min-height: 64px; flex: 1; min-width: 0; }
+.play__composer { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.play__attachments { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.play__attachment { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.play__attachment img { width: 48px; height: 36px; object-fit: cover; border-radius: 4px; }
+.play__attachment span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play__media { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.play__media-item { display: flex; max-width: 100%; flex-direction: column; gap: var(--sp-1); }
+.play__media-item img { display: block; width: min(100%, 320px); height: auto; max-height: 220px; object-fit: contain; border-radius: var(--radius); }
+.play__media-item audio { width: min(100%, 320px); }
 .msg { max-width: 82%; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-lg); font-size: var(--fs-sm); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg--user { align-self: flex-end; background: var(--lamp-soft); border: 1px solid color-mix(in srgb, var(--lamp) 35%, transparent); }
 .msg--ai { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); }
@@ -435,6 +444,7 @@
   .stage__card { padding: var(--sp-3); }
   .add-stage { margin-left: 34px; }
   .play__input { flex-direction: column; align-items: stretch; }
+  .play__input .textarea { width: 100%; }
   .msg { max-width: 92%; }
 }
 

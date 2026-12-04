@@ -10,6 +10,7 @@ const ctx = (extra: Partial<ContextoDaRegra> = {}): ContextoDaRegra => ({
   endpoint: '/v1/messages',
   tokensDeEntrada: 12_000,
   temImagem: false,
+  temAudio: false,
   chaveId: 'key.notebook',
   orcamentoGastoPct: 40,
   agora: QUARTA_1030_MANAUS,

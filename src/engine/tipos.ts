@@ -133,6 +133,7 @@ export type Pedido = {
   endpoint: string;
   tokensDeEntrada: number;
   temImagem: boolean;
+  temAudio: boolean;
   /**
    * Pedido com JSON schema de saída: diz se o provedor o GARANTE (campo nativo de saída estruturada). Quem não garante
    * fica fora; null = o pedido não traz schema. Injetado: o formato de cada provedor mora no motor do 9router.

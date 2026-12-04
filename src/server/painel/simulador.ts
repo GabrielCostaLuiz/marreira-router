@@ -28,6 +28,7 @@ export const esquemaDaSimulacao = z.object({
   sessao: texto(200),
   ip: texto(64),
   imagem: z.boolean().default(false),
+  audio: z.boolean().default(false),
   /** O pedido traz JSON schema de saída (simula um cliente OpenAI: `/v1/chat/completions`). */
   schema: z.boolean().default(false),
 });
@@ -45,6 +46,7 @@ export function simulacaoDaUrl(params: Record<string, string | string[] | undefi
     sessao: um('sessao'),
     ip: um('ip'),
     imagem: um('imagem') === '1',
+    audio: um('audio') === '1',
     schema: um('schema') === '1',
   });
   return lido.success ? lido.data : null;
@@ -70,6 +72,7 @@ export async function simularRota(s: Simulacao, agora = Date.now()) {
     endpoint: '/v1/chat/completions',
     tokensDeEntrada: s.tokens,
     temImagem: s.imagem,
+    temAudio: s.audio,
     garanteSchema: s.schema ? (p) => comoChegaOSchema(p.upstreamId, FORMATS.OPENAI) === 'nativo' : null,
     sessao,
     ip: s.ip || null,
@@ -137,7 +140,7 @@ export async function dadosDoSimulador() {
   const t = textosDoPainel[await idiomaDoPedido()].exemplos;
   const exemplos: Array<{ rotulo: string; s: Simulacao }> = [];
   if (ativa) {
-    const base = { chave: ativa.id, cliente: 'claude-cli/2.4.1', tokens: 30_000, contas: '', sessao: '', ip: '', imagem: false, schema: false };
+    const base = { chave: ativa.id, cliente: 'claude-cli/2.4.1', tokens: 30_000, contas: '', sessao: '', ip: '', imagem: false, audio: false, schema: false };
     if (combo) exemplos.push({ rotulo: t.combo(combo.id), s: { ...base, modelo: combo.id, tokens: 42_000 } });
     if (conta && modeloDaConta) exemplos.push({ rotulo: t.conta, s: { ...base, modelo: `${conta.provedorId}/${modeloDaConta}@${conta.alias}` } });
     if (automatico) exemplos.push({ rotulo: t.automatico, s: { ...base, modelo: automatico, cliente: 'codex-cli/0.61' } });
@@ -147,7 +150,7 @@ export async function dadosDoSimulador() {
     exemplos.push({ rotulo: t.modeloInexistente, s: { ...base, modelo: t.modeloInexistenteId } });
   }
   const revogada = chaves.find((k) => k.status === 'revoked');
-  if (revogada && combo) exemplos.push({ rotulo: t.chaveRevogada, s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, schema: false } });
+  if (revogada && combo) exemplos.push({ rotulo: t.chaveRevogada, s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, audio: false, schema: false } });
 
   return { chaves, sugestoes, exemplos, padrao: exemplos[0]?.s ?? null };
 }

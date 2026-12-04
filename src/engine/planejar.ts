@@ -216,6 +216,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
     endpoint: req.endpoint,
     tokensDeEntrada: req.tokensDeEntrada,
     temImagem: req.temImagem,
+    temAudio: req.temAudio,
     chaveId: chave.id,
     orcamentoGastoPct: chave.limites.budgetMonthUsd ? (req.gasto.mesUsd / chave.limites.budgetMonthUsd) * 100 : null,
     agora: req.agora,

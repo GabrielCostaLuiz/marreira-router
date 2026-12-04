@@ -63,6 +63,8 @@ export const painel = {
     outraOrigem: 'The origin is not the panel.',
     audiosGrandes: 'Audio files too large',
     audiosGrandesTexto: 'The audio files are over 50 MB in total. Send fewer or shorter samples.',
+    conversaAnexosGrandes: 'Attachments too large',
+    conversaAnexosGrandesTexto: 'The conversation attachments total more than 8 MiB.',
   },
 
   importacao: {

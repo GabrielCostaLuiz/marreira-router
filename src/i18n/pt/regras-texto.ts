@@ -9,6 +9,7 @@ export const regrasTexto = {
     endpoint: 'Formato (rota)',
     input_tokens: 'Tokens de entrada',
     has_images: 'Tem imagem',
+    has_audio: 'Tem áudio',
     time: 'Horário',
     key: 'Chave',
     key_budget: 'Orçamento do mês usado',

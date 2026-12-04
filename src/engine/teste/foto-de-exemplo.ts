@@ -128,6 +128,7 @@ export function pedidoDeExemplo(extra: Partial<Pedido> = {}): Pedido {
     endpoint: '/v1/messages',
     tokensDeEntrada: 12_000,
     temImagem: false,
+  temAudio: false,
     garanteSchema: null,
     sessao: null,
     ip: '127.0.0.1',

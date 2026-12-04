@@ -49,6 +49,23 @@ export function temImagem(corpo: unknown): boolean {
   return visitar(corpo, 0);
 }
 
+/** O pedido traz áudio? Formatos OpenAI/Anthropic e dados inline do Gemini. */
+export function temAudio(corpo: unknown): boolean {
+  const visitar = (no: unknown, profundidade: number): boolean => {
+    if (profundidade > 6 || no === null || typeof no !== 'object') return false;
+    if (Array.isArray(no)) return no.some((item) => visitar(item, profundidade + 1));
+    const obj = no as Record<string, unknown>;
+    const tipo = obj.type;
+    if (typeof tipo === 'string' && /(?:audio|speech)/i.test(tipo)) return true;
+    for (const campo of ['inlineData', 'fileData']) {
+      const mime = (obj[campo] as { mimeType?: unknown } | undefined)?.mimeType;
+      if (typeof mime === 'string' && mime.startsWith('audio/')) return true;
+    }
+    return ['messages', 'input', 'content', 'contents', 'parts'].some((campo) => campo in obj && visitar(obj[campo], profundidade + 1));
+  };
+  return visitar(corpo, 0);
+}
+
 const CLIENTES: Array<[RegExp, string]> = [
   [/claude-cli|claude-code/i, 'Claude Code'],
   [/codex/i, 'Codex'],

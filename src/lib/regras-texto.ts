@@ -17,6 +17,7 @@ export const OPERADORES_DO_CAMPO: Record<Campo, Operador[]> = {
   endpoint: ['eq'],
   input_tokens: ['gt', 'lt'],
   has_images: ['is'],
+  has_audio: ['is'],
   time: ['between'],
   key: ['in'],
   key_budget: ['gt'],
@@ -36,6 +37,7 @@ function criar(idioma: Idioma) {
       case 'input_tokens':
         return tokens(c.valor);
       case 'has_images':
+      case 'has_audio':
         return c.valor ? t.sim : t.nao;
       case 'time': {
         const todos = c.valor.dias.length === 7;

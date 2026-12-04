@@ -101,6 +101,8 @@ export const recusas = {
   // ── src/server/painel/conversa.ts ──
   conversaChaveSumiu: { titulo: 'Chave não encontrada', mensagem: 'A chave escolhida não existe mais.' },
   conversaChaveRevogada: { titulo: 'Chave revogada', mensagem: 'Escolha uma chave ativa: a revogada recusaria o pedido.' },
+  conversaAnexosGrandes: { titulo: 'Anexos grandes demais', mensagem: 'A soma dos arquivos da conversa pode ter até 8 MiB.' },
+  conversaAnexoInvalido: { titulo: 'Anexo inválido', mensagem: 'Use arquivos não vazios: imagens PNG, JPEG ou WebP e áudios MP3 ou WAV.' },
 
   // ── src/server/painel/configuracoes.ts ──
   configuracaoIlegivel: { titulo: 'Configuração ilegível', mensagem: 'A configuração gravada no banco está fora da forma esperada. Corrija a linha Settings antes de salvar pelo painel.' },
