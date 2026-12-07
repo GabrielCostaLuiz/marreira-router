@@ -7,13 +7,6 @@ export const inicio = {
     noite: (nome) => `Good evening, ${nome}.`,
   },
 
-  periodoRotulo: 'Period',
-  periodos: {
-    '1h': { rotulo: '1 h', nome: 'in the last hour' },
-    '24h': { rotulo: '24 h', nome: 'in the last 24 hours' },
-    '7d': { rotulo: '7 days', nome: 'in the last 7 days' },
-  },
-
   plural: {
     pedido: ['request', 'requests'],
     coisaPede: ['thing needs', 'things need'],
@@ -39,6 +32,7 @@ export const inicio = {
     latencia: 'p95 latency',
     semPrimeiroToken: 'no first token measured',
     primeiroToken: (ms) => `first token in ${ms} (median)`,
+    primeiroTokenMedio: (ms) => `first token in ${ms} (average)`,
     tokens: 'Tokens',
     semUso: 'no usage reported',
     doCache: (pct) => `${pct} of the input came from the prompt cache`,

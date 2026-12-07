@@ -2,11 +2,14 @@
 // tipo de conta, tudo do registro real.
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { somarDias } from '@/lib/periodos';
 import { cofre } from '@/server/cofre';
 import { db } from '@/server/db';
 import { estadoVivo } from '@/server/estado';
-import { invalidarFoto } from '@/server/foto';
-import { periodoDaUrl, resumoDaVisaoGeral } from './visao-geral';
+import { invalidarFoto, obterFoto } from '@/server/foto';
+import { inicioDoDiaEDoMes } from '@/server/proxy/chave';
+import { periodoDaUrl } from '@/lib/periodos';
+import { resumoDaVisaoGeral } from './visao-geral';
 
 process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
 
@@ -68,10 +71,40 @@ describe('visão geral', () => {
 
   it('1 h só vê a última hora; período estranho na URL vira 24 h', async () => {
     expect((await resumoDaVisaoGeral('1h', AGORA)).total).toBe(1);
-    expect(periodoDaUrl('30d')).toBe('24h');
+    expect(periodoDaUrl('15d')).toBe('24h');
     // Nome herdado de Object passava no `in` e a página respondia 500 (`PERIODOS.constructor.ms` não existe).
     expect(periodoDaUrl('constructor')).toBe('24h');
     expect(periodoDaUrl('toString')).toBe('24h');
     expect(periodoDaUrl('7d')).toBe('7d');
+    // Os três novos são períodos de verdade.
+    expect(['30d', '90d', 'tudo'].map(periodoDaUrl)).toEqual(['30d', '90d', 'tudo']);
+  });
+
+  it('30 dias, 90 dias e tudo leem o resumo diário: série por dia, e "tudo" não tem período anterior para comparar', async () => {
+    const fuso = (await obterFoto()).configuracao.prefs.tz;
+    const hoje = inicioDoDiaEDoMes(AGORA, fuso).dia;
+    const linha = (dias: number, extra: object) =>
+      db().statsDaily.create({ data: { day: new Date(`${somarDias(hoje, -dias)}T00:00:00Z`), keyId: 'k1', accountId: 'a1', model: 'opus', endpoint: '/v1/messages', providerId: 'cc', requests: 10, ok: 9, inputTokens: 1000n, outputTokens: 500n, costUsd: 1, ...extra } });
+    await linha(2, {});
+    await linha(20, { requests: 4, ok: 4, inputTokens: 100n, outputTokens: 0n, costUsd: 0.5 });
+    await linha(45, { requests: 6, ok: 6, inputTokens: 100n, outputTokens: 0n, costUsd: 0.25 });
+    try {
+      const trinta = await resumoDaVisaoGeral('30d', AGORA);
+      expect(trinta).toMatchObject({ total: 14, totalAnterior: 6, granularidade: 'dia', tokens: 1600, exatoDesde: null, semDetalhe: false, p95Aproximado: true, primeiroTokenTipo: 'media' });
+      expect(trinta.custo).toBeCloseTo(1.5);
+      expect(trinta.series.requisicoes).toHaveLength(30);
+      expect(trinta.series.requisicoes.reduce((s, x) => s + x, 0)).toBe(14);
+      expect(trinta.passoMs).toBe(86_400_000);
+
+      expect(await resumoDaVisaoGeral('90d', AGORA)).toMatchObject({ total: 20, series: { requisicoes: expect.arrayContaining([6]) } });
+
+      const tudo = await resumoDaVisaoGeral('tudo', AGORA);
+      expect(tudo).toMatchObject({ total: 20, totalAnterior: null });
+      // 45 dias atrás até hoje: 46 pontos de 1 dia; o primeiro é a linha mais velha.
+      expect(tudo.series.requisicoes).toHaveLength(46);
+      expect(tudo.series.requisicoes[0]).toBe(6);
+    } finally {
+      await db().statsDaily.deleteMany();
+    }
   });
 });

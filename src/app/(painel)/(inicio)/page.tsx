@@ -3,10 +3,13 @@ import { BarrasHorizontais, Faisca } from '@/components/graficos';
 import { Icone, type NomeDoIcone } from '@/components/icone';
 import { MapaDeRotas } from '@/components/mapa-de-rotas';
 import { CabecalhoDaPagina, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
-import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
+import { SeletorDePeriodo } from '@/components/seletor-de-periodo';
+import { CorpoDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
+import { textosDasEstatisticas } from '@/i18n/estatisticas';
 import { LOCALE } from '@/i18n/idioma';
 import { textosDoInicio } from '@/i18n/inicio';
 import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
+import { PERIODOS, periodoDaUrl, type Periodo } from '@/lib/periodos';
 import { ehBloqueioDaPolitica } from '@/lib/rotulos';
 import { seloDoProvedor } from '@/lib/selos';
 import { urlDasRequisicoes } from '@/lib/url';
@@ -14,13 +17,15 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { dadosDoMapa } from '@/server/painel/mapa-de-rotas';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
-import { PERIODOS, periodoDaUrl, resumoDaVisaoGeral, type Periodo } from '@/server/painel/visao-geral';
+import { resumoDaVisaoGeral } from '@/server/painel/visao-geral';
 import { Atalhos } from './atalhos';
 import { EsqueletoDoCorpoDaVisaoGeral } from './esqueleto-da-visao-geral';
 import { CartaoDoMapa } from './mapa-cartao';
 import { tituloDaTela } from '../titulo';
 
 export const generateMetadata = tituloDaTela('overview');
+
+const UM_DIA = 86_400_000;
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -41,7 +46,7 @@ function Leitura({ icone, rotulo, valor, meta, faisca }: { icone: NomeDoIcone; r
 }
 
 export default async function VisaoGeral({ searchParams }: Props) {
-  const [t, formato, rotulos] = await Promise.all([textosDe(textosDoInicio), formatoDoPedido(), rotulosDoPedido()]);
+  const [t, est, formato, rotulos] = await Promise.all([textosDe(textosDoInicio), textosDe(textosDasEstatisticas), formatoDoPedido(), rotulosDoPedido()]);
   const { dec, dinheiro, ms, noFuso, num, pct, plural, tokens } = formato;
   const { ESTADO_DA_CONTA, motivoLegivel } = rotulos;
   const usuario = await exigirPermissao('painel.ver');
@@ -56,9 +61,17 @@ export default async function VisaoGeral({ searchParams }: Props) {
   const parteDoDia = hora < 12 ? 'manha' : hora < 18 ? 'tarde' : 'noite';
   const dia = new Intl.DateTimeFormat(local, { weekday: 'long', day: 'numeric', month: 'long', timeZone: r.fuso }).format(agora);
   const primeiroNome = usuario.nome.split(/\s+/)[0] ?? '';
-  const nomeDoPeriodo = t.periodos[periodo].nome;
-  const rotuloDoPeriodo = t.periodos[periodo].rotulo;
-  const rotuloDoBalde = (i: number, valor: string) => `${datas.diaHora(r.inicioMs + i * r.passoMs)} · ${valor}`;
+  const nomeDoPeriodo = est.periodos[periodo].nome;
+  const rotuloDoPeriodo = est.periodos[periodo].rotulo;
+  // Série por hora: dia e hora na instância. Série por dia: o dia do calendário (a meia-noite UTC do dia, formatada em UTC,
+  // para o fuso da instância não puxar o dia para trás); com mais de um dia por ponto, o intervalo ("12/09–16/09").
+  const emUtc = noFuso('UTC');
+  const doBalde = (i: number) => {
+    if (r.granularidade === 'hora') return datas.diaHora(r.inicioMs + i * r.passoMs);
+    const inicio = r.inicioMs + i * r.passoMs;
+    return r.passoMs > UM_DIA ? `${emUtc.dia(inicio)}–${emUtc.dia(inicio + r.passoMs - UM_DIA)}` : emUtc.dia(inicio);
+  };
+  const rotuloDoBalde = (i: number, valor: string) => `${doBalde(i)} · ${valor}`;
   const variacao = r.totalAnterior ? ((r.total - r.totalAnterior) / r.totalAnterior) * 100 : null;
   const sobra = r.equivalente - r.custo;
 
@@ -75,16 +88,10 @@ export default async function VisaoGeral({ searchParams }: Props) {
             </>
           }
           acoes={
-            <nav className="seg" aria-label={t.periodoRotulo}>
-              {(Object.keys(PERIODOS) as Periodo[]).map((p) => (
-                <LinkDaTroca key={p} alvo={p} href={p === '24h' ? '/' : `/?periodo=${p}`}>
-                  {t.periodos[p].rotulo}
-                </LinkDaTroca>
-              ))}
-            </nav>
+            <SeletorDePeriodo base="/" textos={est} />
           }
         />
-        <CorpoDaTroca esqueletos={Object.fromEntries((Object.keys(PERIODOS) as Periodo[]).map((p) => [p, <EsqueletoDoCorpoDaVisaoGeral key={p} periodo={p} />]))}>
+        <CorpoDaTroca esqueletos={Object.fromEntries(PERIODOS.map((p) => [p, <EsqueletoDoCorpoDaVisaoGeral key={p} periodo={p} />]))}>
 
           <section className="readouts" aria-label={t.indicadores(nomeDoPeriodo)}>
             <Leitura
@@ -104,8 +111,8 @@ export default async function VisaoGeral({ searchParams }: Props) {
             <Leitura
               icone="clock"
               rotulo={t.leituras.latencia}
-              valor={r.p95 === null ? '—' : ms(r.p95)}
-              meta={r.primeiroToken === null ? t.leituras.semPrimeiroToken : t.leituras.primeiroToken(ms(r.primeiroToken))}
+              valor={r.p95 === null ? '—' : `${r.p95Aproximado ? '≈ ' : ''}${ms(r.p95)}`}
+              meta={r.primeiroToken === null ? t.leituras.semPrimeiroToken : (r.primeiroTokenTipo === 'media' ? t.leituras.primeiroTokenMedio : t.leituras.primeiroToken)(ms(r.primeiroToken))}
               faisca={<Faisca cor="var(--info)" valores={r.series.p95} rotulos={r.series.p95.map((v, i) => rotuloDoBalde(i, v ? t.faisca.intervaloP95(ms(v)) : t.faisca.intervaloSemRequisicoes))} descricao={t.faisca.p95} />}
             />
             <Leitura
@@ -129,6 +136,11 @@ export default async function VisaoGeral({ searchParams }: Props) {
               meta={[t.leituras.ativas(r.contas.contagem.ok ?? 0), t.leituras.emEspera(r.contas.contagem.cooldown ?? 0), t.leituras.comErro(r.contas.contagem.error ?? 0)].join(' · ')}
             />
           </section>
+          {r.semDetalhe || r.exatoDesde || r.p95Aproximado ? (
+            <p className="t-xs t-faint">
+              {[r.semDetalhe ? est.semDetalhe : r.exatoDesde ? est.exatoDesde(emUtc.dia(Date.parse(`${r.exatoDesde}T00:00:00Z`))) : null, r.p95Aproximado ? est.p95Aproximado : null].filter(Boolean).join(' ')}
+            </p>
+          ) : null}
 
           <div className="grid-main-side">
             <section className="card">

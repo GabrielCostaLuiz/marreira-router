@@ -98,7 +98,10 @@ button.link {
 .table tr.is-clickable:has(.linha-link:focus-visible) { outline: 2px solid var(--focus, var(--lamp)); outline-offset: -2px; }
 .table tr.is-selected td { background: var(--surface-2); }
 
-/* Controle segmentado feito de links (período da Visão geral: cada opção é uma URL). Mesmo visual do de botões. */
+/* Controle segmentado feito de links (período das estatísticas: cada opção é uma URL). Mesmo visual do de botões. */
+/* As ações do cabeçalho não passam da largura da página: sem isto, o `.seg` de seis períodos (411 px) não encolhia, o
+   `overflow-x: auto` dele nunca entrava em ação e a página estourava 107 px a 320 px. Agora o `.seg` rola por dentro. */
+.page-head__actions { min-width: 0; max-width: 100%; }
 .seg a {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px;
   padding: 0 var(--sp-4); border-radius: var(--radius-pill); font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2);

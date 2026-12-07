@@ -11,14 +11,6 @@ export const inicio = {
     noite: (nome: string) => `Boa noite, ${nome}.`,
   },
 
-  periodoRotulo: 'Período',
-  /** `rotulo` no botão e na leitura ("Requisições · 24 h"); `nome` na frase ("nas últimas 24 horas"). */
-  periodos: {
-    '1h': { rotulo: '1 h', nome: 'na última hora' },
-    '24h': { rotulo: '24 h', nome: 'nas últimas 24 horas' },
-    '7d': { rotulo: '7 dias', nome: 'nos últimos 7 dias' },
-  },
-
   plural: {
     pedido: ['pedido', 'pedidos'] as Par,
     coisaPede: ['coisa pede', 'coisas pedem'] as Par,
@@ -49,6 +41,7 @@ export const inicio = {
     latencia: 'Latência p95',
     semPrimeiroToken: 'sem primeiro token medido',
     primeiroToken: (ms: string) => `primeiro token em ${ms} (mediana)`,
+    primeiroTokenMedio: (ms: string) => `primeiro token em ${ms} (média)`,
     tokens: 'Tokens',
     semUso: 'sem uso relatado',
     doCache: (pct: string) => `${pct} da entrada veio do cache de prompt`,

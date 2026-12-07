@@ -11,6 +11,11 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- Períodos de **30 dias**, **90 dias** e **Tudo** na Visão geral, ao lado de 1 h, 24 h e 7 dias. Eles leem um resumo diário
+  novo (sucesso, falhas, tokens, custo e latência por dia, chave, conta, modelo e rota) que a retenção do registro nunca
+  apaga, então "Tudo" é tudo mesmo. Nos períodos longos o p95 é aproximado (a latência fica agrupada em faixas) e o primeiro
+  token é média; dias cujo registro detalhado já tinha sido apagado só têm pedidos, tokens e custo, e a tela diz desde que
+  dia sucesso e latência são medidos.
 - Teto de pedidos simultâneos por conta (**Editar conta → Pedidos simultâneos**, `0` = sem limite). A conta no teto sai
   da rota e o pedido vai para outra conta; sem outra, o cliente recebe `429 conta_ocupada` com `Retry-After`. A vaga
   fica presa até o fim da resposta, inclusive no stream. Serve para assinatura: um teto baixo evita o padrão de uso

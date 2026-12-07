@@ -11,6 +11,11 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- Overview periods of **30 days**, **90 days** and **All**, next to 1 h, 24 h and 7 days. They read a new daily summary
+  (success, failures, tokens, cost and latency per day, key, account, model and route) that the request-log retention
+  never deletes, so "All" really is all. Over long periods p95 is approximate (latency is grouped into bands) and the
+  first-token figure is an average; days whose detailed log was already deleted only have requests, tokens and cost, and
+  the screen says from which day success and latency are measured.
 - Per-account cap on concurrent requests (**Edit account → Concurrent requests**, `0` = no limit). An account at its cap
   leaves the route and the request goes to another account; with none left the client gets `429 conta_ocupada` with
   `Retry-After`. The slot is held until the response ends, streams included. Useful on subscription accounts, where a
