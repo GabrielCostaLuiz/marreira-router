@@ -11,6 +11,10 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- **Geração de vídeo** (OpenRouter: Veo, Sora, Seedance): `POST /v1/videos/generations` cria o job, `GET /v1/videos/{id}` o
+  acompanha e `GET /v1/videos/{id}/content` baixa o arquivo. O id e os endereços são do roteador, só a chave que criou o
+  vídeo o enxerga, e a chave da conta nunca vai ao cliente. Os vídeos ficam guardados por 30 dias. Tabela nova `VideoJob`
+  (migração aditiva).
 - **Busca na web**: `POST /v1/search` (corpo com `query`), pelo provedor que busca: Z.ai GLM (API de busca própria), Gemini,
   Antigravity, Perplexity e xAI (uma conversa com busca embutida). Passa pelo mesmo escopo da chave, rodízio, failover e
   registro de tudo; `glm/search` ou `@conta` escolhem o provedor, e chave com lista de modelos também busca.

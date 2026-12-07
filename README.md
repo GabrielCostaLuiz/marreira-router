@@ -93,6 +93,7 @@ An AI agent can learn to use the router by itself: `GET /skill.md` is a public s
 | `POST /v1/embeddings`, `/v1/images/generations` | vectors and images, through the provider that does it (prefixed model: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | speech (TTS) and transcription (STT, `multipart/form-data`). ElevenLabs: `el/eleven_v4` with the voice id in `voice`, `el/scribe_v1` |
 | `POST /v1/search` | web search: body with `query` (and `max_results`, `search_type`, `country`, `language`, `time_range`). Without `model`, the first account on the route that searches serves; `glm/search`, `pplx/search` pick the provider. Z.ai GLM, Gemini, Antigravity, Perplexity and xAI |
+| `POST /v1/videos/generations`, `GET /v1/videos/{id}`, `GET /v1/videos/{id}/content` | video, an async job: create with `prompt` and a provider-prefixed `model` (`openrouter/google/veo-3.1`), poll until `completed`, then download. The `id` and the addresses are the router's (never the provider's), only the key that created it can see it, and the account key never leaves the router. OpenRouter |
 | Any method on `/v1/elevenlabs/{api path}` | the native ElevenLabs API, as is. The key needs the "Generate only" or "Everything" level. No WebSocket |
 | `POST /v1beta/models/{model}:generateContent` | Gemini format; also `:streamGenerateContent` and `:countTokens` |
 | `GET /api/health` | public, no cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 or 503 |

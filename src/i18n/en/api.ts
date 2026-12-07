@@ -2,7 +2,7 @@ import type { TextosDaApi } from '../pt/api';
 
 export const api = {
   todosOsMetodos: 'Any',
-  lacunas: { modelo: 'model', caminho: 'API path' },
+  lacunas: { modelo: 'model', caminho: 'API path', id: 'video id' },
 
   rotas: {
     chat: { formato: 'OpenAI Chat', nota: 'The most widely accepted format: Cursor, Cline, OpenAI SDKs.' },
@@ -13,6 +13,9 @@ export const api = {
     imagens: { formato: 'OpenAI Images', nota: 'Image generation, through a provider that generates images (prefix/model).' },
     fala: { formato: 'OpenAI Audio', nota: 'Text to speech (TTS): returns the audio. ElevenLabs: el/eleven_v4, with the voice id in voice (Test account lists the voices).' },
     transcricao: { formato: 'OpenAI Audio', nota: 'Audio to text (STT), as multipart/form-data: the file goes in file. ElevenLabs: el/scribe_v1.' },
+    video: { formato: 'Video (async)', nota: 'Creates the video at the provider: body with prompt and model with the provider in front (openrouter/google/veo-3.1). Returns an id; poll GET /v1/videos/{id} until it completes.' },
+    videoStatus: { formato: 'Video (async)', nota: 'The video progress (pending, in_progress, completed, failed…). Only the key that created the video can see it. When done, it brings the file addresses and the cost the provider reported.' },
+    videoArquivo: { formato: 'Video (async)', nota: 'The finished video file (?index=0), downloaded from the provider with the account key and passed through: the account key never reaches the client.' },
     busca: { formato: 'Web search', nota: 'Body with query (and, if you want, max_results, search_type, country, language, time_range). Without model, the first account on the route that searches serves; glm/search or perplexity/search pick the provider.' },
     gemini: {
       formato: 'Gemini',

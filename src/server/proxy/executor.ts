@@ -56,6 +56,7 @@ import { aoRenovarNoMotor, CredencialIlegivel, garantirTokenValido, lerCredencia
 import { cronometro, type Cronometro } from './fases';
 import { comKeepAlive } from './keepalive';
 import { reservar } from './limitador';
+import { guardarVideoCriado } from './videos';
 import {
   anexosDoPedido,
   cabecalhoDesligado,
@@ -218,6 +219,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     const lido = await lerObjetoJson(request);
     if (lido === 'grande') return erro(413, mensagemDeCorpoGrande(idioma, 'json'), {}, 'corpo_grande');
     if (!lido) return erro(400, t.corpoInvalido, {}, 'corpo_invalido');
+    if (servico === 'video' && (typeof lido.prompt !== 'string' || !lido.prompt.trim())) return erro(400, t.promptAusente, {}, 'prompt_ausente');
     if (servico === 'busca') {
       if (typeof lido.query !== 'string' || !lido.query.trim()) return erro(400, t.consultaAusente, {}, 'consulta_ausente');
       // Busca não tem modelo: sem `model`, o apelido `search` só atravessa o planejador (`glm/search` escolhe o provedor).
@@ -417,7 +419,9 @@ async function percorrer(ctx: Contexto, chave: Chave, entregarAoStream: () => ()
           if (!passos.some((p) => p.tipo === 'compressao' && p.titulo === passo.titulo && p.detalhe === passo.detalhe)) passos.push(passo);
         }
         // "Novas tentativas" do provedor: repetir na MESMA conta antes de passar à próxima (só 5xx, ver o motor).
-        const permitidas = foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0;
+        // Vídeo é exceção: a criação cobra um job, e um 5xx pode já ter criado o job no provedor. Repetir na mesma conta seria
+        // pagar duas vezes (o motor também nunca repete esse POST).
+        const permitidas = servicoDo(ctx.endpoint) === 'video' ? 0 : (foto.provedores.find((p) => p.id === candidata.provedorId)?.retries ?? 0);
         let classe: ClasseDeFalha = 'client';
         for (let repetidas = 0; ; repetidas++) {
           if (ctx.sinal.aborted) return desistiu();
@@ -584,6 +588,7 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
   return chamarConta({
     id: `${ctx.id}#${n}`,
     conta: candidata,
+    chaveId: ctx.registroBase.chaveId ?? undefined,
     modelo: estagio.modelo,
     endpoint: ctx.endpoint,
     corpo: ctx.fases.medir('copy', () => corpoDaTentativa(ctx, compressao)),
@@ -604,6 +609,8 @@ async function tentar(ctx: Contexto, candidata: Candidata, estagio: EstagioPlane
 export type ChamadaAConta = {
   id: string;
   conta: Pick<Candidata, 'contaId' | 'upstreamId' | 'provedorId'>;
+  /** A chave do pedido (só o vídeo precisa: o job fica dela). A sondagem e o "Testar conta" não passam. */
+  chaveId?: string;
   modelo: string;
   endpoint: EndpointDoProxy;
   corpo: Record<string, unknown>;
@@ -694,8 +701,13 @@ export async function chamarConta(c: ChamadaAConta): Promise<Resultado> {
   const chamadaPeloMotor = () =>
     comTentativa({ id: c.id, aoUsar: (uso) => (medida.uso = uso) }, () =>
       servico
-        ? chamarMidia({ servico, upstreamId: candidata.upstreamId, modelo: c.modelo, corpo: c.corpo, formulario: c.formulario ?? undefined, credenciais: credentials, aoRenovar }).then((r) => {
+        ? chamarMidia({ servico, upstreamId: candidata.upstreamId, modelo: c.modelo, corpo: c.corpo, formulario: c.formulario ?? undefined, credenciais: credentials, aoRenovar }).then(async (r) => {
             if (r.uso) medida.uso = r.uso;
+            // Vídeo criado: o job fica gravado e o cliente recebe o id e os endereços do roteador, não os do provedor.
+            if (servico === 'video' && r.success && c.chaveId) {
+              const resposta = await guardarVideoCriado({ chaveId: c.chaveId, contaId: candidata.contaId, provedorId: candidata.provedorId, upstreamId: candidata.upstreamId, modelo: c.modelo, resposta: r.response });
+              return { success: true as const, response: resposta };
+            }
             return r;
           })
         : conversar(),

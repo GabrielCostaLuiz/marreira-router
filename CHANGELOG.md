@@ -11,6 +11,10 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- **Video generation** (OpenRouter: Veo, Sora, Seedance): `POST /v1/videos/generations` creates the job, `GET /v1/videos/{id}`
+  follows it and `GET /v1/videos/{id}/content` downloads the file. The id and addresses are the router's, only the key that
+  created the video can see it, and the account key is never sent to the client. Videos are kept for 30 days. New table
+  `VideoJob` (additive migration).
 - **Web search**: `POST /v1/search` (body with `query`), through the provider that searches: Z.ai GLM (its own search API), Gemini,
   Antigravity, Perplexity and xAI (a chat with search built in). It goes through the same key scope, rotation, failover and
   request log as everything else; `glm/search` or `@account` pick the provider, and a key with a model list can still search.

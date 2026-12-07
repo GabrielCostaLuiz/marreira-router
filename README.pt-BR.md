@@ -93,6 +93,7 @@ Um agente de IA aprende a usar o roteador sozinho: `GET /skill.md` é uma skill 
 | `POST /v1/embeddings`, `/v1/images/generations` | vetores e imagem, pelo provedor que faz o serviço (modelo com prefixo: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`). ElevenLabs: `el/eleven_v4` com o id da voz em `voice`, `el/scribe_v1` |
 | `POST /v1/search` | busca na web: corpo com `query` (e `max_results`, `search_type`, `country`, `language`, `time_range`). Sem `model`, atende a primeira conta da rota que busque; `glm/search`, `pplx/search` escolhem o provedor. Z.ai GLM, Gemini, Antigravity, Perplexity e xAI |
+| `POST /v1/videos/generations`, `GET /v1/videos/{id}`, `GET /v1/videos/{id}/content` | vídeo, um job assíncrono: cria com `prompt` e `model` com o provedor na frente (`openrouter/google/veo-3.1`), consulta até `completed` e baixa. O `id` e os endereços são do roteador (nunca os do provedor), só a chave que criou o vídeo o enxerga, e a chave da conta não sai do roteador. OpenRouter |
 | Qualquer método em `/v1/elevenlabs/{caminho da API}` | API nativa do ElevenLabs, como veio. A chave precisa do nível "Só gerar" ou "Tudo". WebSocket não passa |
 | `POST /v1beta/models/{modelo}:generateContent` | formato Gemini; também `:streamGenerateContent` e `:countTokens` |
 | `GET /api/health` | público e sem cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 ou 503 |

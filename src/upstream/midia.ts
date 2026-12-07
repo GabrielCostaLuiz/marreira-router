@@ -8,6 +8,7 @@ import { handleImageGenerationCore } from 'open-sse/handlers/imageGenerationCore
 import { isImageProvider } from 'open-sse/handlers/imageProviders/index.js';
 import { handleSearchCore } from 'open-sse/handlers/search/index.js';
 import { handleSttCore } from 'open-sse/handlers/sttCore.js';
+import { handleVideoProxyCore } from 'open-sse/handlers/videoCore.js';
 import { handleTtsCore } from 'open-sse/handlers/ttsCore.js';
 import { getTtsAdapter } from 'open-sse/handlers/ttsProviders/index.js';
 import REGISTRY from 'open-sse/providers/registry/index.js';
@@ -16,7 +17,7 @@ import type { CredenciaisDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/
 import type { UsoDeTokens } from './contexto';
 import { logParaOMotor } from './index';
 
-export type ServicoDeMidia = 'embeddings' | 'imagem' | 'fala' | 'transcricao' | 'busca';
+export type ServicoDeMidia = 'embeddings' | 'imagem' | 'fala' | 'transcricao' | 'busca' | 'video';
 
 /** Rota da API compatível → serviço de mídia (fonte única do executor e da lista de rotas). */
 export const SERVICO_DO_ENDPOINT = {
@@ -25,6 +26,7 @@ export const SERVICO_DO_ENDPOINT = {
   '/v1/audio/speech': 'fala',
   '/v1/audio/transcriptions': 'transcricao',
   '/v1/search': 'busca',
+  '/v1/videos/generations': 'video',
 } as const satisfies Record<string, ServicoDeMidia>;
 export type EndpointDeMidia = keyof typeof SERVICO_DO_ENDPOINT;
 
@@ -34,6 +36,13 @@ export type EndpointDeMidia = keyof typeof SERVICO_DO_ENDPOINT;
  * o motor não o declara como provedor de busca (só acrescenta a ferramenta `web_search` à conversa).
  */
 const BUSCA_CONFERIDA = new Set(['glm', 'gemini', 'antigravity', 'perplexity', 'xai']);
+
+/**
+ * Provedores cujo VÍDEO o painel liga: o OpenRouter (Veo, Sora, Seedance), cujo ciclo (criar, consultar, baixar com a chave da
+ * conta) está conferido na documentação. Os outros do motor são sessão web por cookie (o catálogo os marca pendentes) ou o xAI,
+ * que tem outro formato de resposta e fica para depois.
+ */
+const VIDEO_CONFERIDO = new Set(['openrouter']);
 
 /** O provedor faz o serviço? O mesmo teste que o handler do motor faz antes de chamar (adaptador ou configuração). */
 export function serveOServico(upstreamId: string, servico: ServicoDeMidia): boolean {
@@ -50,13 +59,15 @@ export function serveOServico(upstreamId: string, servico: ServicoDeMidia): bool
       const entrada = registroDe(upstreamId);
       return BUSCA_CONFERIDA.has(upstreamId) && !!(entrada?.searchConfig || entrada?.searchViaChat);
     }
+    case 'video':
+      return VIDEO_CONFERIDO.has(upstreamId) && !!registroDe(upstreamId)?.videoConfig;
   }
 }
 
 /** Serviços que nenhum provedor lista por modelo: bastam provedor que o faça (ver `servico.semModelo` no motor de decisão). */
-export const SERVICOS_SEM_MODELO: ReadonlySet<ServicoDeMidia> = new Set<ServicoDeMidia>(['busca']);
+export const SERVICOS_SEM_MODELO: ReadonlySet<ServicoDeMidia> = new Set<ServicoDeMidia>(['busca', 'video']);
 
-const SERVICOS_DE_MIDIA: readonly ServicoDeMidia[] = ['embeddings', 'imagem', 'fala', 'transcricao', 'busca'];
+const SERVICOS_DE_MIDIA: readonly ServicoDeMidia[] = ['embeddings', 'imagem', 'fala', 'transcricao', 'busca', 'video'];
 
 /** O que o provedor faz além de conversar (a linha "Faz:" do cartão dele no painel). */
 export function servicosDoProvedor(upstreamId: string): ServicoDeMidia[] {
@@ -148,6 +159,12 @@ export async function chamarMidia(c: ChamadaDeMidia): Promise<ResultadoDeMidia> 
       const pedido = { ...c.corpo };
       delete pedido.model;
       return handleSearchCore({ body: pedido, provider: entrada, providerConfig: entrada.searchConfig, credentials: c.credenciais, log: logParaOMotor });
+    }
+    case 'video': {
+      // O modelo vai SEM o prefixo do provedor (`openrouter/google/veo-3.1` → `google/veo-3.1`). A criação nunca é repetida pelo
+      // motor (o job pode já existir no provedor); quem guarda o job e troca as URLs é `src/server/proxy/videos.ts`.
+      const pedido = JSON.stringify({ ...c.corpo, model: c.modelo });
+      return handleVideoProxyCore({ provider: c.upstreamId, action: 'generations', rawBody: pedido, contentType: 'application/json', credentials: c.credenciais, log: logParaOMotor, onCredentialsRefreshed: c.aoRenovar });
     }
     case 'transcricao': {
       // O formulário segue com o modelo DO PROVEDOR (o cliente mandou `el/scribe_v1`).

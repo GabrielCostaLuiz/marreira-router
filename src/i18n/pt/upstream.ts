@@ -8,7 +8,7 @@ export const upstream = {
   respondeu: (status: number) => `o provedor respondeu ${status}`,
 
   /** Como o serviço de mídia aparece no rastro ("GLM não faz embeddings"). */
-  servico: { embeddings: 'embeddings', imagem: 'geração de imagem', fala: 'fala (TTS)', transcricao: 'transcrição (STT)', busca: 'busca na web' },
+  servico: { embeddings: 'embeddings', imagem: 'geração de imagem', fala: 'fala (TTS)', transcricao: 'transcrição (STT)', busca: 'busca na web', video: 'geração de vídeo' },
 
   cota: {
     naoInformou: 'o provedor não informou a cota',

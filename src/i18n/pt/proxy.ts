@@ -31,6 +31,10 @@ export const proxy = {
     corpoInvalido: 'O corpo do pedido precisa ser um objeto JSON.',
     transcricaoInvalida: 'A transcrição vem em multipart/form-data: o áudio no campo "file" e o modelo em "model".',
     consultaAusente: 'A busca precisa do texto no campo "query".',
+    promptAusente: 'O vídeo precisa da descrição no campo "prompt" e do modelo com o provedor na frente, como openrouter/google/veo-3.1.',
+    videoNaoEncontrado: 'Vídeo não encontrado para esta chave.',
+    videoSemResposta: (status: number) => `O provedor respondeu ${status} ao consultar o vídeo.`,
+    videoNaoGuardado: (jobDoProvedor: string) => `O provedor aceitou o vídeo (${jobDoProvedor}), mas o roteador não conseguiu guardá-lo. Não tente de novo: o vídeo já está sendo gerado e cobrado na conta.`,
     diagnosticoDesligado: (chave: string) => `A chave "${chave}" não tem o diagnóstico ligado (X-MR-Dry-Run e X-MR-Explain). Ligue em Chaves de API → Segurança.`,
     limite: (chave: string, limite: string) => `A chave "${chave}" atingiu o ${limite}.`,
     limites: {
