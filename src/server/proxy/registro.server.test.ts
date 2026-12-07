@@ -158,6 +158,8 @@ describe('resumo diário (StatsDaily)', () => {
   });
 
   it('o provedor vem da conta, na hora de gravar; conta que não existe fica com provedor vazio', async () => {
+    // A base de teste é compartilhada: outro arquivo pode ter deixado a conta `a1` (foi o que reprovou na suíte inteira).
+    await db().$executeRawUnsafe('TRUNCATE "Account", "Provider", "DataKey" RESTART IDENTITY CASCADE');
     const chave = await db().dataKey.create({ data: { wrapped: Buffer.from([0]) } });
     await db().provider.create({ data: { id: 'pr1', upstreamId: 'x', name: 'Provedor 1', kind: 'apikey', models: [] } });
     await db().account.create({ data: { id: 'a1', providerId: 'pr1', alias: 'principal', label: 'A1', tags: [], credentials: Buffer.from([0]), dataKeyId: chave.id } });
