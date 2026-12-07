@@ -34,6 +34,7 @@ export const provedores = {
     /** `id` é o prefixo do provedor (só letras minúsculas, números e hífen). */
     comoChamar: (id: string) => `Chame \`${id}/<modelo>\` para a estratégia escolher, ou \`${id}/<modelo>@<apelido>\` para fixar uma conta, se a chave permitir.`,
     endereco: 'Endereço',
+    servicos: (lista: string) => `Serviços da API: ${lista}.`,
     voltar: 'Provedores',
     avisoDaAssinatura: 'Assinatura fora do app oficial',
     atencao: 'Atenção',

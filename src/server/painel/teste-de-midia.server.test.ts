@@ -12,6 +12,7 @@ import { zerarLimitador } from '@/server/proxy/limitador';
 import { descarregarRegistros } from '@/server/proxy/registro';
 import { backendEmMemoria, definirBackendKv } from '@/upstream/shims/kvStore';
 import { Recusa } from './acao';
+import { detalheDoProvedor } from './provedores';
 import { andamentoDoVideoDeTeste, buscarDeTeste, criarVideoDeTeste, gerarImagemDeTeste, origemDaImagem, provedoresDeBusca } from './teste-de-midia';
 
 process.env.MR_MASTER_KEY ??= randomBytes(32).toString('base64');
@@ -140,5 +141,13 @@ describe('chave', () => {
     await db().apiKey.update({ where: { id: chaveId }, data: { status: 'revoked' } });
     await expect(buscarDeTeste({ chave: chaveId, provedor: '', consulta: 'x' }, dono)).rejects.toMatchObject({ codigo: 'conversaChaveRevogada' });
     await expect(buscarDeTeste({ chave: 'nao-existe', provedor: '', consulta: 'x' }, dono)).rejects.toBeInstanceOf(Recusa);
+  });
+});
+
+describe('o que cada provedor faz (cartão do provedor)', () => {
+  it('lista os serviços que o roteador atende além da conversa', async () => {
+    expect((await detalheDoProvedor('glm'))?.servicos).toEqual(['busca']);
+    expect((await detalheDoProvedor('openrouter'))?.servicos).toEqual(expect.arrayContaining(['embeddings', 'imagem', 'video']));
+    expect((await detalheDoProvedor('fa'))?.servicos).toEqual([]);
   });
 });

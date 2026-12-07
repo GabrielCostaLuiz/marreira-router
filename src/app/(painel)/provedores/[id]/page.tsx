@@ -62,6 +62,7 @@ export default async function DetalheDoProvedor({ params, searchParams }: Props)
                 </>
               ) : null}
             </p>
+            {p.servicos.length ? <p>{t.detalhe.servicos(p.servicos.map((s) => upstream.servico[s]).join(', '))}</p> : null}
           </div>
         </div>
         <div className="page-head__actions">

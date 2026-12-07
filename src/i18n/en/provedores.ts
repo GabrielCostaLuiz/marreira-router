@@ -23,6 +23,7 @@ export const provedores = {
     prefixo: (id) => `prefix ${id}/`,
     comoChamar: (id) => `Call \`${id}/<model>\` to let the strategy choose, or \`${id}/<model>@<alias>\` to pin an account, if the key allows it.`,
     endereco: 'Base URL',
+    servicos: (lista) => `API services: ${lista}.`,
     voltar: 'Providers',
     avisoDaAssinatura: 'Subscription outside the official app',
     atencao: 'Warning',
