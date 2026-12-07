@@ -19,6 +19,7 @@ import { seloDoProvedor } from '@/lib/selos';
 import type { ItemParaConectar } from '@/server/painel/provedores';
 import type { AvisoDoProvedor, MetodoDeConexao, PendenciaDoProvedor, TipoDoProvedor } from '@/upstream/catalogo';
 import { acaoAdicionarConta, acaoConectarConta, acaoCriarProvedorCompativel } from './acoes';
+import { contaDoFormulario, lista } from './conta-do-formulario';
 import { LoginDaConta } from './login';
 
 /** Para quem a conta nova vai. */
@@ -30,17 +31,6 @@ export type AlvoDaConta =
 const PADRAO_LOCAL = 'http://127.0.0.1:11434';
 
 const FORMATOS = ['openai-chat', 'openai-responses', 'anthropic'] as const;
-
-const lista = (texto: string, separador: RegExp) =>
-  texto
-    .split(separador)
-    .map((x) => x.trim())
-    .filter(Boolean);
-
-function numeroOuNulo(texto: FormDataEntryValue | null): number | null {
-  const t = String(texto ?? '').trim().replace(',', '.');
-  return t ? Number(t) : null;
-}
 
 export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; aoFechar: () => void }) {
   const upstream = useTextos(textosDoUpstream);
@@ -85,21 +75,8 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
     const form = e.currentTarget;
     if (!alvo || !conferir(form)) return;
     const fd = new FormData(form);
-    const chave = String(fd.get('chave') ?? '').trim();
-    const credencial =
-      metodo === 'servidor-local'
-        ? { tipo: 'servidor-local', url: String(fd.get('url') ?? '').trim() }
-        : metodo === 'sem-credencial' || (compativel && !chave)
-          ? { tipo: 'sem-credencial' }
-          : { tipo: 'chave', valor: chave };
-    const conta = {
-      alias: String(fd.get('alias') ?? '').trim(),
-      rotulo: String(fd.get('rotulo') ?? '').trim(),
-      etiquetas: lista(String(fd.get('etiquetas') ?? ''), /,/),
-      peso: 100,
-      tetoMensalUsd: numeroOuNulo(fd.get('teto')),
-      credencial,
-    };
+    // Montado em `conta-do-formulario.ts`, tipado como `NovaConta` e testado contra o esquema do servidor.
+    const conta = contaDoFormulario(fd, metodo, compativel);
     const r = await chamar(async () =>
       alvo.modo === 'compativel'
         ? await acaoCriarProvedorCompativel({

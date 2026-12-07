@@ -33,6 +33,11 @@ or operator can see do not need a line.
 ### Changed
 - The risk notice on subscription providers now points to the cap and to API keys as the lower-risk option.
 
+### Fixed
+- Connecting an account with an API key (OpenRouter, Z.AI GLM, Qwen, DeepSeek…) failed with "concurrent requests: required":
+  the connect dialog did not send the concurrent-requests cap that became mandatory with the per-account cap. It now starts
+  at `0` (no limit), and a test checks the dialog's payload against the server's schema.
+
 ## [0.1.0] - 2026-12-01
 
 First version: the router, its panel and the production setup.

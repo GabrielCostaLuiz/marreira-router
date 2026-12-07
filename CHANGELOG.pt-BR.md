@@ -33,6 +33,11 @@ usuário ou operador enxergue não precisam de linha.
 ### Alterado
 - O aviso de risco dos provedores de assinatura agora aponta para o teto e para a chave de API como opção de menor risco.
 
+### Corrigido
+- Conectar conta com chave de API (OpenRouter, Z.AI GLM, Qwen, DeepSeek…) falhava com "pedidos simultâneos: obrigatório": o
+  diálogo de conectar não mandava o teto de pedidos simultâneos, que virou obrigatório com o teto por conta. Agora ele nasce
+  em `0` (sem limite), e um teste confere o que o diálogo envia contra o esquema do servidor.
+
 ## [0.1.0] - 2026-12-01
 
 Primeira versão: o roteador, o painel e a instalação de produção.
