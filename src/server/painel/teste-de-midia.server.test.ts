@@ -148,6 +148,7 @@ describe('o que cada provedor faz (cartão do provedor)', () => {
   it('lista os serviços que o roteador atende além da conversa', async () => {
     expect((await detalheDoProvedor('glm'))?.servicos).toEqual(['busca']);
     expect((await detalheDoProvedor('openrouter'))?.servicos).toEqual(expect.arrayContaining(['embeddings', 'imagem', 'video']));
-    expect((await detalheDoProvedor('fa'))?.servicos).toEqual([]);
+    // Compatível com OpenAI faz embeddings (o teste de mídia os serve por ele), mas não busca nem vídeo.
+    expect((await detalheDoProvedor('fa'))?.servicos).toEqual(['embeddings']);
   });
 });
