@@ -11,6 +11,8 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- **Uso no tempo na página de cada chave**: as mesmas leituras (requisições, sucesso, p95, tokens, custo), o gráfico de
+  cada uma e as tabelas por modelo e por rota, no período escolhido.
 - **Tráfego por rota** na tela Endpoint: requisições, taxa de sucesso, falhas, tokens, custo e latência p95 de cada rota
   da API (`/v1/chat/completions`, `/v1/messages`, `/v1/audio/speech`…), com os mesmos botões de período.
 - **Cartão de estatísticas em cada provedor** (por exemplo `/provedores/gcli`): requisições, taxa de falha (tentativas

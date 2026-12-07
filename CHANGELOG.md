@@ -11,6 +11,8 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- **Usage over time on each key's page**: the same readings (requests, success, p95, tokens, cost), a chart of each, and
+  tables by model and by route, for the period you pick.
 - **Traffic by route** on the Endpoint screen: requests, success rate, failures, tokens, cost and p95 latency of each API
   route (`/v1/chat/completions`, `/v1/messages`, `/v1/audio/speech`…), with the same period buttons.
 - **Statistics card on each provider page** (for example `/provedores/gcli`): requests, failure rate (failed attempts ÷

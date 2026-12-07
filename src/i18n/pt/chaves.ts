@@ -82,6 +82,14 @@ export const chaves = {
       nenhuma: 'Nenhuma conta no alcance: toda requisição com esta chave é recusada.',
       modelos: 'Modelos',
     },
+    /** O cartão de uso da chave: o que ela consumiu no período escolhido. */
+    uso: {
+      titulo: 'Uso no período',
+      /** `chave` é o nome da chave e `periodo`, o `nome` do período ("nos últimos 30 dias"). */
+      texto: (chave: string, periodo: string) => `O que ${chave} consumiu ${periodo}.`,
+      porModelo: 'Por modelo',
+      porRota: 'Por rota',
+    },
     recentes: {
       titulo: 'Últimas requisições desta chave',
       abrir: 'Abrir registro',
