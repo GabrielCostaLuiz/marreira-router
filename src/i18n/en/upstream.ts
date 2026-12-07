@@ -7,7 +7,7 @@ export const upstream = {
   erroDoProvedor: 'provider error',
   respondeu: (status) => `the provider responded ${status}`,
 
-  servico: { embeddings: 'embeddings', imagem: 'image generation', fala: 'speech (TTS)', transcricao: 'transcription (STT)' },
+  servico: { embeddings: 'embeddings', imagem: 'image generation', fala: 'speech (TTS)', transcricao: 'transcription (STT)', busca: 'web search' },
 
   cota: {
     naoInformou: 'the provider did not report the quota',

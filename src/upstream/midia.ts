@@ -6,6 +6,7 @@ import { getEmbeddingAdapter } from 'open-sse/handlers/embeddingProviders/index.
 import { handleEmbeddingsCore } from 'open-sse/handlers/embeddingsCore.js';
 import { handleImageGenerationCore } from 'open-sse/handlers/imageGenerationCore.js';
 import { isImageProvider } from 'open-sse/handlers/imageProviders/index.js';
+import { handleSearchCore } from 'open-sse/handlers/search/index.js';
 import { handleSttCore } from 'open-sse/handlers/sttCore.js';
 import { handleTtsCore } from 'open-sse/handlers/ttsCore.js';
 import { getTtsAdapter } from 'open-sse/handlers/ttsProviders/index.js';
@@ -15,7 +16,7 @@ import type { CredenciaisDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/
 import type { UsoDeTokens } from './contexto';
 import { logParaOMotor } from './index';
 
-export type ServicoDeMidia = 'embeddings' | 'imagem' | 'fala' | 'transcricao';
+export type ServicoDeMidia = 'embeddings' | 'imagem' | 'fala' | 'transcricao' | 'busca';
 
 /** Rota da API compatível → serviço de mídia (fonte única do executor e da lista de rotas). */
 export const SERVICO_DO_ENDPOINT = {
@@ -23,8 +24,16 @@ export const SERVICO_DO_ENDPOINT = {
   '/v1/images/generations': 'imagem',
   '/v1/audio/speech': 'fala',
   '/v1/audio/transcriptions': 'transcricao',
+  '/v1/search': 'busca',
 } as const satisfies Record<string, ServicoDeMidia>;
 export type EndpointDeMidia = keyof typeof SERVICO_DO_ENDPOINT;
+
+/**
+ * Provedores cuja BUSCA o painel liga: entram um a um, conferidos de ponta a ponta (o motor tem 12, cada um com o próprio jeito
+ * de autenticar e de devolver as fontes). Os outros ficam desligados até alguém conferir. O Codex não está aqui de propósito:
+ * o motor não o declara como provedor de busca (só acrescenta a ferramenta `web_search` à conversa).
+ */
+const BUSCA_CONFERIDA = new Set(['glm', 'gemini', 'antigravity', 'perplexity', 'xai']);
 
 /** O provedor faz o serviço? O mesmo teste que o handler do motor faz antes de chamar (adaptador ou configuração). */
 export function serveOServico(upstreamId: string, servico: ServicoDeMidia): boolean {
@@ -37,7 +46,18 @@ export function serveOServico(upstreamId: string, servico: ServicoDeMidia): bool
       return getTtsAdapter(upstreamId) !== null || !!registroDe(upstreamId)?.ttsConfig;
     case 'transcricao':
       return !!registroDe(upstreamId)?.sttConfig;
+    case 'busca': {
+      const entrada = registroDe(upstreamId);
+      return BUSCA_CONFERIDA.has(upstreamId) && !!(entrada?.searchConfig || entrada?.searchViaChat);
+    }
   }
+}
+
+const SERVICOS_DE_MIDIA: readonly ServicoDeMidia[] = ['embeddings', 'imagem', 'fala', 'transcricao', 'busca'];
+
+/** O que o provedor faz além de conversar (a linha "Faz:" do cartão dele no painel). */
+export function servicosDoProvedor(upstreamId: string): ServicoDeMidia[] {
+  return SERVICOS_DE_MIDIA.filter((s) => serveOServico(upstreamId, s));
 }
 
 const registroDe = (upstreamId: string) => REGISTRY.find((e) => e.id === upstreamId);
@@ -118,6 +138,14 @@ export async function chamarMidia(c: ChamadaDeMidia): Promise<ResultadoDeMidia> 
         // O resto do corpo (voice, speed, voice_settings…) segue para o adaptador do provedor.
         options: c.corpo,
       });
+    case 'busca': {
+      const entrada = registroDe(c.upstreamId);
+      if (!entrada) return { success: false, status: 400, error: `Provider ${c.upstreamId} does not support web search` };
+      // O `model` do cliente ("glm/search") só serviu para escolher a conta; a busca não tem modelo.
+      const pedido = { ...c.corpo };
+      delete pedido.model;
+      return handleSearchCore({ body: pedido, provider: entrada, providerConfig: entrada.searchConfig, credentials: c.credenciais, log: logParaOMotor });
+    }
     case 'transcricao': {
       // O formulário segue com o modelo DO PROVEDOR (o cliente mandou `el/scribe_v1`).
       const formulario = new FormData();
