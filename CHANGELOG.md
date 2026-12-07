@@ -11,6 +11,11 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- **Statistics card on each provider page** (for example `/provedores/gcli`): requests, failure rate (failed attempts ÷
+  attempts, counted on the account that failed, not only on the one that ended up serving), tokens, variable cost and p95
+  latency, with a chart of each over time and the change against the previous period, plus tables by account and by
+  model. It has the same period buttons as the Overview, so it shows what the provider processed in the last hour up to
+  its whole history.
 - Overview periods of **30 days**, **90 days** and **All**, next to 1 h, 24 h and 7 days. They read a new daily summary
   (success, failures, tokens, cost and latency per day, key, account, model and route) that the request-log retention
   never deletes, so "All" really is all. Over long periods p95 is approximate (latency is grouped into bands) and the

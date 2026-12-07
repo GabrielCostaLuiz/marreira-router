@@ -44,6 +44,14 @@ export const provedores = {
       vazioTitulo: 'Nenhuma conta',
       vazioTexto: 'Sem conta, o provedor não atende. Adicione a primeira para ele entrar na rota.',
     },
+    /** O cartão de estatísticas do provedor: o que ele processou no período escolhido. */
+    estatisticas: {
+      titulo: 'Estatísticas',
+      /** `provedor` é o nome do provedor e `periodo`, o `nome` do período ("nos últimos 30 dias"). */
+      texto: (provedor: string, periodo: string) => `O que ${provedor} processou ${periodo}.`,
+      porConta: 'Por conta',
+      porModelo: 'Por modelo',
+    },
   },
 
   /** Os três cartões de ajustes da página de um provedor (e o esqueleto deles). */

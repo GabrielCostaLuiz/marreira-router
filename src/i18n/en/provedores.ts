@@ -32,6 +32,12 @@ export const provedores = {
       vazioTitulo: 'No accounts',
       vazioTexto: 'Without an account the provider serves nothing. Add the first one to bring it into routing.',
     },
+    estatisticas: {
+      titulo: 'Statistics',
+      texto: (provedor, periodo) => `What ${provedor} processed ${periodo}.`,
+      porConta: 'By account',
+      porModelo: 'By model',
+    },
   },
 
   ajustes: {

@@ -11,6 +11,11 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- **Cartão de estatísticas em cada provedor** (por exemplo `/provedores/gcli`): requisições, taxa de falha (tentativas
+  com falha ÷ tentativas, contada na conta que falhou, e não só na que acabou servindo), tokens, custo variável e latência
+  p95, com o gráfico de cada um no tempo e a variação contra o período anterior, mais as tabelas por conta e por modelo.
+  Tem os mesmos botões de período da Visão geral, então mostra o que o provedor processou da última hora até todo o
+  histórico.
 - Períodos de **30 dias**, **90 dias** e **Tudo** na Visão geral, ao lado de 1 h, 24 h e 7 dias. Eles leem um resumo diário
   novo (sucesso, falhas, tokens, custo e latência por dia, chave, conta, modelo e rota) que a retenção do registro nunca
   apaga, então "Tudo" é tudo mesmo. Nos períodos longos o p95 é aproximado (a latência fica agrupada em faixas) e o primeiro
