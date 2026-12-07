@@ -11,6 +11,8 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- **Tráfego por rota** na tela Endpoint: requisições, taxa de sucesso, falhas, tokens, custo e latência p95 de cada rota
+  da API (`/v1/chat/completions`, `/v1/messages`, `/v1/audio/speech`…), com os mesmos botões de período.
 - **Cartão de estatísticas em cada provedor** (por exemplo `/provedores/gcli`): requisições, taxa de falha (tentativas
   com falha ÷ tentativas, contada na conta que falhou, e não só na que acabou servindo), tokens, custo variável e latência
   p95, com o gráfico de cada um no tempo e a variação contra o período anterior, mais as tabelas por conta e por modelo.

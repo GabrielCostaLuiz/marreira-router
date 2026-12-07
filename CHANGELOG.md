@@ -11,6 +11,8 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- **Traffic by route** on the Endpoint screen: requests, success rate, failures, tokens, cost and p95 latency of each API
+  route (`/v1/chat/completions`, `/v1/messages`, `/v1/audio/speech`…), with the same period buttons.
 - **Statistics card on each provider page** (for example `/provedores/gcli`): requests, failure rate (failed attempts ÷
   attempts, counted on the account that failed, not only on the one that ended up serving), tokens, variable cost and p95
   latency, with a chart of each over time and the change against the previous period, plus tables by account and by

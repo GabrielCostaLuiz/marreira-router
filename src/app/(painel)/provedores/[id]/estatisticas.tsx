@@ -1,8 +1,9 @@
 // Cartão de estatísticas do provedor: o que ele processou no período escolhido. Leituras (pedidos, taxa de falha, tokens, custo,
 // latência) com a faísca de cada uma, e as tabelas por conta e por modelo. Os números vêm de `estatisticas()` com o alvo
 // `provedor`; a falha vale pela conta TENTADA (a que falhou), e o pedido, pela que serviu.
-import { LeiturasDoPeriodo, NotaDasEstatisticas, SemDadosNoPeriodo, TabelaDeEstatisticas } from '@/components/estatisticas';
-import { EsqueletoDeLeituras, EsqueletoDeSeg, EsqueletoDeTabela, Osso } from '@/components/esqueleto';
+import { LeiturasDoPeriodo, NotaDasEstatisticas, SemDadosNoPeriodo, TabelaDeEstatisticas, type QualLeitura } from '@/components/estatisticas';
+import { EsqueletoDasLeiturasDoPeriodo } from '@/components/esqueleto-das-estatisticas';
+import { EsqueletoDeSeg, EsqueletoDeTabela, Osso } from '@/components/esqueleto';
 import { SeletorDePeriodo } from '@/components/seletor-de-periodo';
 import { CorpoDaTroca, TrocaNaUrl } from '@/components/troca-na-url';
 import { textosDasEstatisticas } from '@/i18n/estatisticas';
@@ -13,22 +14,16 @@ import { estatisticas } from '@/server/painel/estatisticas';
 
 type Conta = { id: string; alias: string };
 
-/** O que muda com o período: leituras e tabelas. O esqueleto é o mesmo, com os mesmos rótulos. */
-export async function EsqueletoDoCorpoDeEstatisticas() {
+const LEITURAS: QualLeitura[] = ['pedidos', 'falha', 'tokens', 'custo', 'p95'];
+
+/** O que muda com o período: leituras e tabelas. O esqueleto leva os mesmos rótulos, inclusive o do período. */
+export async function EsqueletoDoCorpoDeEstatisticas({ periodo = PERIODO_PADRAO }: { periodo?: Periodo }) {
   const est = await textosDe(textosDasEstatisticas);
   const t = (await textosDe(textosDosProvedores)).detalhe.estatisticas;
   const c = est.tabela.colunas;
   return (
     <>
-      <EsqueletoDeLeituras
-        leituras={[
-          { rotulo: est.leituras.requisicoes, icone: 'activity', spark: true },
-          { rotulo: est.leituras.taxaDeFalha, icone: 'alert' },
-          { rotulo: est.leituras.tokens, icone: 'zap', spark: true },
-          { rotulo: est.leituras.custo, icone: 'dollar', spark: true },
-          { rotulo: est.leituras.latencia, icone: 'clock', spark: true },
-        ]}
-      />
+      <EsqueletoDasLeiturasDoPeriodo quais={LEITURAS} periodo={periodo} />
       <div className="stack-3">
         <h3 className="t-label">{t.porConta}</h3>
         <EsqueletoDeTabela semEnvelope colunas={[c.conta, { rotulo: c.pedidos, num: true }, { rotulo: c.falhas, num: true }, { rotulo: c.tokens, num: true }, { rotulo: c.p95, num: true }]} linhas={3} />
@@ -81,12 +76,12 @@ export async function CartaoDeEstatisticas({ id, nome, cobraPorUso, contas, peri
           <SeletorDePeriodo base={`/provedores/${encodeURIComponent(id)}`} textos={est} />
         </div>
         <div className="card__body stack-6">
-          <CorpoDaTroca esqueleto={<EsqueletoDoCorpoDeEstatisticas />}>
+          <CorpoDaTroca esqueletos={Object.fromEntries(PERIODOS.map((p) => [p, <EsqueletoDoCorpoDeEstatisticas key={p} periodo={p} />]))}>
             {vazio ? (
               <SemDadosNoPeriodo />
             ) : (
               <>
-                <LeiturasDoPeriodo e={e} quais={['pedidos', 'falha', 'tokens', 'custo', 'p95']} />
+                <LeiturasDoPeriodo e={e} quais={LEITURAS} />
                 <NotaDasEstatisticas e={e} />
                 <div className="stack-3">
                   <h3 className="t-label">{t.detalhe.estatisticas.porConta}</h3>
