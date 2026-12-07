@@ -37,6 +37,8 @@ usuário ou operador enxergue não precisam de linha.
 - Conectar conta com chave de API (OpenRouter, Z.AI GLM, Qwen, DeepSeek…) falhava com "pedidos simultâneos: obrigatório": o
   diálogo de conectar não mandava o teto de pedidos simultâneos, que virou obrigatório com o teto por conta. Agora ele nasce
   em `0` (sem limite), e um teste confere o que o diálogo envia contra o esquema do servidor.
+- **Testar conta** num provedor sem modelo ligado (o OpenRouter nasce assim) não para mais em "Sem modelo para testar": usa um
+  da lista ao vivo da conta, um grátis (`:free`) primeiro, e, se a chave for recusada, diz isso.
 
 ## [0.1.0] - 2026-12-01
 

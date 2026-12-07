@@ -37,6 +37,8 @@ or operator can see do not need a line.
 - Connecting an account with an API key (OpenRouter, Z.AI GLM, Qwen, DeepSeek…) failed with "concurrent requests: required":
   the connect dialog did not send the concurrent-requests cap that became mandatory with the per-account cap. It now starts
   at `0` (no limit), and a test checks the dialog's payload against the server's schema.
+- **Test account** on a provider with no model turned on (OpenRouter starts that way) no longer stops at "No model to test":
+  it picks one from the account's live model list, a free (`:free`) one first, and if the key is refused it says so.
 
 ## [0.1.0] - 2026-12-01
 

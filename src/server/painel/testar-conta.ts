@@ -6,6 +6,7 @@ import { textosDoMotor } from '@/i18n/motor';
 import { textosDoPainel } from '@/i18n/painel';
 import { idiomaDoPedido } from '@/i18n/servidor';
 import { mensagemLegivel } from '@/engine/falhas';
+import { modeloParaOTeste } from '@/lib/conta-do-teste';
 import type { JanelaLida, Voz } from '@/upstream';
 import { itemDoCatalogo } from '@/upstream/catalogo';
 import { auditar } from '@/server/auditoria';
@@ -16,6 +17,7 @@ import { invalidarFoto, obterFoto } from '@/server/foto';
 import { motivoDaCredencial } from '@/server/proxy/credenciais';
 import { aplicarResultadoDaSonda, sondarUmaConta } from '@/server/tarefas/sondagem';
 import { Recusa, type Ator } from './acao';
+import { modelosDoProvedor } from './modelos-do-provedor';
 
 export type TesteDaConta =
   | {
@@ -37,7 +39,13 @@ export async function testarConta(contaId: string, ator: Ator): Promise<TesteDaC
   if (!linha) throw new Recusa('testeContaSumiu');
   const { provider: p } = linha;
   const ref = `${p.id}@${linha.alias}`;
-  const modelo = p.models[0] ?? itemDoCatalogo(p.upstreamId)?.modelos[0]?.id;
+  let modelo = p.models[0] ?? itemDoCatalogo(p.upstreamId)?.modelos[0]?.id;
+  if (!modelo) {
+    // Provedor que repassa qualquer id (OpenRouter) nasce sem modelo ligado: o teste usa um da lista ao vivo da própria conta.
+    const lista = await modelosDoProvedor(p.id, { contaId });
+    modelo = modeloParaOTeste(lista.modelos) ?? undefined;
+    if (!modelo && lista.aoVivo.tipo === 'falhou') throw new Recusa('testeListaFalhou', { motivo: lista.aoVivo.mensagem });
+  }
   if (!modelo) throw new Recusa('testeSemModelo');
 
   const servidor = await obterFoto();

@@ -134,6 +134,7 @@ export const recusas = {
 
   // ── src/server/painel/testar-conta.ts ──
   testeContaSumiu: { titulo: 'Conta não encontrada', mensagem: 'A conta não existe mais.' },
+  testeListaFalhou: { titulo: 'Não deu para escolher um modelo', mensagem: (p: { motivo: string }) => `O provedor não tem modelo ligado e a lista dele não veio: ${p.motivo}. Confira a chave, ou ligue um modelo em "Modelos servidos".` },
   testeSemModelo: { titulo: 'Sem modelo para testar', mensagem: 'Este provedor não tem nenhum modelo para testar. Ligue um modelo em "Modelos servidos".' },
   testeContaForaDaFoto: { titulo: 'Conta não encontrada', mensagem: 'A conta ainda não está na foto do roteador. Tente de novo em alguns segundos.' },
   testeSemSondaGratis: { titulo: 'Sem teste sem custo', mensagem: 'Este provedor ainda não tem um teste que não gaste crédito. Use a conta numa requisição para conferir.' },
