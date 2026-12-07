@@ -51,7 +51,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await descarregarRegistros();
   await estadoVivo().descarregar();
-  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "ComboStage", "Combo", "Rule", "Account", "Provider", "ApiKey", "Model", "Settings" RESTART IDENTITY CASCADE');
+  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "StatsDaily", "ComboStage", "Combo", "Rule", "Account", "Provider", "ApiKey", "Model", "Settings" RESTART IDENTITY CASCADE');
   const baseUrl = `${provedor.url}/v1`;
   await db().settings.create({ data: { id: 1, data: {} } });
   await db().provider.create({ data: { id: 'fa', upstreamId: 'openai-compatible-chat-fa', name: 'Falso A', kind: 'apikey', strategy: 'priority', retries: 0, models: ['modelo-a'], config: { baseUrl } } });

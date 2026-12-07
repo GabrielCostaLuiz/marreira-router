@@ -14,7 +14,7 @@ const AGORA = Date.now();
 const HORA = 3_600_000;
 
 beforeAll(async () => {
-  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "QuotaWindow", "Account", "Provider", "ApiKey", "UsageDaily", "DataKey", "Settings" RESTART IDENTITY CASCADE');
+  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "QuotaWindow", "Account", "Provider", "ApiKey", "UsageDaily", "StatsDaily", "DataKey", "Settings" RESTART IDENTITY CASCADE');
   await db().provider.create({ data: { id: 'cc', upstreamId: 'claude', name: 'Claude Code', kind: 'oauth', models: ['opus'] } });
   await db().provider.create({ data: { id: 'or', upstreamId: 'openrouter', name: 'OpenRouter', kind: 'apikey', models: ['x'] } });
   const conta = async (id: string, p: string, alias: string, extra: object = {}) => {
