@@ -17,7 +17,8 @@
 #
 # Variáveis: BRANCH (gabriel-router), ENV_FILE (.env.prod), APP_DIR (a pasta do repositório), SEM_GIT=1 (pula o passo 1:
 # só para testar uma cópia local sem remoto), MR_SEM_PODA=0 (no fim, poda imagem órfã e cache de build
-# da máquina INTEIRA; desligado por padrão, porque o servidor pode ter projetos de outras pessoas).
+# da máquina INTEIRA; desligado por padrão, porque o servidor pode ter projetos de outras pessoas),
+# MR_CACHE_LIMITE (teto do cache de build da máquina ao fim do deploy, padrão 5GB; vazio não mexe).
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -49,6 +50,13 @@ passo "Versão $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
 # Só depois do git: o .env.prod pode citar arquivo de compose que acabou de chegar com esta versão.
 # shellcheck source=scripts/compose.sh
 source "$APP_DIR/scripts/compose.sh"
+
+# As imagens de agora (só as deste projeto), para apagar as antigas depois que as novas subirem.
+antigas=()
+for nome in app migrador; do
+  id="$(docker image inspect --format '{{.Id}}' "${COMPOSE_PROJECT_NAME:-mrouter}-$nome:latest" 2>/dev/null || true)"
+  [[ -z "$id" ]] || antigas+=("$id")
+done
 
 passo "Imagens (a versão no ar segue atendendo)"
 dc --profile ferramentas build app migrar
@@ -105,7 +113,20 @@ for _ in $(seq 1 45); do
       echo "  ${link:-(ainda não está no log: cd $APP_DIR && docker compose -f docker-compose.prod.yml --env-file $ENV_FILE logs app | grep 'primeiro acesso')}"
       echo "  Vale até criar o proprietário; um reinício da app gera outro."
     fi
-    # Imagens antigas sem nome e cache de build de mais de 7 dias: o disco do VPS não cresce a cada deploy.
+    # O disco do VPS não pode crescer a cada deploy. A imagem anterior deste projeto sai se perdeu
+    # a etiqueta e nenhum container a usa; o cache de construção (o da máquina) fica no teto de
+    # MR_CACHE_LIMITE (vazio desliga).
+    for id in ${antigas[@]+"${antigas[@]}"}; do
+      [[ "$(docker image inspect --format '{{len .RepoTags}}' "$id" 2>/dev/null || true)" == 0 ]] || continue
+      [[ -z "$(docker ps -aq --filter "ancestor=$id" 2>/dev/null)" ]] || continue
+      docker rmi "$id" >/dev/null 2>&1 || true
+    done
+    limite="${MR_CACHE_LIMITE-5GB}"
+    if [[ -n "$limite" ]]; then
+      docker builder prune -f --reserved-space "$limite" >/dev/null 2>&1 ||
+        docker builder prune -f --keep-storage "$limite" >/dev/null 2>&1 || true
+    fi
+    # Imagens antigas sem nome e cache de build de mais de 7 dias, da máquina inteira.
     if [[ "${MR_SEM_PODA:-1}" == 0 ]]; then
       docker image prune -f >/dev/null 2>&1 || true
       docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
