@@ -152,10 +152,12 @@ export type Pedido = {
    */
   garanteSchema: ((provedor: Provedor) => boolean) | null;
   /**
-   * Pedido de mídia (embeddings, imagem, fala, transcrição): o serviço e quem o faz. Provedor que não faz fica fora;
-   * ausente = conversa. Injetado: quem faz o quê mora no motor do 9router.
+   * Pedido de mídia (embeddings, imagem, fala, transcrição, busca, vídeo): o serviço e quem o faz. Provedor que não faz fica
+   * fora; ausente = conversa. Injetado: quem faz o quê mora no motor do 9router.
+   * `semModelo` (busca e vídeo): o serviço não tem modelo para o provedor LISTAR, então basta que o provedor o faça; o
+   * `modelo` do pedido é só um apelido (`search`) ou o id que segue ao provedor, e prefixo e seletor valem como sempre.
    */
-  servico?: { nome: string; serve: (provedor: Provedor) => boolean } | null;
+  servico?: { nome: string; serve: (provedor: Provedor) => boolean; semModelo?: boolean } | null;
   /** Identidade da sessão (cache de prompt): `X-MR-Session` ou a que o motor do 9router deduz. */
   sessao: string | null;
   ip: string | null;

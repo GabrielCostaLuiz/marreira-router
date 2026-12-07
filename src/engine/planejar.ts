@@ -66,8 +66,11 @@ function rotuloDoAlvo(alvo: Alvo, foto: Foto, t: TextosDoMotor['estagio']): stri
   return t.contasEscolhidas(alvo.ids.length);
 }
 
-/** Estágios brutos do pedido interpretado. */
-function estagiosDoPedido(pedido: PedidoInterpretado, foto: Foto, t: TextosDoMotor): EstagioBruto[] | Bloqueio {
+/**
+ * Estágios brutos do pedido interpretado. `semModelo`: serviço que nenhum provedor lista por modelo (busca, vídeo): no
+ * pedido sem prefixo, todo provedor entra, e quem não faz o serviço sai depois, conta a conta, com o motivo.
+ */
+function estagiosDoPedido(pedido: PedidoInterpretado, foto: Foto, t: TextosDoMotor, semModelo = false): EstagioBruto[] | Bloqueio {
   if (pedido.tipo === 'combo') {
     const combo = foto.combos.find((c) => c.id === pedido.modelo);
     if (!combo) return { http: 404, codigo: 'combo_desconhecido', mensagem: t.recusas.comboDesconhecido(pedido.modelo) };
@@ -135,7 +138,7 @@ function estagiosDoPedido(pedido: PedidoInterpretado, foto: Foto, t: TextosDoMot
 
   // Todos os que servem o modelo entram; quem está fora do roteamento automático sai depois, conta a conta, com o
   // motivo, a menos que o seletor a nomeie (Kiro pedido por `@gratis`).
-  const servem = foto.provedores.filter((p) => p.modelos.includes(pedido.modelo) || p.modelos.includes('*'));
+  const servem = foto.provedores.filter((p) => semModelo || p.modelos.includes(pedido.modelo) || p.modelos.includes('*'));
   if (!servem.length) {
     const parecidos = foto.modelos
       .map((m) => m.id)
@@ -266,7 +269,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
   }
 
   // 6. Estágios
-  const brutos = estagiosDoPedido(pedido, foto, t);
+  const brutos = estagiosDoPedido(pedido, foto, t, req.servico?.semModelo === true);
   if (!Array.isArray(brutos)) return bloquear(brutos, { pedido });
   const comboId = pedido.tipo === 'combo' ? pedido.modelo : null;
 
@@ -300,7 +303,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
         fora(t.fora.seletor(seletor.join(', ')));
         continue;
       }
-      if (!bruto.explicito && !provedor.modelos.includes(bruto.modelo) && !provedor.modelos.includes('*')) {
+      if (!bruto.explicito && !req.servico?.semModelo && !provedor.modelos.includes(bruto.modelo) && !provedor.modelos.includes('*')) {
         fora(t.fora.naoServe(bruto.modelo));
         continue;
       }
