@@ -573,3 +573,27 @@ model Invite {
   createdById String?
   createdAt   DateTime @default(now())
 }
+
+/// Vídeo em andamento no provedor (geração assíncrona: POST cria, GET consulta, o arquivo baixa com a chave da CONTA). O `id`
+/// é nosso (o cliente nunca vê o do provedor nem o endereço dele) e só a chave que criou o enxerga. Sem relação com chave e
+/// conta de propósito: apagar uma não deve apagar o vídeo que o cliente ainda vai baixar. A faxina apaga com 30 dias.
+model VideoJob {
+  id            String    @id
+  keyId         String
+  accountId     String
+  providerId    String
+  upstreamId    String
+  /// O id do job no provedor e o endereço de consulta que ele devolveu (pode ser regional: eu./us.).
+  upstreamJobId String
+  pollingUrl    String?
+  model         String
+  /// pending | in_progress | completed | failed | cancelled | expired (o que o provedor disser; só o texto muda).
+  status        String    @default("pending")
+  /// O custo que o provedor informou ao concluir (US$); null enquanto não concluiu ou se não informou.
+  costUsd       Decimal?  @db.Decimal(14, 6)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([keyId, createdAt])
+  @@index([createdAt])
+}
