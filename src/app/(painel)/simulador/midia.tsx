@@ -81,7 +81,7 @@ function CartaoDeResultado({ titulo, texto, children }: { titulo: string; texto:
 }
 
 function SemChaves() {
-  const t = useTextos(textosDoSimulador).conversa.semChaves;
+  const t = useTextos(textosDoSimulador).semChavesDeMidia;
   return <Vazio icone="key" titulo={t.titulo} texto={t.texto} />;
 }
 
@@ -110,9 +110,15 @@ export function BuscaDeTeste({ chaves, provedores, inicial }: { chaves: Chaves; 
       aviso={t.aviso}
       formulario={
         <form className="form stack-4" onSubmit={enviar}>
-          <div className="row row-wrap">
-            <Seletor tamanho="sm" rotulo={t.chave} valor={chave} aoMudar={setChave} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))} />
-            <Seletor tamanho="sm" rotulo={t.provedor} valor={provedor} aoMudar={setProvedor} opcoes={[{ valor: '', rotulo: t.automatico }, ...provedores.map((p) => ({ valor: p.id, rotulo: p.nome }))]} />
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="busca-chave">{t.chave}</label>
+              <Seletor id="busca-chave" rotulo={t.chave} valor={chave} aoMudar={setChave} opcoes={chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))} />
+            </div>
+            <div className="field">
+              <label htmlFor="busca-provedor">{t.provedor}</label>
+              <Seletor id="busca-provedor" rotulo={t.provedor} valor={provedor} aoMudar={setProvedor} opcoes={[{ valor: '', rotulo: t.automatico }, ...provedores.map((p) => ({ valor: p.id, rotulo: p.nome }))]} />
+            </div>
           </div>
           <div className="field">
             <label htmlFor="busca-consulta">{t.consulta}</label>
@@ -173,8 +179,9 @@ function FormularioDeGeracao(props: {
   const { prefixo, textos: t } = props;
   return (
     <form className="form stack-4" onSubmit={props.aoEnviar}>
-      <div className="row row-wrap">
-        <Seletor tamanho="sm" rotulo={t.chave} valor={props.chave} aoMudar={props.aoMudarChave} opcoes={props.chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))} />
+      <div className="field">
+        <label htmlFor={`${prefixo}-chave`}>{t.chave}</label>
+        <Seletor id={`${prefixo}-chave`} rotulo={t.chave} valor={props.chave} aoMudar={props.aoMudarChave} opcoes={props.chaves.map((k) => ({ valor: k.id, rotulo: k.nome }))} />
       </div>
       <div className="field">
         <label htmlFor={`${prefixo}-modelo`}>{t.modelo}</label>

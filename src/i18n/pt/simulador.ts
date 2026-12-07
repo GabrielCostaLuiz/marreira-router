@@ -129,6 +129,12 @@ export const simulador = {
     },
   },
 
+  /** Busca, imagem e vídeo: o aviso de quando não há chave ativa (a conversa tem o próprio). */
+  semChavesDeMidia: {
+    titulo: 'Nenhuma chave ativa',
+    texto: 'O teste passa pelo roteador com uma chave: crie uma em Chaves de API.',
+  },
+
   busca: {
     titulo: 'Busca na web',
     texto: 'A consulta passa pelo roteador de verdade, com a chave escolhida, e vai ao provedor que busca.',

@@ -125,6 +125,11 @@ export const simulador = {
     },
   },
 
+  semChavesDeMidia: {
+    titulo: 'No active key',
+    texto: 'The test goes through the router with a key: create one in API keys.',
+  },
+
   busca: {
     titulo: 'Web search',
     texto: 'The query goes through the real router, with the key you pick, to the provider that searches.',
