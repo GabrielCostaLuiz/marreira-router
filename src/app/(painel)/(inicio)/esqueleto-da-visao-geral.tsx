@@ -16,11 +16,11 @@ export async function EsqueletoDoCorpoDaVisaoGeral({ periodo = '24h' }: { period
     <>
         <EsqueletoDeLeituras
           leituras={[
-            { rotulo: `${t.leituras.requisicoes} · ${rotulo}`, icone: 'activity', spark: true },
-            { rotulo: t.leituras.sucesso, icone: 'check', spark: true },
-            { rotulo: t.leituras.latencia, icone: 'clock', spark: true },
-            { rotulo: `${t.leituras.tokens} · ${rotulo}`, icone: 'zap', spark: true },
-            { rotulo: `${t.leituras.custo} · ${rotulo}`, icone: 'dollar', spark: true },
+            { rotulo: `${est.leituras.requisicoes} · ${rotulo}`, icone: 'activity', spark: true },
+            { rotulo: est.leituras.sucesso, icone: 'check', spark: true },
+            { rotulo: est.leituras.latencia, icone: 'clock', spark: true },
+            { rotulo: `${est.leituras.tokens} · ${rotulo}`, icone: 'zap', spark: true },
+            { rotulo: `${est.leituras.custo} · ${rotulo}`, icone: 'dollar', spark: true },
             { rotulo: t.leituras.contas, icone: 'plug' },
           ]}
         />

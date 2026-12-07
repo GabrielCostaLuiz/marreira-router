@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { BarrasHorizontais, Faisca } from '@/components/graficos';
+import { LeituraComIcone, LeiturasDoPeriodo, NotaDasEstatisticas } from '@/components/estatisticas';
+import { BarrasHorizontais } from '@/components/graficos';
 import { Icone, type NomeDoIcone } from '@/components/icone';
 import { MapaDeRotas } from '@/components/mapa-de-rotas';
 import { CabecalhoDaPagina, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
@@ -25,25 +26,9 @@ import { tituloDaTela } from '../titulo';
 
 export const generateMetadata = tituloDaTela('overview');
 
-const UM_DIA = 86_400_000;
-
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 const ICONE_DA_ATENCAO: Record<string, [NomeDoIcone, string]> = { stop: ['alert', 'stop'], hold: ['clock', 'hold'], caution: ['gauge', 'caution'], info: ['wallet', 'info'] };
-
-function Leitura({ icone, rotulo, valor, meta, faisca }: { icone: NomeDoIcone; rotulo: string; valor: React.ReactNode; meta: React.ReactNode; faisca?: React.ReactNode }) {
-  return (
-    <div className="readout">
-      <span className="t-label">
-        <Icone nome={icone} />
-        {rotulo}
-      </span>
-      <span className="readout__value">{valor}</span>
-      <span className="readout__meta">{meta}</span>
-      {faisca ? <div className="readout__spark">{faisca}</div> : null}
-    </div>
-  );
-}
 
 export default async function VisaoGeral({ searchParams }: Props) {
   const [t, est, formato, rotulos] = await Promise.all([textosDe(textosDoInicio), textosDe(textosDasEstatisticas), formatoDoPedido(), rotulosDoPedido()]);
@@ -62,17 +47,6 @@ export default async function VisaoGeral({ searchParams }: Props) {
   const dia = new Intl.DateTimeFormat(local, { weekday: 'long', day: 'numeric', month: 'long', timeZone: r.fuso }).format(agora);
   const primeiroNome = usuario.nome.split(/\s+/)[0] ?? '';
   const nomeDoPeriodo = est.periodos[periodo].nome;
-  const rotuloDoPeriodo = est.periodos[periodo].rotulo;
-  // Série por hora: dia e hora na instância. Série por dia: o dia do calendário (a meia-noite UTC do dia, formatada em UTC,
-  // para o fuso da instância não puxar o dia para trás); com mais de um dia por ponto, o intervalo ("12/09–16/09").
-  const emUtc = noFuso('UTC');
-  const doBalde = (i: number) => {
-    if (r.granularidade === 'hora') return datas.diaHora(r.inicioMs + i * r.passoMs);
-    const inicio = r.inicioMs + i * r.passoMs;
-    return r.passoMs > UM_DIA ? `${emUtc.dia(inicio)}–${emUtc.dia(inicio + r.passoMs - UM_DIA)}` : emUtc.dia(inicio);
-  };
-  const rotuloDoBalde = (i: number, valor: string) => `${doBalde(i)} · ${valor}`;
-  const variacao = r.totalAnterior ? ((r.total - r.totalAnterior) / r.totalAnterior) * 100 : null;
   const sobra = r.equivalente - r.custo;
 
   return (
@@ -83,7 +57,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
           titulo={t.saudacao[parteDoDia](primeiroNome)}
           descricao={
             <>
-              {t.descricao.atendeu(plural(r.total, ...t.plural.pedido), nomeDoPeriodo, r.sucesso === null ? null : dec(r.sucesso))}{' '}
+              {t.descricao.atendeu(plural(r.total, ...est.plural.pedido), nomeDoPeriodo, r.sucesso === null ? null : dec(r.sucesso))}{' '}
               {r.atencao.length ? t.descricao.pedem(plural(r.atencao.length, ...t.plural.coisaPede)) : t.descricao.nada}
             </>
           }
@@ -93,54 +67,19 @@ export default async function VisaoGeral({ searchParams }: Props) {
         />
         <CorpoDaTroca esqueletos={Object.fromEntries(PERIODOS.map((p) => [p, <EsqueletoDoCorpoDaVisaoGeral key={p} periodo={p} />]))}>
 
-          <section className="readouts" aria-label={t.indicadores(nomeDoPeriodo)}>
-            <Leitura
-              icone="activity"
-              rotulo={`${t.leituras.requisicoes} · ${rotuloDoPeriodo}`}
-              valor={num(r.total)}
-              meta={variacao === null ? t.leituras.semAnterior : <><span className={variacao >= 0 ? 't-go' : 't-stop'}>{variacao >= 0 ? '▲' : '▼'} {pct(Math.abs(variacao))}</span> {t.leituras.contraOAnterior}</>}
-              faisca={<Faisca valores={r.series.requisicoes} rotulos={r.series.requisicoes.map((v, i) => rotuloDoBalde(i, t.faisca.intervaloRequisicoes(num(v))))} descricao={t.faisca.requisicoes(nomeDoPeriodo)} />}
-            />
-            <Leitura
-              icone="check"
-              rotulo={t.leituras.sucesso}
-              valor={r.sucesso === null ? '—' : <>{dec(r.sucesso)}<small>%</small></>}
-              meta={`${t.leituras.falhasAbsorvidas(plural(r.desvios, ...t.plural.falhaAbsorvida))}${r.bloqueadas ? ` · ${t.leituras.bloqueadas(r.bloqueadas, num(r.bloqueadas))}` : ''}`}
-              faisca={<Faisca cor="var(--go)" valores={r.series.sucesso} rotulos={r.series.sucesso.map((v, i) => rotuloDoBalde(i, t.faisca.intervaloSucesso(dec(v))))} descricao={t.faisca.sucesso} />}
-            />
-            <Leitura
-              icone="clock"
-              rotulo={t.leituras.latencia}
-              valor={r.p95 === null ? '—' : `${r.p95Aproximado ? '≈ ' : ''}${ms(r.p95)}`}
-              meta={r.primeiroToken === null ? t.leituras.semPrimeiroToken : (r.primeiroTokenTipo === 'media' ? t.leituras.primeiroTokenMedio : t.leituras.primeiroToken)(ms(r.primeiroToken))}
-              faisca={<Faisca cor="var(--info)" valores={r.series.p95} rotulos={r.series.p95.map((v, i) => rotuloDoBalde(i, v ? t.faisca.intervaloP95(ms(v)) : t.faisca.intervaloSemRequisicoes))} descricao={t.faisca.p95} />}
-            />
-            <Leitura
-              icone="zap"
-              rotulo={`${t.leituras.tokens} · ${rotuloDoPeriodo}`}
-              valor={tokens(r.tokens)}
-              meta={r.cachePct === null ? t.leituras.semUso : t.leituras.doCache(pct(r.cachePct))}
-              faisca={<Faisca valores={r.series.tokens} rotulos={r.series.tokens.map((v, i) => rotuloDoBalde(i, t.faisca.intervaloTokens(tokens(v))))} descricao={t.faisca.tokens} />}
-            />
-            <Leitura
-              icone="dollar"
-              rotulo={`${t.leituras.custo} · ${rotuloDoPeriodo}`}
-              valor={dinheiro(r.custo)}
-              meta={t.leituras.seFosseApi(dinheiro(r.equivalente))}
-              faisca={<Faisca cor="var(--caution)" valores={r.series.custo} rotulos={r.series.custo.map((v, i) => rotuloDoBalde(i, dinheiro(v)))} descricao={t.faisca.custo} />}
-            />
-            <Leitura
-              icone="plug"
-              rotulo={t.leituras.contas}
-              valor={num(r.contas.total)}
-              meta={[t.leituras.ativas(r.contas.contagem.ok ?? 0), t.leituras.emEspera(r.contas.contagem.cooldown ?? 0), t.leituras.comErro(r.contas.contagem.error ?? 0)].join(' · ')}
-            />
-          </section>
-          {r.semDetalhe || r.exatoDesde || r.p95Aproximado ? (
-            <p className="t-xs t-faint">
-              {[r.semDetalhe ? est.semDetalhe : r.exatoDesde ? est.exatoDesde(emUtc.dia(Date.parse(`${r.exatoDesde}T00:00:00Z`))) : null, r.p95Aproximado ? est.p95Aproximado : null].filter(Boolean).join(' ')}
-            </p>
-          ) : null}
+          <LeiturasDoPeriodo
+            e={r.estatisticas}
+            quais={['pedidos', 'sucesso', 'p95', 'tokens', 'custo']}
+            filhos={
+              <LeituraComIcone
+                icone="plug"
+                rotulo={t.leituras.contas}
+                valor={num(r.contas.total)}
+                meta={[t.leituras.ativas(r.contas.contagem.ok ?? 0), t.leituras.emEspera(r.contas.contagem.cooldown ?? 0), t.leituras.comErro(r.contas.contagem.error ?? 0)].join(' · ')}
+              />
+            }
+          />
+          <NotaDasEstatisticas e={r.estatisticas} />
 
           <div className="grid-main-side">
             <section className="card">
@@ -299,7 +238,7 @@ export default async function VisaoGeral({ searchParams }: Props) {
                               <span className="t-mono t-faint">{q.pedido}</span>
                               <Icone nome="chevron-right" />
                               {q.conta ? <span className="t-mono">{q.conta}</span> : <span className="t-stop" title={motivoLegivel(q.motivoDoBloqueio)}>{ehBloqueioDaPolitica(q.motivoDoBloqueio) ? t.pedidos.bloqueada : t.pedidos.falhou}</span>}
-                              {q.tentativas > 1 ? <span className="badge badge--hold">{plural(q.tentativas - 1, ...t.plural.desvio)}</span> : null}
+                              {q.tentativas > 1 ? <span className="badge badge--hold">{plural(q.tentativas - 1, ...est.plural.desvio)}</span> : null}
                             </span>
                           </td>
                           <td>

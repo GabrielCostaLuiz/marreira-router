@@ -90,6 +90,8 @@ export async function resumoDaVisaoGeral(periodo: Periodo, agora = Date.now()) {
 
   return {
     periodo,
+    /** O resultado inteiro de `estatisticas()`: as leituras compartilhadas (`LeiturasDoPeriodo`) leem dele. */
+    estatisticas: est,
     fuso: est.fuso,
     inicioMs: est.inicioMs,
     passoMs: est.passoMs,
