@@ -53,6 +53,9 @@ export function serveOServico(upstreamId: string, servico: ServicoDeMidia): bool
   }
 }
 
+/** Serviços que nenhum provedor lista por modelo: bastam provedor que o faça (ver `servico.semModelo` no motor de decisão). */
+export const SERVICOS_SEM_MODELO: ReadonlySet<ServicoDeMidia> = new Set<ServicoDeMidia>(['busca']);
+
 const SERVICOS_DE_MIDIA: readonly ServicoDeMidia[] = ['embeddings', 'imagem', 'fala', 'transcricao', 'busca'];
 
 /** O que o provedor faz além de conversar (a linha "Faz:" do cartão dele no painel). */

@@ -11,6 +11,9 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- **Busca na web**: `POST /v1/search` (corpo com `query`), pelo provedor que busca: Z.ai GLM (API de busca própria), Gemini,
+  Antigravity, Perplexity e xAI (uma conversa com busca embutida). Passa pelo mesmo escopo da chave, rodízio, failover e
+  registro de tudo; `glm/search` ou `@conta` escolhem o provedor, e chave com lista de modelos também busca.
 - **Uso no tempo na página de cada chave**: as mesmas leituras (requisições, sucesso, p95, tokens, custo), o gráfico de
   cada uma e as tabelas por modelo e por rota, no período escolhido.
 - **Tráfego por rota** na tela Endpoint: requisições, taxa de sucesso, falhas, tokens, custo e latência p95 de cada rota

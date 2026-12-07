@@ -41,6 +41,7 @@ import {
   repasseNativo,
   serveOServico,
   SERVICO_DO_ENDPOINT,
+  SERVICOS_SEM_MODELO,
   sessaoDoCliente,
   type CredenciaisDoMotor,
   type ResultadoDoChatCore,
@@ -217,6 +218,11 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     const lido = await lerObjetoJson(request);
     if (lido === 'grande') return erro(413, mensagemDeCorpoGrande(idioma, 'json'), {}, 'corpo_grande');
     if (!lido) return erro(400, t.corpoInvalido, {}, 'corpo_invalido');
+    if (servico === 'busca') {
+      if (typeof lido.query !== 'string' || !lido.query.trim()) return erro(400, t.consultaAusente, {}, 'consulta_ausente');
+      // Busca não tem modelo: sem `model`, o apelido `search` só atravessa o planejador (`glm/search` escolhe o provedor).
+      if (typeof lido.model !== 'string' || !lido.model.trim()) lido.model = 'search';
+    }
     corpo = lido;
   }
 
@@ -253,10 +259,11 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
   const conferirAnexos = anexos.length > 0 && !servico && !nativo;
   // Nativo: o "modelo" é o recurso da API, com o prefixo do provedor (explícito, o planejador aceita fora da lista).
   // A lista de modelos e o modelo fixo da chave não valem aqui: quem decide o alcance é o nível da chave.
+  const semModelo = servico !== null && SERVICOS_SEM_MODELO.has(servico);
   const prefixoNativo = nativo ? foto.provedores.find((p) => p.upstreamId === nativo.upstreamId)?.id : undefined;
   const modeloNativo = nativo ? (prefixoNativo ? `${prefixoNativo}/${nativo.recurso}` : nativo.recurso) : null;
   const pedido: Pedido = {
-    chave: nativo ? { ...chave, modelos: { mode: 'all', list: [], combos: [], forced: null } } : chave,
+    chave: nativo || semModelo ? { ...chave, modelos: { mode: 'all', list: [], combos: [], forced: null } } : chave,
     modelo: modeloNativo ?? (gemini ? gemini.modelo : typeof corpo.model === 'string' ? corpo.model : ''),
     contasDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-accounts')),
     excluirDoCabecalho: listaDoCabecalho(request.headers.get('x-mr-exclude')),
@@ -273,7 +280,7 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     servico: nativo
       ? { nome: nativo.nomeDoServico, serve: (p) => p.upstreamId === nativo.upstreamId }
       : servico
-        ? { nome: textosDoUpstream[idioma].servico[servico], serve: (p) => serveOServico(p.upstreamId, servico) }
+        ? { nome: textosDoUpstream[idioma].servico[servico], serve: (p) => serveOServico(p.upstreamId, servico), semModelo }
         : null,
     sessao,
     ip: interno ? interno.ip : ipDoCliente(request.headers, saltosDeProxy()),

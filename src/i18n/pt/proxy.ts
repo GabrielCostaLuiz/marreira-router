@@ -30,6 +30,7 @@ export const proxy = {
     audioGrande: (mb: number) => `O arquivo passa de ${mb} MB, o teto da transcrição.`,
     corpoInvalido: 'O corpo do pedido precisa ser um objeto JSON.',
     transcricaoInvalida: 'A transcrição vem em multipart/form-data: o áudio no campo "file" e o modelo em "model".',
+    consultaAusente: 'A busca precisa do texto no campo "query".',
     diagnosticoDesligado: (chave: string) => `A chave "${chave}" não tem o diagnóstico ligado (X-MR-Dry-Run e X-MR-Explain). Ligue em Chaves de API → Segurança.`,
     limite: (chave: string, limite: string) => `A chave "${chave}" atingiu o ${limite}.`,
     limites: {

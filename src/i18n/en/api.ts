@@ -13,6 +13,7 @@ export const api = {
     imagens: { formato: 'OpenAI Images', nota: 'Image generation, through a provider that generates images (prefix/model).' },
     fala: { formato: 'OpenAI Audio', nota: 'Text to speech (TTS): returns the audio. ElevenLabs: el/eleven_v4, with the voice id in voice (Test account lists the voices).' },
     transcricao: { formato: 'OpenAI Audio', nota: 'Audio to text (STT), as multipart/form-data: the file goes in file. ElevenLabs: el/scribe_v1.' },
+    busca: { formato: 'Web search', nota: 'Body with query (and, if you want, max_results, search_type, country, language, time_range). Without model, the first account on the route that searches serves; glm/search or perplexity/search pick the provider.' },
     gemini: {
       formato: 'Gemini',
       nota: 'Google SDK and Gemini CLI, with the base WITHOUT /v1 (the SDK adds /v1beta); also :streamGenerateContent and :countTokens. Key in x-goog-api-key. Output JSON schema does not go through here yet: returns 400.',

@@ -16,6 +16,7 @@ export const api = {
     imagens: { formato: 'OpenAI Images', nota: 'Geração de imagem, pelo provedor que gera (prefixo/modelo).' },
     fala: { formato: 'OpenAI Audio', nota: 'Texto em fala (TTS): devolve o áudio. ElevenLabs: el/eleven_v4, com o id da voz em voice (o Testar conta lista as vozes).' },
     transcricao: { formato: 'OpenAI Audio', nota: 'Áudio em texto (STT), em multipart/form-data: o arquivo em file. ElevenLabs: el/scribe_v1.' },
+    busca: { formato: 'Busca na web', nota: 'Corpo com query (e, se quiser, max_results, search_type, country, language, time_range). Sem model, vale a primeira conta da rota que busque; glm/search ou perplexity/search escolhem o provedor.' },
     gemini: {
       formato: 'Gemini',
       nota: 'SDK do Google e Gemini CLI, com a base SEM o /v1 (o SDK acrescenta o /v1beta); também :streamGenerateContent e :countTokens. Chave em x-goog-api-key. JSON schema de saída ainda não passa por aqui: volta 400.',

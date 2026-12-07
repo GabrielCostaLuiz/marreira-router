@@ -20,6 +20,7 @@ export const ENDPOINTS_ROTEADOS = [
   '/v1/images/generations',
   '/v1/audio/speech',
   '/v1/audio/transcriptions',
+  '/v1/search',
   '/v1beta/models:generateContent',
   '/v1/elevenlabs',
 ] as const;
@@ -37,6 +38,7 @@ const ROTAS: Record<keyof TextosDaApi['rotas'], Estrutura> = {
   imagens: { metodo: 'POST', caminho: '/v1/images/generations', arquivo: 'v1/images/generations' },
   fala: { metodo: 'POST', caminho: '/v1/audio/speech', arquivo: 'v1/audio/speech' },
   transcricao: { metodo: 'POST', caminho: '/v1/audio/transcriptions', arquivo: 'v1/audio/transcriptions' },
+  busca: { metodo: 'POST', caminho: '/v1/search', arquivo: 'v1/search' },
   gemini: { metodo: 'POST', caminho: '/v1beta/models/{modelo}:generateContent', arquivo: 'v1beta/models/[...caminho]' },
   elevenlabs: { metodo: 'todos', caminho: '/v1/elevenlabs/{caminho}', arquivo: 'v1/elevenlabs/[...caminho]' },
   modelos: { metodo: 'GET', caminho: '/v1/models', arquivo: 'v1/models' },

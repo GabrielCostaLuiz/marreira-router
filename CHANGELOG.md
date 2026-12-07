@@ -11,6 +11,9 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- **Web search**: `POST /v1/search` (body with `query`), through the provider that searches: Z.ai GLM (its own search API), Gemini,
+  Antigravity, Perplexity and xAI (a chat with search built in). It goes through the same key scope, rotation, failover and
+  request log as everything else; `glm/search` or `@account` pick the provider, and a key with a model list can still search.
 - **Usage over time on each key's page**: the same readings (requests, success, p95, tokens, cost), a chart of each, and
   tables by model and by route, for the period you pick.
 - **Traffic by route** on the Endpoint screen: requests, success rate, failures, tokens, cost and p95 latency of each API

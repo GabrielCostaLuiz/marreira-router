@@ -92,6 +92,7 @@ An AI agent can learn to use the router by itself: `GET /skill.md` is a public s
 | `GET /v1/models` | only what the key may call and has an account serving it now; Anthropic format with `anthropic-version`. Each item has `attachments`: for `image`, `pdf` and `audio`, the API formats it arrives through (`chat_completions`, `responses`, `messages`, `gemini`; empty = it does not) |
 | `POST /v1/embeddings`, `/v1/images/generations` | vectors and images, through the provider that does it (prefixed model: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | speech (TTS) and transcription (STT, `multipart/form-data`). ElevenLabs: `el/eleven_v4` with the voice id in `voice`, `el/scribe_v1` |
+| `POST /v1/search` | web search: body with `query` (and `max_results`, `search_type`, `country`, `language`, `time_range`). Without `model`, the first account on the route that searches serves; `glm/search`, `pplx/search` pick the provider. Z.ai GLM, Gemini, Antigravity, Perplexity and xAI |
 | Any method on `/v1/elevenlabs/{api path}` | the native ElevenLabs API, as is. The key needs the "Generate only" or "Everything" level. No WebSocket |
 | `POST /v1beta/models/{model}:generateContent` | Gemini format; also `:streamGenerateContent` and `:countTokens` |
 | `GET /api/health` | public, no cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 or 503 |

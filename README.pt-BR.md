@@ -92,6 +92,7 @@ Um agente de IA aprende a usar o roteador sozinho: `GET /skill.md` é uma skill 
 | `GET /v1/models` | só o que a chave pode chamar e que tem conta servindo agora; formato Anthropic com `anthropic-version`. Cada item tem `attachments`: para `image`, `pdf` e `audio`, os formatos de API por onde o anexo chega (`chat_completions`, `responses`, `messages`, `gemini`; vazio = não chega) |
 | `POST /v1/embeddings`, `/v1/images/generations` | vetores e imagem, pelo provedor que faz o serviço (modelo com prefixo: `openai/text-embedding-3-small`) |
 | `POST /v1/audio/speech`, `/v1/audio/transcriptions` | fala (TTS) e transcrição (STT, `multipart/form-data`). ElevenLabs: `el/eleven_v4` com o id da voz em `voice`, `el/scribe_v1` |
+| `POST /v1/search` | busca na web: corpo com `query` (e `max_results`, `search_type`, `country`, `language`, `time_range`). Sem `model`, atende a primeira conta da rota que busque; `glm/search`, `pplx/search` escolhem o provedor. Z.ai GLM, Gemini, Antigravity, Perplexity e xAI |
 | Qualquer método em `/v1/elevenlabs/{caminho da API}` | API nativa do ElevenLabs, como veio. A chave precisa do nível "Só gerar" ou "Tudo". WebSocket não passa |
 | `POST /v1beta/models/{modelo}:generateContent` | formato Gemini; também `:streamGenerateContent` e `:countTokens` |
 | `GET /api/health` | público e sem cache: `{"status":"ok","db":"up","uptime":…,"timestamp":…}`, 200 ou 503 |
