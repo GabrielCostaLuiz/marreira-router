@@ -385,6 +385,51 @@ model UsageDaily {
   @@id([day, keyId, accountId, model])
 }
 
+/// Resumo diário das estatísticas: o que o painel lê nos períodos de 30 dias, 90 dias e "Tudo" (1 h, 24 h e 7 dias saem do
+/// RequestLog, exato). Fica para sempre: a faxina do registro NÃO o apaga (como o UsageDaily). Uma linha por dia, chave,
+/// conta, modelo e rota; '' = não houve (pedido recusado antes da chave, nenhuma conta serviu). O dia é o da instância.
+/// Todo pedido entra, servido ou não; cada tentativa com falha vira uma linha da conta tentada (`requests` = 0).
+model StatsDaily {
+  day        DateTime @db.Date
+  keyId      String
+  accountId  String
+  model      String
+  /// A rota do pedido (`EndpointDoProxy`). '' só nas linhas derivadas do UsageDaily (`exato` = false).
+  endpoint   String
+  /// Guardado na linha: apagar a conta não apaga o histórico do provedor. '' = conta que já não existe, ou nenhuma.
+  providerId String   @default("")
+  /// false = linha derivada do UsageDaily, de um dia em que o registro detalhado já tinha sido apagado: só pedidos,
+  /// tokens e custo valem (sucesso, falhas e latência ficam em 0, e quem lê ignora a linha para essas contas).
+  exato      Boolean  @default(true)
+  requests   Int      @default(0)
+  /// Pedidos com status 2xx.
+  ok         Int      @default(0)
+  /// Bloqueados pela política (não entram na taxa de sucesso). Falha de entrega NÃO é bloqueio (`ehBloqueioDaPolitica`).
+  blocked    Int      @default(0)
+  /// Pedidos 2xx em que alguma tentativa falhou antes (a falha foi absorvida por outra conta).
+  fallbacks  Int      @default(0)
+  /// Tentativas com falha NESTA conta e modelo, tenha ou não o pedido terminado bem em outra.
+  attemptFailures Int @default(0)
+  inputTokens  BigInt @default(0)
+  outputTokens BigInt @default(0)
+  cachedTokens BigInt @default(0)
+  cacheWriteTokens BigInt @default(0)
+  savedTokens  BigInt @default(0)
+  costUsd      Decimal @default(0) @db.Decimal(14, 6)
+  equivUsd     Decimal @default(0) @db.Decimal(14, 6)
+  savedEquivUsd Decimal @default(0) @db.Decimal(14, 6)
+  latencySumMs BigInt @default(0)
+  /// Quantos pedidos caíram em cada faixa de latência (limites em `src/lib/histograma.ts`, 14 faixas): dá o p95 aproximado
+  /// de qualquer período somando os dias.
+  latencyHist  Int[]  @default([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  ttftSumMs    BigInt @default(0)
+  ttftCount    Int    @default(0)
+
+  @@id([day, keyId, accountId, model, endpoint])
+  @@index([providerId, day])
+  @@index([day])
+}
+
 /// Auditoria das ações sensíveis (credencial, chave, permissão, configuração), com antes e depois.
 model AuditLog {
   id        String   @id @default(cuid())
