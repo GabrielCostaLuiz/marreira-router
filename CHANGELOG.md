@@ -11,6 +11,9 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- **Search, Image and Video tabs in the Simulator**: send a query, an image prompt or a video prompt through the real router, with
+  the key you pick, and see the sources, the picture or the video (it follows the job by itself and plays the file when it is
+  done), plus the account that served and the time. They spend from the key's budget and show up in Requests.
 - **Video generation** (OpenRouter: Veo, Sora, Seedance): `POST /v1/videos/generations` creates the job, `GET /v1/videos/{id}`
   follows it and `GET /v1/videos/{id}/content` downloads the file. The id and addresses are the router's, only the key that
   created the video can see it, and the account key is never sent to the client. Videos are kept for 30 days. New table

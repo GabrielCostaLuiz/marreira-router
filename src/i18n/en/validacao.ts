@@ -25,6 +25,9 @@ export const validacao = {
     informeOModelo: 'Enter the model.',
     mensagemVazia: 'The message is empty.',
     mensagemLonga: 'Message too long for the test.',
+    consultaVazia: 'Write what to search for.',
+    descricaoVazia: 'Write the description.',
+    descricaoLonga: 'Description too long for the test.',
     conversaLonga: (p) => `The test chat goes up to ${p.max} messages: start another one.`,
 
     papelInvalido: 'invalid role',

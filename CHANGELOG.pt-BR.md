@@ -11,6 +11,9 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- **Abas Busca, Imagem e Vídeo no Simulador**: mande uma consulta, uma descrição de imagem ou de vídeo pelo roteador de
+  verdade, com a chave escolhida, e veja as fontes, a figura ou o vídeo (ele acompanha o job sozinho e toca o arquivo quando
+  fica pronto), além da conta que serviu e o tempo. Gastam do orçamento da chave e aparecem em Requisições.
 - **Geração de vídeo** (OpenRouter: Veo, Sora, Seedance): `POST /v1/videos/generations` cria o job, `GET /v1/videos/{id}` o
   acompanha e `GET /v1/videos/{id}/content` baixa o arquivo. O id e os endereços são do roteador, só a chave que criou o
   vídeo o enxerga, e a chave da conta nunca vai ao cliente. Os vídeos ficam guardados por 30 dias. Tabela nova `VideoJob`

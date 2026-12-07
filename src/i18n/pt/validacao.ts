@@ -32,6 +32,9 @@ export const validacao = {
     mensagemVazia: 'A mensagem está vazia.',
     mensagemLonga: 'Mensagem longa demais para o teste.',
     conversaLonga: (p: Teto) => `A conversa de teste vai até ${p.max} mensagens: comece outra.`,
+    consultaVazia: 'Escreva o que buscar.',
+    descricaoVazia: 'Escreva a descrição.',
+    descricaoLonga: 'Descrição longa demais para o teste.',
 
     papelInvalido: 'papel inválido',
     nomeDoConvidado: 'Informe o nome de quem você está convidando.',

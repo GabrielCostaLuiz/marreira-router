@@ -108,7 +108,8 @@ export async function guardarVideoCriado(a: { chaveId: string; contaId: string; 
   return Response.json(videoParaOCliente(id, a.modelo, dados), { status: a.resposta.status });
 }
 
-type Job = NonNullable<Awaited<ReturnType<ReturnType<typeof db>['videoJob']['findUnique']>>>;
+export type JobDeVideo = NonNullable<Awaited<ReturnType<ReturnType<typeof db>['videoJob']['findUnique']>>>;
+type Job = JobDeVideo;
 
 /** A chave do pedido e o job dela; qualquer outra coisa é uma resposta de erro pronta (404 para job de outra chave). */
 async function jobDaChave(request: Request, id: string): Promise<{ job: Job } | { erro: Response }> {
@@ -148,7 +149,11 @@ async function chamarProvedor(job: Job, url: URL, prazoMs: number, sinal?: Abort
 export async function consultarVideo(request: Request, id: string): Promise<Response> {
   const achado = await jobDaChave(request, id);
   if ('erro' in achado) return achado.erro;
-  const { job } = achado;
+  return consultarJob(achado.job);
+}
+
+/** O mesmo, para quem já achou o job (o painel acha pelo id, sem a chave de API: quem decide é a sessão). */
+export async function consultarJob(job: Job): Promise<Response> {
   const t = textosDoProxy[await idiomaDaInstancia()].erros;
   let r: Response;
   try {
@@ -175,7 +180,11 @@ export async function consultarVideo(request: Request, id: string): Promise<Resp
 export async function baixarVideo(request: Request, id: string, indice: string | null): Promise<Response> {
   const achado = await jobDaChave(request, id);
   if ('erro' in achado) return achado.erro;
-  const { job } = achado;
+  return baixarJob(achado.job, indice, request.signal);
+}
+
+/** O mesmo, para quem já achou o job. `sinal` = o cliente saiu: cancela o download no provedor. */
+export async function baixarJob(job: Job, indice: string | null, sinal?: AbortSignal): Promise<Response> {
   const t = textosDoProxy[await idiomaDaInstancia()].erros;
   const n = indice === null ? 0 : Number(indice);
   if (!Number.isInteger(n) || n < 0 || n > INDICE_MAXIMO) return respostaDeErro(ENDPOINT, 400, t.videoNaoEncontrado, { codigo: 'indice_invalido' });
@@ -184,7 +193,7 @@ export async function baixarVideo(request: Request, id: string, indice: string |
   url.search = `?index=${n}`;
   let r: Response;
   try {
-    r = await chamarProvedor(job, url, PRAZO_DO_DOWNLOAD_MS, request.signal);
+    r = await chamarProvedor(job, url, PRAZO_DO_DOWNLOAD_MS, sinal);
   } catch (e) {
     log.warn({ job: job.id, erro: (e as Error).message }, 'download do vídeo falhou');
     return respostaDeErro(ENDPOINT, 502, t.videoSemResposta(0), { codigo: 'video_sem_resposta' });
