@@ -243,6 +243,10 @@ new version comes up first as a bridge with the same name and leaves after the s
 
 **Update** (one command, from your computer):
 
+On Windows, `powershell -ExecutionPolicy Bypass -File deploy\publicar.ps1` refuses uncommitted changes, pushes and runs
+the deploy on the server (`-Ensaio` only checks). It reads `servidor=user@host` and `chave=C:\path\to\key` from
+`%USERPROFILE%\.publicar-servidor`. Or by hand:
+
 ```bash
 ssh -p <port> <user>@<host> "bash /srv/gabriel-router/scripts/deploy.sh"
 ```
