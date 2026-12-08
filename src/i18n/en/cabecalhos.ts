@@ -16,6 +16,21 @@ export const cabecalhos = {
     titulo: 'Route simulator',
     descricao: 'Chat through the real router, with the key you pick, and see which account answered, the tokens and the cost.',
   },
+  buscaDeTeste: {
+    sobretitulo: 'Operations',
+    titulo: 'Route simulator',
+    descricao: 'Search the web through the real router, with the key you pick, and see the sources the provider returned.',
+  },
+  imagemDeTeste: {
+    sobretitulo: 'Operations',
+    titulo: 'Route simulator',
+    descricao: 'Generate an image through the real router, with the key you pick, and see the result.',
+  },
+  videoDeTeste: {
+    sobretitulo: 'Operations',
+    titulo: 'Route simulator',
+    descricao: 'Create a video through the real router, follow the progress and see the finished file.',
+  },
   saude: {
     sobretitulo: 'Health',
     titulo: 'Account health',

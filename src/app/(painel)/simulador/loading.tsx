@@ -19,6 +19,18 @@ export default async function CarregandoSimulador() {
       <Icone nome="message" />
       {t.abas.conversa}
     </>,
+    <>
+      <Icone nome="search" />
+      {t.abas.busca}
+    </>,
+    <>
+      <Icone nome="image" />
+      {t.abas.imagem}
+    </>,
+    <>
+      <Icone nome="play" />
+      {t.abas.video}
+    </>,
   ];
   return (
     <TelaCarregando>
@@ -38,6 +50,27 @@ export default async function CarregandoSimulador() {
               <EsqueletoDeCabecalho {...cabecalhos.conversaDeTeste} />
               <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={abas} ativa={1} />
               {esqueletos.conversa}
+            </>
+          ),
+          busca: (
+            <>
+              <EsqueletoDeCabecalho {...cabecalhos.buscaDeTeste} />
+              <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={abas} ativa={2} />
+              {esqueletos.busca}
+            </>
+          ),
+          imagem: (
+            <>
+              <EsqueletoDeCabecalho {...cabecalhos.imagemDeTeste} />
+              <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={abas} ativa={3} />
+              {esqueletos.imagem}
+            </>
+          ),
+          video: (
+            <>
+              <EsqueletoDeCabecalho {...cabecalhos.videoDeTeste} />
+              <EsqueletoDeAbas rotulo={t.abas.rotulo} abas={abas} ativa={4} />
+              {esqueletos.video}
             </>
           ),
         }}

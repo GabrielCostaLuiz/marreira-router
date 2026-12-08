@@ -1,10 +1,12 @@
 // Registro das requisições em LOTE: a resposta ao cliente nunca espera o banco. A cada 1 s (ou 100 itens) grava
-// RequestLog + RequestAttempt e soma o UsageDaily (upsert com incremento, atômico no Postgres).
+// RequestLog + RequestAttempt e soma o UsageDaily e o StatsDaily (upsert com incremento, atômico no Postgres).
 import { randomUUID } from 'node:crypto';
 import type { CompressaoDoPedido } from '@/engine/esquemas';
 import type { PassoDoRastro } from '@/engine/tipos';
 import { Prisma } from '@/generated/prisma/client';
+import { faixaDe, histogramaVazio } from '@/lib/histograma';
 import { logDaArea } from '@/lib/log';
+import { ehBloqueioDaPolitica } from '@/lib/rotulos';
 import { aceitoPeloBanco, db } from '@/server/db';
 import { unicoNoProcesso } from '@/server/unico';
 import { inicioDoDiaEDoMes } from './chave';
@@ -123,7 +125,119 @@ async function gravarFila(): Promise<void> {
 /** A economia que aconteceu: `observar` mede e não economiza. */
 const economizado = (r: Registro) => (r.compressao?.modo === 'aplicar' && r.compressao.tokens ? { tokens: r.compressao.tokens, usd: r.compressao.usd } : null);
 
-/** RequestLog + RequestAttempt + a soma no UsageDaily dos registros dados, para UMA transação. */
+/** Uma linha do resumo diário (`StatsDaily`) ainda em memória: o que o lote soma nela. */
+export type LinhaDoResumo = {
+  dia: string;
+  chaveId: string;
+  contaId: string;
+  modelo: string;
+  rota: string;
+  pedidos: number;
+  ok: number;
+  bloqueados: number;
+  desvios: number;
+  falhasDeTentativa: number;
+  entrada: number;
+  saida: number;
+  cache: number;
+  escritaDeCache: number;
+  poupados: number;
+  custoUsd: number;
+  equivalenteUsd: number;
+  poupadosUsd: number;
+  latenciaSomaMs: number;
+  latencia: number[];
+  primeiroTokenSomaMs: number;
+  primeiroTokenN: number;
+};
+
+/**
+ * O que o lote soma no resumo diário, uma linha por (dia, chave, conta, modelo, rota). Entra TODO pedido, servido ou não
+ * (conta e modelo ''), e cada tentativa com falha vira uma linha da conta tentada, só com `falhasDeTentativa`: é o que
+ * dá ao provedor a taxa de falha dele, e não só a dos pedidos que ele acabou servindo. A classificação é a da Visão geral:
+ * 2xx é sucesso, bloqueio da política sai da taxa, e o resto é falha (`pedidos - ok - bloqueados`).
+ */
+export function resumoDoLote(lote: readonly Registro[]): LinhaDoResumo[] {
+  const linhas = new Map<string, LinhaDoResumo>();
+  const linhaDe = (dia: string, chaveId: string, contaId: string, modelo: string, rota: string): LinhaDoResumo => {
+    const chave = JSON.stringify([dia, chaveId, contaId, modelo, rota]);
+    let linha = linhas.get(chave);
+    if (!linha) {
+      linha = {
+        dia, chaveId, contaId, modelo, rota,
+        pedidos: 0, ok: 0, bloqueados: 0, desvios: 0, falhasDeTentativa: 0,
+        entrada: 0, saida: 0, cache: 0, escritaDeCache: 0, poupados: 0,
+        custoUsd: 0, equivalenteUsd: 0, poupadosUsd: 0,
+        latenciaSomaMs: 0, latencia: histogramaVazio(), primeiroTokenSomaMs: 0, primeiroTokenN: 0,
+      };
+      linhas.set(chave, linha);
+    }
+    return linha;
+  };
+  for (const r of lote) {
+    const dia = inicioDoDiaEDoMes(r.em.getTime(), r.fuso).dia;
+    const chaveId = r.chaveId ?? '';
+    const conta = r.contaServidaId ?? '';
+    const l = linhaDe(dia, chaveId, conta, conta ? (r.modeloServido ?? '') : '', r.endpoint);
+    const sucesso = r.status >= 200 && r.status < 300;
+    l.pedidos++;
+    if (sucesso) l.ok++;
+    if (ehBloqueioDaPolitica(r.motivoDoBloqueio)) l.bloqueados++;
+    if (sucesso && r.tentativas.some((t) => t.resultado === 'failed')) l.desvios++;
+    l.entrada += r.uso?.entrada ?? 0;
+    l.saida += r.uso?.saida ?? 0;
+    l.cache += r.uso?.cache ?? 0;
+    l.escritaDeCache += r.uso?.escritaDeCache ?? 0;
+    const poupou = economizado(r);
+    l.poupados += poupou?.tokens ?? 0;
+    l.poupadosUsd += poupou?.usd ?? 0;
+    l.custoUsd += r.custoUsd ?? 0;
+    l.equivalenteUsd += r.equivalenteUsd ?? 0;
+    l.latenciaSomaMs += r.latenciaMs;
+    l.latencia[faixaDe(r.latenciaMs)]!++;
+    if (r.primeiroTokenMs !== null) {
+      l.primeiroTokenSomaMs += r.primeiroTokenMs;
+      l.primeiroTokenN++;
+    }
+    for (const t of r.tentativas) if (t.resultado === 'failed') linhaDe(dia, chaveId, t.contaId, t.modelo, r.endpoint).falhasDeTentativa++;
+  }
+  // Sempre na mesma ordem: dois processos gravando o mesmo dia travam as linhas em sequência, sem esperar um pelo outro.
+  return [...linhas.values()].sort((a, b) => (JSON.stringify([a.dia, a.chaveId, a.contaId, a.modelo, a.rota]) < JSON.stringify([b.dia, b.chaveId, b.contaId, b.modelo, b.rota]) ? -1 : 1));
+}
+
+/** Soma uma linha no `StatsDaily` (upsert com incremento, atômico no Postgres). O provedor vem da conta, na hora de gravar. */
+function somarNoResumo(l: LinhaDoResumo) {
+  return db().$executeRaw`
+    INSERT INTO "StatsDaily" ("day", "keyId", "accountId", "model", "endpoint", "providerId", "exato", "requests", "ok", "blocked", "fallbacks", "attemptFailures",
+                              "inputTokens", "outputTokens", "cachedTokens", "cacheWriteTokens", "savedTokens", "costUsd", "equivUsd", "savedEquivUsd",
+                              "latencySumMs", "latencyHist", "ttftSumMs", "ttftCount")
+    VALUES (${new Date(`${l.dia}T00:00:00Z`)}::date, ${l.chaveId}, ${l.contaId}, ${l.modelo}, ${l.rota},
+            coalesce((SELECT "providerId" FROM "Account" WHERE id = ${l.contaId}), ''), true,
+            ${l.pedidos}, ${l.ok}, ${l.bloqueados}, ${l.desvios}, ${l.falhasDeTentativa},
+            ${BigInt(l.entrada)}, ${BigInt(l.saida)}, ${BigInt(l.cache)}, ${BigInt(l.escritaDeCache)}, ${BigInt(l.poupados)},
+            ${l.custoUsd}, ${l.equivalenteUsd}, ${l.poupadosUsd},
+            ${BigInt(l.latenciaSomaMs)}, ${l.latencia}::int[], ${BigInt(l.primeiroTokenSomaMs)}, ${l.primeiroTokenN})
+    ON CONFLICT ("day", "keyId", "accountId", "model", "endpoint") DO UPDATE SET
+      "requests" = "StatsDaily"."requests" + EXCLUDED."requests",
+      "ok" = "StatsDaily"."ok" + EXCLUDED."ok",
+      "blocked" = "StatsDaily"."blocked" + EXCLUDED."blocked",
+      "fallbacks" = "StatsDaily"."fallbacks" + EXCLUDED."fallbacks",
+      "attemptFailures" = "StatsDaily"."attemptFailures" + EXCLUDED."attemptFailures",
+      "inputTokens" = "StatsDaily"."inputTokens" + EXCLUDED."inputTokens",
+      "outputTokens" = "StatsDaily"."outputTokens" + EXCLUDED."outputTokens",
+      "cachedTokens" = "StatsDaily"."cachedTokens" + EXCLUDED."cachedTokens",
+      "cacheWriteTokens" = "StatsDaily"."cacheWriteTokens" + EXCLUDED."cacheWriteTokens",
+      "savedTokens" = "StatsDaily"."savedTokens" + EXCLUDED."savedTokens",
+      "costUsd" = "StatsDaily"."costUsd" + EXCLUDED."costUsd",
+      "equivUsd" = "StatsDaily"."equivUsd" + EXCLUDED."equivUsd",
+      "savedEquivUsd" = "StatsDaily"."savedEquivUsd" + EXCLUDED."savedEquivUsd",
+      "latencySumMs" = "StatsDaily"."latencySumMs" + EXCLUDED."latencySumMs",
+      "latencyHist" = ARRAY(SELECT coalesce(a, 0) + coalesce(b, 0) FROM unnest("StatsDaily"."latencyHist", EXCLUDED."latencyHist") WITH ORDINALITY AS t(a, b, i) ORDER BY i),
+      "ttftSumMs" = "StatsDaily"."ttftSumMs" + EXCLUDED."ttftSumMs",
+      "ttftCount" = "StatsDaily"."ttftCount" + EXCLUDED."ttftCount"`;
+}
+
+/** RequestLog + RequestAttempt + a soma no UsageDaily e no StatsDaily dos registros dados, para UMA transação. */
 function operacoes(lote: Registro[]) {
   return [
     db().requestLog.createMany({
@@ -193,6 +307,7 @@ function operacoes(lote: Registro[]) {
             "savedTokens" = "UsageDaily"."savedTokens" + EXCLUDED."savedTokens",
             "savedEquivUsd" = "UsageDaily"."savedEquivUsd" + EXCLUDED."savedEquivUsd"`;
       }),
+    ...resumoDoLote(lote).map(somarNoResumo),
   ];
 }
 

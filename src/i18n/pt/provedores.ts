@@ -34,6 +34,7 @@ export const provedores = {
     /** `id` é o prefixo do provedor (só letras minúsculas, números e hífen). */
     comoChamar: (id: string) => `Chame \`${id}/<modelo>\` para a estratégia escolher, ou \`${id}/<modelo>@<apelido>\` para fixar uma conta, se a chave permitir.`,
     endereco: 'Endereço',
+    servicos: (lista: string) => `Serviços da API: ${lista}.`,
     voltar: 'Provedores',
     avisoDaAssinatura: 'Assinatura fora do app oficial',
     atencao: 'Atenção',
@@ -43,6 +44,14 @@ export const provedores = {
       resumo: (contas: string) => `${contas}. A prioridade vale para a estratégia Prioridade e como desempate nas outras.`,
       vazioTitulo: 'Nenhuma conta',
       vazioTexto: 'Sem conta, o provedor não atende. Adicione a primeira para ele entrar na rota.',
+    },
+    /** O cartão de estatísticas do provedor: o que ele processou no período escolhido. */
+    estatisticas: {
+      titulo: 'Estatísticas',
+      /** `provedor` é o nome do provedor e `periodo`, o `nome` do período ("nos últimos 30 dias"). */
+      texto: (provedor: string, periodo: string) => `O que ${provedor} processou ${periodo}.`,
+      porConta: 'Por conta',
+      porModelo: 'Por modelo',
     },
   },
 

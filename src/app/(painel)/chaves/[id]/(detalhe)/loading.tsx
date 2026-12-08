@@ -4,6 +4,7 @@ import { EsqueletoDeBotao, EsqueletoDeCabecalho, EsqueletoDeLeituras, EsqueletoD
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
 import { textosDasChaves } from '@/i18n/chaves';
 import { textosDe } from '@/i18n/servidor';
+import { EsqueletoDoCartaoDeUso } from './uso';
 
 function ParesEmOsso({ rotulos }: { rotulos: string[] }) {
   return (
@@ -37,6 +38,7 @@ export default async function CarregandoChave() {
         }
       />
       <EsqueletoDeLeituras leituras={[{ rotulo: leituras.requisicoes, meta: false }, { rotulo: leituras.tokens }, { rotulo: leituras.gasto }, { rotulo: leituras.ultimoUso }]} />
+      <EsqueletoDoCartaoDeUso />
       <div className="grid-main-side">
         <div className="stack-6">
           <section className="card">

@@ -20,6 +20,21 @@ export const cabecalhos = {
     titulo: 'Simulador de rota',
     descricao: 'Converse pelo roteador de verdade, com a chave escolhida, e veja qual conta respondeu, os tokens e o custo.',
   },
+  buscaDeTeste: {
+    sobretitulo: 'Operação',
+    titulo: 'Simulador de rota',
+    descricao: 'Busque na web pelo roteador de verdade, com a chave escolhida, e veja as fontes que o provedor devolveu.',
+  },
+  imagemDeTeste: {
+    sobretitulo: 'Operação',
+    titulo: 'Simulador de rota',
+    descricao: 'Gere uma imagem pelo roteador de verdade, com a chave escolhida, e veja o resultado.',
+  },
+  videoDeTeste: {
+    sobretitulo: 'Operação',
+    titulo: 'Simulador de rota',
+    descricao: 'Crie um vídeo pelo roteador de verdade, acompanhe o andamento e veja o arquivo pronto.',
+  },
   saude: {
     sobretitulo: 'Saúde',
     titulo: 'Saúde das contas',

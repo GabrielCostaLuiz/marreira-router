@@ -11,6 +11,30 @@ usuário ou operador enxergue não precisam de linha.
 ## [Não publicado]
 
 ### Adicionado
+- **Abas Busca, Imagem e Vídeo no Simulador**: mande uma consulta, uma descrição de imagem ou de vídeo pelo roteador de
+  verdade, com a chave escolhida, e veja as fontes, a figura ou o vídeo (ele acompanha o job sozinho e toca o arquivo quando
+  fica pronto), além da conta que serviu e o tempo. Gastam do orçamento da chave e aparecem em Requisições.
+- **Geração de vídeo** (OpenRouter: Veo, Sora, Seedance): `POST /v1/videos/generations` cria o job, `GET /v1/videos/{id}` o
+  acompanha e `GET /v1/videos/{id}/content` baixa o arquivo. O id e os endereços são do roteador, só a chave que criou o
+  vídeo o enxerga, e a chave da conta nunca vai ao cliente. Os vídeos ficam guardados por 30 dias. Tabela nova `VideoJob`
+  (migração aditiva).
+- **Busca na web**: `POST /v1/search` (corpo com `query`), pelo provedor que busca: Z.ai GLM (API de busca própria), Gemini,
+  Antigravity, Perplexity e xAI (uma conversa com busca embutida). Passa pelo mesmo escopo da chave, rodízio, failover e
+  registro de tudo; `glm/search` ou `@conta` escolhem o provedor, e chave com lista de modelos também busca.
+- **Uso no tempo na página de cada chave**: as mesmas leituras (requisições, sucesso, p95, tokens, custo), o gráfico de
+  cada uma e as tabelas por modelo e por rota, no período escolhido.
+- **Tráfego por rota** na tela Endpoint: requisições, taxa de sucesso, falhas, tokens, custo e latência p95 de cada rota
+  da API (`/v1/chat/completions`, `/v1/messages`, `/v1/audio/speech`…), com os mesmos botões de período.
+- **Cartão de estatísticas em cada provedor** (por exemplo `/provedores/gcli`): requisições, taxa de falha (tentativas
+  com falha ÷ tentativas, contada na conta que falhou, e não só na que acabou servindo), tokens, custo variável e latência
+  p95, com o gráfico de cada um no tempo e a variação contra o período anterior, mais as tabelas por conta e por modelo.
+  Tem os mesmos botões de período da Visão geral, então mostra o que o provedor processou da última hora até todo o
+  histórico.
+- Períodos de **30 dias**, **90 dias** e **Tudo** na Visão geral, ao lado de 1 h, 24 h e 7 dias. Eles leem um resumo diário
+  novo (sucesso, falhas, tokens, custo e latência por dia, chave, conta, modelo e rota) que a retenção do registro nunca
+  apaga, então "Tudo" é tudo mesmo. Nos períodos longos o p95 é aproximado (a latência fica agrupada em faixas) e o primeiro
+  token é média; dias cujo registro detalhado já tinha sido apagado só têm pedidos, tokens e custo, e a tela diz desde que
+  dia sucesso e latência são medidos.
 - Teto de pedidos simultâneos por conta (**Editar conta → Pedidos simultâneos**, `0` = sem limite). A conta no teto sai
   da rota e o pedido vai para outra conta; sem outra, o cliente recebe `429 conta_ocupada` com `Retry-After`. A vaga
   fica presa até o fim da resposta, inclusive no stream. Serve para assinatura: um teto baixo evita o padrão de uso
@@ -18,6 +42,13 @@ usuário ou operador enxergue não precisam de linha.
 
 ### Alterado
 - O aviso de risco dos provedores de assinatura agora aponta para o teto e para a chave de API como opção de menor risco.
+
+### Corrigido
+- Conectar conta com chave de API (OpenRouter, Z.AI GLM, Qwen, DeepSeek…) falhava com "pedidos simultâneos: obrigatório": o
+  diálogo de conectar não mandava o teto de pedidos simultâneos, que virou obrigatório com o teto por conta. Agora ele nasce
+  em `0` (sem limite), e um teste confere o que o diálogo envia contra o esquema do servidor.
+- **Testar conta** num provedor sem modelo ligado (o OpenRouter nasce assim) não para mais em "Sem modelo para testar": usa um
+  da lista ao vivo da conta, um grátis (`:free`) primeiro, e, se a chave for recusada, diz isso.
 
 ## [0.1.0] - 2026-12-01
 

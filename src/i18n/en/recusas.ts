@@ -114,6 +114,7 @@ export const recusas = {
 
   // ── src/server/painel/testar-conta.ts ──
   testeContaSumiu: { titulo: 'Account not found', mensagem: 'The account no longer exists.' },
+  testeListaFalhou: { titulo: 'Could not pick a model', mensagem: (p) => `The provider has no model turned on and its list did not load: ${p.motivo}. Check the key, or turn a model on in "Served models".` },
   testeSemModelo: { titulo: 'No model to test', mensagem: 'This provider has no model to test. Turn a model on in "Served models".' },
   testeContaForaDaFoto: { titulo: 'Account not found', mensagem: 'The account is not in the router snapshot yet. Try again in a few seconds.' },
   testeSemSondaGratis: { titulo: 'No free test', mensagem: 'This provider has no test that does not spend credit yet. Use the account in a request to check it.' },

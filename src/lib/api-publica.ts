@@ -20,6 +20,8 @@ export const ENDPOINTS_ROTEADOS = [
   '/v1/images/generations',
   '/v1/audio/speech',
   '/v1/audio/transcriptions',
+  '/v1/search',
+  '/v1/videos/generations',
   '/v1beta/models:generateContent',
   '/v1/elevenlabs',
 ] as const;
@@ -27,7 +29,7 @@ export const ENDPOINTS_ROTEADOS = [
 /** `todos`: a rota aceita qualquer método (a passagem nativa repassa o que o cliente mandar). */
 type Estrutura = { metodo: 'GET' | 'POST' | 'todos'; caminho: string; arquivo: string };
 
-/** `{modelo}` e `{caminho}` são lacunas: o nome que aparece entre chaves é do dicionário (`lacunas`). */
+/** `{modelo}`, `{caminho}` e `{id}` são lacunas: o nome que aparece entre chaves é do dicionário (`lacunas`). */
 const ROTAS: Record<keyof TextosDaApi['rotas'], Estrutura> = {
   chat: { metodo: 'POST', caminho: '/v1/chat/completions', arquivo: 'v1/chat/completions' },
   responses: { metodo: 'POST', caminho: '/v1/responses', arquivo: 'v1/responses' },
@@ -37,6 +39,10 @@ const ROTAS: Record<keyof TextosDaApi['rotas'], Estrutura> = {
   imagens: { metodo: 'POST', caminho: '/v1/images/generations', arquivo: 'v1/images/generations' },
   fala: { metodo: 'POST', caminho: '/v1/audio/speech', arquivo: 'v1/audio/speech' },
   transcricao: { metodo: 'POST', caminho: '/v1/audio/transcriptions', arquivo: 'v1/audio/transcriptions' },
+  busca: { metodo: 'POST', caminho: '/v1/search', arquivo: 'v1/search' },
+  video: { metodo: 'POST', caminho: '/v1/videos/generations', arquivo: 'v1/videos/generations' },
+  videoStatus: { metodo: 'GET', caminho: '/v1/videos/{id}', arquivo: 'v1/videos/[id]' },
+  videoArquivo: { metodo: 'GET', caminho: '/v1/videos/{id}/content', arquivo: 'v1/videos/[id]/content' },
   gemini: { metodo: 'POST', caminho: '/v1beta/models/{modelo}:generateContent', arquivo: 'v1beta/models/[...caminho]' },
   elevenlabs: { metodo: 'todos', caminho: '/v1/elevenlabs/{caminho}', arquivo: 'v1/elevenlabs/[...caminho]' },
   modelos: { metodo: 'GET', caminho: '/v1/models', arquivo: 'v1/models' },
@@ -65,7 +71,7 @@ export function rotasDaApi(idioma: Idioma): RotaDaApi[] {
   const t = textosDaApi[idioma];
   return (Object.keys(ROTAS) as Array<keyof typeof ROTAS>).map((id) => {
     const { metodo, caminho, arquivo } = ROTAS[id];
-    return { metodo: metodo === 'todos' ? t.todosOsMetodos : metodo, caminho: caminho.replace('{modelo}', `{${t.lacunas.modelo}}`).replace('{caminho}', `{${t.lacunas.caminho}}`), ...t.rotas[id], arquivo };
+    return { metodo: metodo === 'todos' ? t.todosOsMetodos : metodo, caminho: caminho.replace('{modelo}', `{${t.lacunas.modelo}}`).replace('{caminho}', `{${t.lacunas.caminho}}`).replace('{id}', `{${t.lacunas.id}}`), ...t.rotas[id], arquivo };
   });
 }
 

@@ -110,7 +110,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await descarregarRegistros();
   await estadoVivo().descarregar();
-  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "QuotaWindow", "Account", "Provider", "ApiKey", "Model", "Rule", "Settings", "AuditLog" RESTART IDENTITY CASCADE');
+  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "StatsDaily", "QuotaWindow", "Account", "Provider", "ApiKey", "Model", "Rule", "Settings", "AuditLog" RESTART IDENTITY CASCADE');
   await db().settings.create({ data: { id: 1, data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 } } } });
   await db().provider.create({ data: { id: 'el', upstreamId: 'elevenlabs', name: 'ElevenLabs', kind: 'apikey', strategy: 'priority', models: ['eleven_v4'] } });
   await criarConta('voz', 'xi-chave-boa', 1);

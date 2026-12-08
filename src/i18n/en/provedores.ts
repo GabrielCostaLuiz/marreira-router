@@ -23,6 +23,7 @@ export const provedores = {
     prefixo: (id) => `prefix ${id}/`,
     comoChamar: (id) => `Call \`${id}/<model>\` to let the strategy choose, or \`${id}/<model>@<alias>\` to pin an account, if the key allows it.`,
     endereco: 'Base URL',
+    servicos: (lista) => `API services: ${lista}.`,
     voltar: 'Providers',
     avisoDaAssinatura: 'Subscription outside the official app',
     atencao: 'Warning',
@@ -31,6 +32,12 @@ export const provedores = {
       resumo: (contas) => `${contas}. Priority applies to the Priority strategy and breaks ties in the others.`,
       vazioTitulo: 'No accounts',
       vazioTexto: 'Without an account the provider serves nothing. Add the first one to bring it into routing.',
+    },
+    estatisticas: {
+      titulo: 'Statistics',
+      texto: (provedor, periodo) => `What ${provedor} processed ${periodo}.`,
+      porConta: 'By account',
+      porModelo: 'By model',
     },
   },
 

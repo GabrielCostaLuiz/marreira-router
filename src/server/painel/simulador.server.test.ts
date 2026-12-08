@@ -33,7 +33,7 @@ async function novaChave(nome: string, extra: object = {}) {
 
 beforeAll(async () => {
   await db().$executeRawUnsafe(
-    'TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "PoolMember", "Pool", "ComboStage", "Combo", "Rule", "QuotaWindow", "Account", "Provider", "ApiKey", "Model", "VirtualModel", "DataKey", "Settings" RESTART IDENTITY CASCADE',
+    'TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "StatsDaily", "PoolMember", "Pool", "ComboStage", "Combo", "Rule", "QuotaWindow", "Account", "Provider", "ApiKey", "Model", "VirtualModel", "DataKey", "Settings" RESTART IDENTITY CASCADE',
   );
   await db().provider.create({ data: { id: 'fa', upstreamId: 'openai', name: 'Falso A', kind: 'apikey', strategy: 'priority', models: ['modelo-a'] } });
   await db().provider.create({ data: { id: 'fb', upstreamId: 'claude', name: 'Falso B', kind: 'oauth', strategy: 'priority', models: ['modelo-a'] } });

@@ -35,6 +35,11 @@ export const proxy = {
     audioGrande: (mb) => `The file is over ${mb} MB, the cap for transcription.`,
     corpoInvalido: 'The request body must be a JSON object.',
     transcricaoInvalida: 'Transcription comes as multipart/form-data: the audio in the "file" field and the model in "model".',
+    consultaAusente: 'Search needs the text in the "query" field.',
+    promptAusente: 'Video needs the description in the "prompt" field and the model with the provider in front, like openrouter/google/veo-3.1.',
+    videoNaoEncontrado: 'Video not found for this key.',
+    videoSemResposta: (status: number) => `The provider answered ${status} when the video was queried.`,
+    videoNaoGuardado: (jobDoProvedor: string) => `The provider accepted the video (${jobDoProvedor}), but the router could not store it. Do not retry: the video is already being generated and billed to the account.`,
     diagnosticoDesligado: (chave) => `The key "${chave}" does not have diagnostics on (X-MR-Dry-Run and X-MR-Explain). Turn it on in API keys → Security.`,
     limite: (chave, limite) => `The key "${chave}" reached its ${limite}.`,
     limites: {

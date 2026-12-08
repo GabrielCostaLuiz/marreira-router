@@ -15,7 +15,7 @@ import { estadoVivo } from '@/server/estado';
 import { estrategiaDoBanco, estrategiaParaOBanco, invalidarFoto, obterFoto } from '@/server/foto';
 import { esquecerChaves } from '@/server/proxy/chave';
 import { esquecerCredencial } from '@/server/proxy/credenciais';
-import { motivoDoDestino, problemaNaFormaDoDestino, problemaNoDestino } from '@/upstream';
+import { motivoDoDestino, problemaNaFormaDoDestino, problemaNoDestino, servicosDoProvedor } from '@/upstream';
 import { catalogoDeProvedores, itemDoCatalogo, servicoDoModelo, type ItemDoCatalogo, type TipoDoProvedor } from '@/upstream/catalogo';
 import { Recusa, type Ator } from './acao';
 import { resetsNoPainel } from './resets';
@@ -564,6 +564,8 @@ export async function detalheDoProvedor(id: string, agora = Date.now()) {
     autoRoute: p.autoRoute,
     timeoutS: p.timeoutS,
     retries: p.retries,
+    /** O que o provedor faz além de conversar e que o roteador atende (busca, imagem, fala…): a linha do cabeçalho. */
+    servicos: servicosDoProvedor(p.upstreamId),
     /** Null = provedor só de mídia: o compressor não entra. */
     compressao: item?.soMidia ? null : compressaoDe(p.config),
     compressaoDaInstancia: (await obterFoto()).configuracao.compressao,

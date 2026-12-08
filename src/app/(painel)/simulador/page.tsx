@@ -6,10 +6,11 @@ import { CorpoDaTroca, LinkDaTroca, TrocaNaUrl } from '@/components/troca-na-url
 import { Rastro } from '@/components/rastro';
 import { seloDoProvedor } from '@/lib/selos';
 import { argumentoDeShell } from '@/lib/shell';
-import { linkPublico, urlDaConversaDeTeste, urlDoSimulador } from '@/lib/url';
+import { linkPublico, urlDaAbaDeMidia, urlDaConversaDeTeste, urlDoSimulador } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
+import { provedoresDeBusca } from '@/server/painel/teste-de-midia';
 import { CLIENTES_DE_EXEMPLO, dadosDoSimulador, simulacaoDaUrl, simularRota, type ResultadoDaSimulacao, type Simulacao } from '@/server/painel/simulador';
 import { textosDosCabecalhos } from '@/i18n/cabecalhos';
 import { textosDoSimulador } from '@/i18n/simulador';
@@ -17,6 +18,7 @@ import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
 import { ConversaDeTeste } from './conversa';
 import { esqueletosDoSimulador } from './esqueletos';
 import { FormularioDoSimulador } from './formulario';
+import { BuscaDeTeste, ImagemDeTeste, VideoDeTeste } from './midia';
 import { tituloDaTela } from '../titulo';
 
 export const generateMetadata = tituloDaTela('simulator');
@@ -157,6 +159,9 @@ async function Resultado({ r, s, podeConversar }: { r: ResultadoDaSimulacao; s: 
   );
 }
 
+/** As abas que vão ao provedor de verdade (a conversa e os testes de mídia): só para quem opera contas. */
+const ABAS_DE_TESTE = ['conversa', 'busca', 'imagem', 'video'] as const;
+
 export default async function Simulador({ searchParams }: Props) {
   const [cabecalhos, t] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDoSimulador)]);
   const usuario = await exigirPermissao('painel.ver');
@@ -165,17 +170,20 @@ export default async function Simulador({ searchParams }: Props) {
   const dados = await dadosDoSimulador();
   // A conversa vai ao provedor e gasta do orçamento da chave: só para quem opera contas.
   const podeConversar = pode(usuario.papel, 'contas.operar');
-  const aba = params.aba === 'conversa' && podeConversar ? 'conversa' : 'rota';
+  const aba = podeConversar ? (ABAS_DE_TESTE.find((a) => a === params.aba) ?? 'rota') : 'rota';
   const daUrl = simulacaoDaUrl(params);
   const s = daUrl ?? dados.padrao;
   const resultado = aba === 'rota' && s ? await simularRota(s, agora) : null;
   const ativas = dados.chaves.filter((k) => k.status === 'active').map((k) => ({ id: k.id, nome: k.name }));
   const umParam = (k: string) => (typeof params[k] === 'string' ? (params[k] as string) : '');
   const chaveDaConversa = ativas.find((k) => k.id === umParam('chave'))?.id ?? ativas[0]?.id ?? '';
+  const provedoresDaBusca = aba === 'busca' ? await provedoresDeBusca() : [];
 
   return (
     <div className="stack-6">
-      <CabecalhoDaPagina {...(aba === 'conversa' ? cabecalhos.conversaDeTeste : cabecalhos.simulador)} />
+      <CabecalhoDaPagina
+        {...(aba === 'conversa' ? cabecalhos.conversaDeTeste : aba === 'busca' ? cabecalhos.buscaDeTeste : aba === 'imagem' ? cabecalhos.imagemDeTeste : aba === 'video' ? cabecalhos.videoDeTeste : cabecalhos.simulador)}
+      />
       <TrocaNaUrl ativo={aba}>
         {podeConversar ? (
           <nav className="tabs" aria-label={t.abas.rotulo}>
@@ -187,11 +195,29 @@ export default async function Simulador({ searchParams }: Props) {
               <Icone nome="message" />
               {t.abas.conversa}
             </LinkDaTroca>
+            <LinkDaTroca alvo="busca" className="tab" href={urlDaAbaDeMidia('busca')}>
+              <Icone nome="search" />
+              {t.abas.busca}
+            </LinkDaTroca>
+            <LinkDaTroca alvo="imagem" className="tab" href={urlDaAbaDeMidia('imagem')}>
+              <Icone nome="image" />
+              {t.abas.imagem}
+            </LinkDaTroca>
+            <LinkDaTroca alvo="video" className="tab" href={urlDaAbaDeMidia('video')}>
+              <Icone nome="play" />
+              {t.abas.video}
+            </LinkDaTroca>
           </nav>
         ) : null}
         <CorpoDaTroca esqueletos={esqueletosDoSimulador(t)}>
           {aba === 'conversa' ? (
             <ConversaDeTeste chaves={ativas} sugestoes={dados.sugestoes} inicial={{ chave: chaveDaConversa, modelo: umParam('modelo') || (s?.modelo ?? '') }} />
+          ) : aba === 'busca' ? (
+            <BuscaDeTeste chaves={ativas} provedores={provedoresDaBusca} inicial={{ chave: chaveDaConversa }} />
+          ) : aba === 'imagem' ? (
+            <ImagemDeTeste chaves={ativas} inicial={{ chave: chaveDaConversa }} />
+          ) : aba === 'video' ? (
+            <VideoDeTeste chaves={ativas} inicial={{ chave: chaveDaConversa }} />
           ) : (
           <div className="sim-grid">
             <FormularioDoSimulador

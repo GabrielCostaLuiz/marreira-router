@@ -75,6 +75,12 @@ export const chaves = {
       nenhuma: 'No account in reach: every request with this key is refused.',
       modelos: 'Models',
     },
+    uso: {
+      titulo: 'Usage over time',
+      texto: (chave, periodo) => `What ${chave} used ${periodo}.`,
+      porModelo: 'By model',
+      porRota: 'By route',
+    },
     recentes: {
       titulo: 'Latest requests with this key',
       abrir: 'Open log',

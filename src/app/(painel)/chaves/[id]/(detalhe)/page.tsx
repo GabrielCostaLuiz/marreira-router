@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { BlocoDeCodigo } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { CabecalhoDaPagina, Cartao, Estado, Lampada, Leitura, Leituras, Medidor, Selo, SeloDeStatus, Vazio } from '@/components/pecas';
+import { periodoDaUrl } from '@/lib/periodos';
 import { seloDoProvedor } from '@/lib/selos';
 import { linkPublico, urlDasRequisicoes } from '@/lib/url';
 import { pode } from '@/server/auth/papeis';
@@ -17,15 +18,19 @@ import { textosDaCompressao } from '@/i18n/compressao';
 import { formatoDoPedido, rotulosDoPedido, textosDe } from '@/i18n/servidor';
 import { BotoesDaChave } from '../../acoes-da-chave';
 import { rotuloDosModelos } from '../../rotulos';
+import { CartaoDeUso } from './uso';
 import { tituloDoCabecalho } from '../../../titulo';
 
 export const generateMetadata = tituloDoCabecalho('chave');
 
-export default async function DetalheDaChave({ params }: { params: Promise<{ id: string }> }) {
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function DetalheDaChave({ params, searchParams }: Props) {
   const [cabecalhos, t, c, economia, formato, { ESTADO_DA_CONTA, motivoLegivel }] = await Promise.all([textosDe(textosDosCabecalhos), textosDe(textosDasChaves), textosDe(textosComuns), textosDe(textosDaCompressao), formatoDoPedido(), rotulosDoPedido()]);
   const { daqui, dinheiro, duracao, ha, noFuso, num, plural, tokens } = formato;
   const usuario = await exigirPermissao('painel.ver');
   const agora = agoraDaRequisicao();
+  const periodo = periodoDaUrl((await searchParams).periodo);
   const detalhe = await detalheDaChave((await params).id, agora, { comRequisicoes: pode(usuario.papel, 'requisicoes.ver') });
   if (!detalhe) notFound();
   const { chave: k, alcance, recentes } = detalhe;
@@ -68,6 +73,7 @@ export default async function DetalheDaChave({ params }: { params: Promise<{ id:
         <Leitura rotulo={t.detalhe.leituras.gasto} valor={dinheiro(k.gastoNoMesUsd)} meta={teto != null ? `${t.detalhe.leituras.teto(dinheiro(teto))} · ${k.limites.onBudget === 'block' ? t.detalhe.leituras.bloqueia : t.detalhe.leituras.rebaixa}` : t.detalhe.leituras.semTeto} />
         <Leitura rotulo={t.detalhe.leituras.ultimoUso} valor={k.usadaEm ? desde(k.usadaEm) : '—'} meta={<span className="t-mono">{k.ultimoIp ?? '—'}</span>} />
       </Leituras>
+      <CartaoDeUso id={k.id} nome={k.nome} periodo={periodo} agora={agora} />
       <div className="grid-main-side">
         <div className="stack-6">
           <Cartao titulo={t.detalhe.alcance.titulo} descricao={`${plural(k.contasNoAlcance, ...c.plural.conta)} · ${k.escopo.clientSelect ? t.detalhe.alcance.clienteEscolhe : t.detalhe.alcance.clienteNaoEscolhe}`}>

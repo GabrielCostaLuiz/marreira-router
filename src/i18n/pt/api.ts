@@ -5,7 +5,7 @@ export const api = {
   /** O método da rota que aceita qualquer um (a passagem nativa repassa o que o cliente mandar). */
   todosOsMetodos: 'Todos',
   /** O que preencher no caminho, entre chaves: `/v1beta/models/{modelo}:generateContent`. */
-  lacunas: { modelo: 'modelo', caminho: 'caminho da API' },
+  lacunas: { modelo: 'modelo', caminho: 'caminho da API', id: 'id do vídeo' },
 
   rotas: {
     chat: { formato: 'OpenAI Chat', nota: 'O formato mais aceito: Cursor, Cline, SDKs da OpenAI.' },
@@ -16,6 +16,10 @@ export const api = {
     imagens: { formato: 'OpenAI Images', nota: 'Geração de imagem, pelo provedor que gera (prefixo/modelo).' },
     fala: { formato: 'OpenAI Audio', nota: 'Texto em fala (TTS): devolve o áudio. ElevenLabs: el/eleven_v4, com o id da voz em voice (o Testar conta lista as vozes).' },
     transcricao: { formato: 'OpenAI Audio', nota: 'Áudio em texto (STT), em multipart/form-data: o arquivo em file. ElevenLabs: el/scribe_v1.' },
+    video: { formato: 'Vídeo (assíncrono)', nota: 'Cria o vídeo no provedor: corpo com prompt e model com o provedor na frente (openrouter/google/veo-3.1). Devolve um id; consulte em GET /v1/videos/{id} até concluir.' },
+    videoStatus: { formato: 'Vídeo (assíncrono)', nota: 'O andamento do vídeo (pending, in_progress, completed, failed…). Só a chave que criou o vídeo o enxerga. Pronto, traz os endereços do arquivo e o custo que o provedor informou.' },
+    videoArquivo: { formato: 'Vídeo (assíncrono)', nota: 'O arquivo do vídeo pronto (?index=0), baixado do provedor com a chave da conta e repassado: a chave da conta nunca chega ao cliente.' },
+    busca: { formato: 'Busca na web', nota: 'Corpo com query (e, se quiser, max_results, search_type, country, language, time_range). Sem model, vale a primeira conta da rota que busque; glm/search ou perplexity/search escolhem o provedor.' },
     gemini: {
       formato: 'Gemini',
       nota: 'SDK do Google e Gemini CLI, com a base SEM o /v1 (o SDK acrescenta o /v1beta); também :streamGenerateContent e :countTokens. Chave em x-goog-api-key. JSON schema de saída ainda não passa por aqui: volta 400.',
