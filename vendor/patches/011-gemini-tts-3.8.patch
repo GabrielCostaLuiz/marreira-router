@@ -1,0 +1,81 @@
+diff --git a/open-sse/config/ttsModels.js b/open-sse/config/ttsModels.js
+index 2adffcf..39c3f41 100644
+--- a/open-sse/config/ttsModels.js
++++ b/open-sse/config/ttsModels.js
+@@ -166,11 +166,16 @@ export const TTS_MODELS_CONFIG = {
+   },
+   gemini: {
+     models: [
++      // marreira-router (vendor/patches/011): 3.8 first, so a request that names only a voice uses a current model.
++      { id: "gemini-3.8-flash-tts",         name: "Gemini 3.8 Flash TTS",      type: "tts" },
++      { id: "gemini-3.8-flash-lite-tts",    name: "Gemini 3.8 Flash Lite TTS", type: "tts" },
+       { id: "gemini-3.1-flash-tts-preview", name: "Gemini 3.1 Flash TTS", type: "tts" },
+       { id: "gemini-2.5-flash-preview-tts", name: "Gemini 2.5 Flash TTS", type: "tts" },
+       { id: "gemini-2.5-pro-preview-tts",   name: "Gemini 2.5 Pro TTS",   type: "tts" },
+     ],
+     voices: {
++      "gemini-3.8-flash-tts":         GEMINI_VOICES,
++      "gemini-3.8-flash-lite-tts":    GEMINI_VOICES,
+       "gemini-3.1-flash-tts-preview": GEMINI_VOICES,
+       "gemini-2.5-flash-preview-tts": GEMINI_VOICES,
+       "gemini-2.5-pro-preview-tts":   GEMINI_VOICES,
+diff --git a/open-sse/handlers/ttsProviders/gemini.js b/open-sse/handlers/ttsProviders/gemini.js
+index 15afd88..d7d10c9 100644
+--- a/open-sse/handlers/ttsProviders/gemini.js
++++ b/open-sse/handlers/ttsProviders/gemini.js
+@@ -4,7 +4,8 @@ import { PROVIDER_MEDIA, PROVIDER_MODELS } from "../../providers/index.js";
+ 
+ const TTS_CFG = PROVIDER_MEDIA["gemini"]?.ttsConfig || {};
+ const TTS_BASE = TTS_CFG.baseUrl;
+-const FALLBACK_MODEL = "gemini-3.1-flash-tts-preview";
++// marreira-router (vendor/patches/011): Gemini 3.8 TTS. The preview TTS models can be shut down from 2026-12-18.
++const FALLBACK_MODEL = "gemini-3.8-flash-tts";
+ const KNOWN_MODELS = [
+   ...(TTS_CFG.models || []),
+   ...(PROVIDER_MODELS["gemini-tts-models"] || []),
+@@ -53,7 +54,10 @@ function pcmToWav(pcmBuffer) {
+ }
+ 
+ // Build TTS prompt: add "Say [in {language}]:" prefix to force TTS mode
+-function buildPrompt(text, language) {
++function buildPrompt(text, language, modelId) {
++  // marreira-router (vendor/patches/011): only the preview models need the prefix. Later models read the text verbatim,
++  // so a prefix would be spoken aloud.
++  if (!modelId.includes("preview")) return text;
+   if (/:\s/.test(text)) return text; // user already provided style instruction
+   return language ? `Say in ${language}: ${text}` : `Say: ${text}`;
+ }
+@@ -67,7 +71,7 @@ export default {
+       method: "POST",
+       headers: { "Content-Type": "application/json" },
+       body: JSON.stringify({
+-        contents: [{ parts: [{ text: buildPrompt(text, opts.language) }] }],
++        contents: [{ parts: [{ text: buildPrompt(text, opts.language, modelId) }] }],
+         generationConfig: {
+           responseModalities: ["AUDIO"],
+           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceId } } },
+@@ -84,7 +88,9 @@ export default {
+       const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "unknown";
+       throw new Error(`Gemini TTS returned no audio (finishReason: ${reason}, voice: ${voiceId}, model: ${modelId})`);
+     }
+-    const wav = pcmToWav(Buffer.from(b64, "base64"));
++    // marreira-router (vendor/patches/011): 3.8 answers with a complete WAV file; a second header would be heard as noise.
++    const audio = Buffer.from(b64, "base64");
++    const wav = audio.subarray(0, 4).toString("latin1") === "RIFF" ? audio : pcmToWav(audio);
+     return { base64: wav.toString("base64"), format: "wav" };
+   },
+ };
+diff --git a/open-sse/providers/registry/gemini.js b/open-sse/providers/registry/gemini.js
+index b7f00b2..69481b0 100644
+--- a/open-sse/providers/registry/gemini.js
++++ b/open-sse/providers/registry/gemini.js
+@@ -61,6 +61,9 @@ export default {
+     { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash Lite (Cheapest)", params: ["language","prompt"], kind: "stt" },
+     { id: "gemini-2.0-flash", name: "Gemini 2.0 Flash", params: ["language","prompt"], kind: "stt" },
+     { id: "gemini-2.5-flash-native-audio-preview-09-17", name: "Gemini Live Transcription (Realtime)", params: ["language","prompt","system_instruction","setup_timeout_ms","turn_timeout_ms"], kind: "stt", transport: "gemini-live" },
++    // marreira-router (vendor/patches/011): current speech models.
++    { id: "gemini-3.8-flash-tts", name: "Gemini 3.8 Flash TTS", kind: "tts" },
++    { id: "gemini-3.8-flash-lite-tts", name: "Gemini 3.8 Flash Lite TTS", kind: "tts" },
+     { id: "gemini-3.1-flash-tts-preview", name: "Gemini 3.1 Flash TTS", kind: "tts" },
+     { id: "gemini-2.5-flash-preview-tts", name: "Gemini 2.5 Flash TTS", kind: "tts" },
+     { id: "gemini-2.5-pro-preview-tts", name: "Gemini 2.5 Pro TTS", kind: "tts" },

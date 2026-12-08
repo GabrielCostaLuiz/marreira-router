@@ -4,7 +4,8 @@ import { PROVIDER_MEDIA, PROVIDER_MODELS } from "../../providers/index.js";
 
 const TTS_CFG = PROVIDER_MEDIA["gemini"]?.ttsConfig || {};
 const TTS_BASE = TTS_CFG.baseUrl;
-const FALLBACK_MODEL = "gemini-3.1-flash-tts-preview";
+// marreira-router (vendor/patches/011): Gemini 3.8 TTS. The preview TTS models can be shut down from 2026-12-18.
+const FALLBACK_MODEL = "gemini-3.8-flash-tts";
 const KNOWN_MODELS = [
   ...(TTS_CFG.models || []),
   ...(PROVIDER_MODELS["gemini-tts-models"] || []),
@@ -53,7 +54,10 @@ function pcmToWav(pcmBuffer) {
 }
 
 // Build TTS prompt: add "Say [in {language}]:" prefix to force TTS mode
-function buildPrompt(text, language) {
+function buildPrompt(text, language, modelId) {
+  // marreira-router (vendor/patches/011): only the preview models need the prefix. Later models read the text verbatim,
+  // so a prefix would be spoken aloud.
+  if (!modelId.includes("preview")) return text;
   if (/:\s/.test(text)) return text; // user already provided style instruction
   return language ? `Say in ${language}: ${text}` : `Say: ${text}`;
 }
@@ -67,7 +71,7 @@ export default {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPrompt(text, opts.language) }] }],
+        contents: [{ parts: [{ text: buildPrompt(text, opts.language, modelId) }] }],
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceId } } },
@@ -84,7 +88,9 @@ export default {
       const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "unknown";
       throw new Error(`Gemini TTS returned no audio (finishReason: ${reason}, voice: ${voiceId}, model: ${modelId})`);
     }
-    const wav = pcmToWav(Buffer.from(b64, "base64"));
+    // marreira-router (vendor/patches/011): 3.8 answers with a complete WAV file; a second header would be heard as noise.
+    const audio = Buffer.from(b64, "base64");
+    const wav = audio.subarray(0, 4).toString("latin1") === "RIFF" ? audio : pcmToWav(audio);
     return { base64: wav.toString("base64"), format: "wav" };
   },
 };

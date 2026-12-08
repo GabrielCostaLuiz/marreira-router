@@ -88,6 +88,10 @@ layout do upstream**: os imports relativos dele (`../../src/mitm/...`) dependem 
   aceita `signal` e liga ao `handleDisconnect` (aborta o fetch 500 ms depois). Sem isso, prazo vencido ou cliente que
   saiu deixavam o provedor gerando (e cobrando) enquanto a próxima conta já era chamada. Mídia (`chamarMidia`) ainda
   não recebe o sinal.
+- **Fala do Gemini (patch 011):** os modelos `*-preview*` de fala podem sair do ar a partir de 18/12/2026. O 3.8 lê o
+  texto ao pé da letra (o `Say:` dos preview seria falado) e devolve um WAV pronto, que não leva outro cabeçalho; os
+  preview seguem com o prefixo e o PCM cru. A voz vai no modelo (`gemini/gemini-3.8-flash-tts/<voz>`); o campo `voice`
+  do pedido é ignorado nesse provedor. Teste: `src/upstream/fala-gemini.test.ts`.
 - O motor decide stream por `body.stream !== false`: pedido **sem** o campo vira stream. O executor normaliza
   `stream` pelo endpoint antes de chamar (a spec da OpenAI e da Anthropic dizem `false` por padrão).
 - O detalhe que o motor relata traz o corpo do pedido e da resposta: o adaptador DESCARTA (só metadados).
