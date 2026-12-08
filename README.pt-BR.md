@@ -270,20 +270,22 @@ dc --profile ferramentas run --rm migrar \
 
 Cada backup é restaurado num banco descartável e conferido tabela a tabela antes de entrar na pasta `backups/`, com um
 manifesto `.json` ao lado; a rotação guarda até 14 arquivos e 5 GB (`MANTER`, `TETO_GB`). O dump leva as credenciais das
-contas cifradas: **sem a mesma `MR_MASTER_KEY` elas não abrem**. Copiar para fora da máquina é com você.
+contas cifradas: **sem a mesma `MR_MASTER_KEY` elas não abrem**.
 
-**Restaurar um backup** (troca o banco inteiro pelo do arquivo):
+**Cópia fora do servidor** (opcional): copie `backup.env.example` para `backup.env` e preencha a senha, o destino do
+[rclone](https://rclone.org) e o caminho do `rclone.conf`. Cada backup passa a sair também do servidor, num arquivo
+cifrado com o dump e o `.env.prod` (a `MR_MASTER_KEY` vai junto), e as cópias com mais de 30 dias são apagadas. Se só o
+envio falhar, o `backup.sh` sai com 3 e o deploy continua. Guarde a senha fora do servidor.
+
+**Restaurar um backup** (troca o banco inteiro; aceita um `.dump` local ou uma cópia externa, e pede confirmação):
 
 ```bash
-cd /srv/gabriel-router
-export ENV_FILE=.env.prod; source scripts/compose.sh  # o `dc` dos scripts, com os extras do MR_COMPOSE_EXTRA
-bash scripts/backup.sh                       # rede de segurança: o estado de agora, validado
-dc stop app
-dc exec -T postgres dropdb -U mrouter mrouter
-dc exec -T postgres createdb -U mrouter mrouter
-dc exec -T postgres pg_restore -U mrouter -d mrouter --no-owner --exit-on-error < backups/mrouter-backup-<data>.dump
-dc up -d app
+bash scripts/restaurar.sh backups/mrouter-backup-<data>.dump
 ```
+
+**Servidor novo, a partir de uma cópia externa:** baixe o arquivo, rode `bash scripts/abrir-copia.sh <arquivo> aberta`,
+ponha o `aberta/env.prod` no repositório como `.env.prod`, rode `bash scripts/deploy.sh` e depois
+`bash scripts/restaurar.sh <arquivo>`. Apague a pasta `aberta` ao terminar.
 
 **Esqueceu a senha?** Não há servidor de e-mail: use uma chave de acesso, um código de recuperação ou, com acesso ao
 servidor, `bash scripts/redefinir-senha.sh <e-mail>` (pergunta a senha nova, destrava a conta e encerra as sessões dela).

@@ -274,20 +274,22 @@ dc --profile ferramentas run --rm migrar \
 
 Each backup is restored into a throwaway database and checked table by table before it enters `backups/`, with a `.json`
 manifest beside it; rotation keeps up to 14 files and 5 GB (`MANTER`, `TETO_GB`). The dump carries the accounts' credentials
-encrypted: **without the same `MR_MASTER_KEY` they do not open**. Copying it off the machine is up to you.
+encrypted: **without the same `MR_MASTER_KEY` they do not open**.
 
-**Restore a backup** (replaces the whole database with the one in the file):
+**Off-site copy** (optional): copy `backup.env.example` to `backup.env` and fill in a passphrase, an
+[rclone](https://rclone.org) destination and the `rclone.conf` path. Every backup then also leaves the server as one
+encrypted file with the dump and `.env.prod` (the `MR_MASTER_KEY` is in it), and copies older than 30 days are removed.
+If only the upload fails, `backup.sh` exits with 3 and the deploy goes on. Keep the passphrase off the server.
+
+**Restore a backup** (replaces the whole database; takes a local `.dump` or an off-site copy, and asks you to confirm):
 
 ```bash
-cd /srv/gabriel-router
-export ENV_FILE=.env.prod; source scripts/compose.sh  # the `dc` of the scripts, with the extras of MR_COMPOSE_EXTRA
-bash scripts/backup.sh                       # safety net: the current state, validated
-dc stop app
-dc exec -T postgres dropdb -U mrouter mrouter
-dc exec -T postgres createdb -U mrouter mrouter
-dc exec -T postgres pg_restore -U mrouter -d mrouter --no-owner --exit-on-error < backups/mrouter-backup-<date>.dump
-dc up -d app
+bash scripts/restaurar.sh backups/mrouter-backup-<date>.dump
 ```
+
+**New server, from an off-site copy:** download the file, run `bash scripts/abrir-copia.sh <file> opened`, put
+`opened/env.prod` in the repository as `.env.prod`, run `bash scripts/deploy.sh` and then
+`bash scripts/restaurar.sh <file>`. Delete the `opened` folder afterwards.
 
 **Forgot the password?** There is no mail server: use a passkey, a recovery code or, with access to the server,
 `bash scripts/redefinir-senha.sh <email>` (asks for the new password, unlocks the account and ends its sessions).

@@ -4,12 +4,14 @@
 #   2. restauração num banco descartável (mrouter_validacao) e conferência das contagens contra a origem;
 #   3. só então o arquivo entra na pasta, com um manifesto ao lado, e a rotação apaga os antigos.
 # Backup que não restaura é descartado e o script sai com erro (o deploy.sh para antes de migrar).
+# Com um backup.env, o backup validado também sai cifrado do servidor (scripts/copia-externa.sh). Saída 3: o backup foi
+# feito, mas o envio falhou.
 #
 #   bash scripts/backup.sh                       # um backup agora (o deploy.sh chama antes das migrações)
 #   MANTER=14 TETO_GB=5 bash scripts/backup.sh   # rotação: no máximo 14 arquivos E no máximo 5 GB
 #
 # O dump traz as credenciais das contas CIFRADAS: restaurar em outro servidor exige a MESMA MR_MASTER_KEY.
-# Restaurar: ver README.pt-BR.md, "Produção".
+# Restaurar: bash scripts/restaurar.sh <arquivo> (README.pt-BR.md, "Produção").
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -113,3 +115,11 @@ for arquivo in "${antigos[@]}"; do
   fi
 done
 echo "Backups guardados: $mantidos ($((total / 1024 / 1024)) MB de no máximo ${TETO_GB} GB)."
+
+# Cópia fora do servidor, só quando há um backup.env. Falha no envio sai com 3: o backup local existe e vale.
+if [[ -f backup.env ]]; then
+  ENV_FILE="$ENV_FILE" APP_DIR="$APP_DIR" bash scripts/copia-externa.sh "$dump" || {
+    echo "ENVIO FALHOU: a cópia ficou só neste servidor." >&2
+    exit 3
+  }
+fi

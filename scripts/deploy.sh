@@ -86,7 +86,13 @@ passo "Postgres"
 dc up -d --wait postgres
 
 passo "Backup validado antes das migrações"
-bash scripts/backup.sh || falha "o backup não validou; nada foi migrado nem trocado."
+codigo=0
+bash scripts/backup.sh || codigo=$?
+case $codigo in
+  0) ;;
+  3) echo "AVISO: o backup foi validado, mas não saiu do servidor. O deploy continua." ;;
+  *) falha "o backup não validou; nada foi migrado nem trocado." ;;
+esac
 
 passo "Migrações (prisma migrate deploy)"
 dc --profile ferramentas run --rm migrar || falha "a migração falhou; o banco não foi apagado e a versão anterior segue no ar. Veja o erro acima."
