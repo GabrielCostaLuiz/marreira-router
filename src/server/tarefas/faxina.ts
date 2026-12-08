@@ -19,5 +19,14 @@ export async function faxinaDoRegistro(agora = Date.now()): Promise<{ apagadas: 
     if (n < LOTE) break;
   }
   if (apagadas) log.info({ apagadas, dias }, 'registro antigo apagado pela retenção');
+  await faxinaDosVideos(agora);
   return { apagadas, limite };
+}
+
+/** Vídeo em andamento guardado há mais de 30 dias: o provedor já apagou o arquivo, e o cliente já o baixou ou desistiu. */
+const DIAS_DO_VIDEO = 30;
+export async function faxinaDosVideos(agora = Date.now()): Promise<number> {
+  const { count } = await db().videoJob.deleteMany({ where: { createdAt: { lt: new Date(agora - DIAS_DO_VIDEO * 86_400_000) } } });
+  if (count) log.info({ apagados: count, dias: DIAS_DO_VIDEO }, 'vídeos antigos apagados');
+  return count;
 }

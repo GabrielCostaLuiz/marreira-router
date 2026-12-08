@@ -12,6 +12,11 @@ export const endpoint = {
     chave: 'The key goes in `Authorization: Bearer mr_live_…` or `x-api-key`. A request without `stream` gets JSON back. To point a coding tool here without touching its configuration, use',
   },
 
+  trafego: {
+    titulo: 'Traffic by route',
+    texto: (periodo) => `What each API route received ${periodo}.`,
+  },
+
   seletor: {
     titulo: 'Choosing accounts in the request',
     texto: 'Only on keys with "let the client choose accounts"; on the others, the request is refused (403).',

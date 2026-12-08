@@ -1,10 +1,13 @@
 // Esqueleto da Visão geral: a saudação e os números vêm do banco (osso); o corpo é o do período pedido na URL.
-import { EsqueletoDeBotao, Osso, TelaCarregando } from '@/components/esqueleto';
+import { EsqueletoDeSeg, Osso, TelaCarregando } from '@/components/esqueleto';
 import { EsqueletoPelaBusca } from '@/components/troca-na-url';
-import { PERIODOS, type Periodo } from '@/server/painel/visao-geral';
+import { textosDasEstatisticas } from '@/i18n/estatisticas';
+import { textosDe } from '@/i18n/servidor';
+import { PERIODO_PADRAO, PERIODOS } from '@/lib/periodos';
 import { EsqueletoDoCorpoDaVisaoGeral } from './esqueleto-da-visao-geral';
 
-export default function CarregandoVisaoGeral() {
+export default async function CarregandoVisaoGeral() {
+  const est = await textosDe(textosDasEstatisticas);
   return (
     <TelaCarregando>
       <header className="page-head">
@@ -22,14 +25,14 @@ export default function CarregandoVisaoGeral() {
           </p>
         </div>
         <div className="page-head__actions">
-          <EsqueletoDeBotao largura={190} />
+          <EsqueletoDeSeg opcoes={PERIODOS.map((p) => est.periodos[p].rotulo)} ativa={PERIODOS.indexOf(PERIODO_PADRAO)} />
         </div>
       </header>
 
       <EsqueletoPelaBusca
         parametro="periodo"
         padrao="24h"
-        porValor={Object.fromEntries((Object.keys(PERIODOS) as Periodo[]).map((p) => [p, <EsqueletoDoCorpoDaVisaoGeral key={p} periodo={p} />]))}
+        porValor={Object.fromEntries(PERIODOS.map((p) => [p, <EsqueletoDoCorpoDaVisaoGeral key={p} periodo={p} />]))}
       />
     </TelaCarregando>
   );

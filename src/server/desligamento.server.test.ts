@@ -11,7 +11,7 @@ const ate = async (condicao: () => boolean, ms = 3_000) => {
 
 beforeEach(async () => {
   await descarregarRegistros();
-  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily" RESTART IDENTITY CASCADE');
+  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "StatsDaily" RESTART IDENTITY CASCADE');
 });
 
 afterAll(async () => {

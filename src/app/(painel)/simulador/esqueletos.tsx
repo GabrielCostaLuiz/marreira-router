@@ -5,9 +5,44 @@ import type { ReactNode } from 'react';
 import { EsqueletoDeBotao, EsqueletoDeCampos, EsqueletoDeLinhas, Osso } from '@/components/esqueleto';
 import type { TextosDoSimulador } from '@/i18n/pt/simulador';
 
+/** Busca, imagem e vídeo têm o mesmo corpo: o cartão do formulário (rótulos de verdade) e o do resultado (osso). */
+function esqueletoDeMidia(c: { titulo: string; texto: string; campos: Array<string | { rotulo: string; dica?: number }>; resultado: { titulo: string; texto: string } }): ReactNode {
+  return (
+    <div className="play-grid">
+      <section className="card">
+        <div className="card__head">
+          <div className="card__title">
+            <h2>{c.titulo}</h2>
+            <p>{c.texto}</p>
+          </div>
+        </div>
+        <div className="card__body stack-4">
+          <Osso bloco altura={44} />
+          <EsqueletoDeCampos campos={c.campos} />
+          <EsqueletoDeBotao largura={140} />
+        </div>
+      </section>
+      <section className="card">
+        <div className="card__head">
+          <div className="card__title">
+            <h2>{c.resultado.titulo}</h2>
+            <p>{c.resultado.texto}</p>
+          </div>
+        </div>
+        <div className="card__body">
+          <Osso bloco altura={194} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function esqueletosDoSimulador(t: TextosDoSimulador): Record<string, ReactNode> {
   const f = t.formulario;
   return {
+    busca: esqueletoDeMidia({ titulo: t.busca.titulo, texto: t.busca.texto, campos: [t.busca.provedor, t.busca.consulta], resultado: t.busca.resultados }),
+    imagem: esqueletoDeMidia({ titulo: t.imagem.titulo, texto: t.imagem.texto, campos: [t.imagem.modelo, t.imagem.descricao], resultado: t.imagem.resultado }),
+    video: esqueletoDeMidia({ titulo: t.video.titulo, texto: t.video.texto, campos: [t.video.modelo, t.video.descricao], resultado: t.video.resultado }),
     rota: (
       <div className="sim-grid">
         <section className="card">

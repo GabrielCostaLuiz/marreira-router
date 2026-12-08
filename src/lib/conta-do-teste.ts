@@ -8,5 +8,14 @@ export function contaPadraoDoTeste<T extends { status: string }>(contas: readonl
   return melhor;
 }
 
+/**
+ * O modelo do teste quando o provedor não tem nenhum ligado (OpenRouter e os outros que repassam qualquer id): um da lista
+ * ao vivo. Grátis (`:free`) primeiro, para a chave não ser julgada pelo saldo; só conversa (fala e transcrição têm teste próprio).
+ */
+export function modeloParaOTeste(modelos: readonly { id: string; servico: string | null }[]): string | null {
+  const conversa = modelos.filter((m) => m.servico === null);
+  return (conversa.find((m) => m.id.endsWith(':free')) ?? conversa[0])?.id ?? null;
+}
+
 /** A frase do teste de fala: curta (6 caracteres do crédito) e longa o bastante para o áudio não vir vazio. */
 export const FRASE_DO_TESTE_DE_FALA = 'Teste.';

@@ -215,6 +215,40 @@ describe('capacidade e contexto (o 9router trocava calado)', () => {
     });
   });
 
+  describe('serviço sem modelo (busca, vídeo)', () => {
+    const soGlm = { nome: 'busca', serve: (p: { id: string }) => p.id === 'glm', semModelo: true };
+
+    it('nenhum provedor lista "search", mas quem faz o serviço entra; quem não faz sai com o motivo', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'search', servico: soGlm }));
+      expect(plano.bloqueio).toBeNull();
+      expect(refs(plano, 0)).toEqual(['glm@coding']);
+      expect(motivoDe(plano, 'cc@principal', 0)).toBe('Claude Code não faz busca');
+    });
+
+    it('sem o `semModelo` o mesmo pedido continua 404 (conversa e os serviços com modelo não mudam)', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'search', servico: { nome: 'busca', serve: soGlm.serve } }));
+      expect(plano.bloqueio).toMatchObject({ http: 404, codigo: 'modelo_desconhecido' });
+    });
+
+    it('o prefixo escolhe o provedor, e ele tem de fazer o serviço', () => {
+      expect(refs(planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'glm/search', servico: soGlm })), 0)).toEqual(['glm@coding']);
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'cx/search', servico: soGlm }));
+      expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'servico_sem_provedor' });
+    });
+
+    it('ninguém faz o serviço: 400 que diz por quê', () => {
+      const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'search', servico: { ...soGlm, serve: () => false } }));
+      expect(plano.bloqueio).toMatchObject({ http: 400, codigo: 'servico_sem_provedor' });
+    });
+
+    it('quem faz existe mas está em espera: 503 de sempre, não 400', () => {
+      const foto = fotoDeExemplo();
+      foto.contas = foto.contas.map((c) => (c.provedorId === 'glm' ? { ...c, status: 'cooldown', cooldownAte: AGORA + 60_000 } : c));
+      const plano = planejar(foto, pedidoDeExemplo({ modelo: 'search', servico: soGlm }));
+      expect(plano.bloqueio).toMatchObject({ http: 503, codigo: 'sem_rota' });
+    });
+  });
+
   it('pedido maior que o contexto do modelo: candidata sai antes de gastar uma tentativa', () => {
     const plano = planejar(fotoDeExemplo(), pedidoDeExemplo({ modelo: 'dev-pesado', tokensDeEntrada: 300_000 }));
     expect(refs(plano, 0)).toEqual([]);

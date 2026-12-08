@@ -8,6 +8,7 @@ import { pode } from '@/server/auth/papeis';
 import { exigirPermissao } from '@/server/auth/sessao';
 import { detalheDoProvedor } from '@/server/painel/provedores';
 import { agoraDaRequisicao } from '@/server/painel/relogio';
+import { periodoDaUrl } from '@/lib/periodos';
 import { textosComuns } from '@/i18n/comum';
 import { textosDosProvedores } from '@/i18n/provedores';
 import { rico } from '@/i18n/rico';
@@ -17,20 +18,22 @@ import { UPSTREAM_CLAUDE, UPSTREAM_CODEX, UPSTREAM_ELEVENLABS } from '@/upstream
 import { BotaoAdicionarConta } from '../conectar';
 import { AjustesDoProvedor } from './ajustes';
 import { TabelaDeContas } from './contas';
+import { CartaoDeEstatisticas } from './estatisticas';
 import { CartaoDeVozes } from './vozes';
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [{ id }, t] = await Promise.all([params, textosDe(textosDosProvedores)]);
   return { title: t.detalhe.titulo(decodeURIComponent(id)) };
 }
 
-export default async function DetalheDoProvedor({ params }: Props) {
+export default async function DetalheDoProvedor({ params, searchParams }: Props) {
   const [t, c, upstream, { plural }, { TIPO_DE_PROVEDOR }] = await Promise.all([textosDe(textosDosProvedores), textosDe(textosComuns), textosDe(textosDoUpstream), formatoDoPedido(), rotulosDoPedido()]);
   const usuario = await exigirPermissao('painel.ver');
   const { id } = await params;
   const agora = agoraDaRequisicao();
+  const periodo = periodoDaUrl((await searchParams).periodo);
   const p = await detalheDoProvedor(decodeURIComponent(id), agora);
   if (!p) notFound();
   const permissoes = { editar: pode(usuario.papel, 'roteamento.editar'), operar: pode(usuario.papel, 'contas.operar') };
@@ -59,6 +62,7 @@ export default async function DetalheDoProvedor({ params }: Props) {
                 </>
               ) : null}
             </p>
+            {p.servicos.length ? <p>{t.detalhe.servicos(p.servicos.map((s) => upstream.servico[s]).join(', '))}</p> : null}
           </div>
         </div>
         <div className="page-head__actions">
@@ -105,6 +109,8 @@ export default async function DetalheDoProvedor({ params }: Props) {
           </div>
         )}
       </section>
+
+      <CartaoDeEstatisticas id={p.id} nome={p.nome} cobraPorUso={p.tipo === 'apikey'} contas={p.contas.map((c) => ({ id: c.id, alias: c.alias }))} periodo={periodo} agora={agora} />
 
       {p.upstreamId === UPSTREAM_ELEVENLABS && p.contas.length && permissoes.operar ? (
         <CartaoDeVozes provedorId={p.id} contas={p.contas.map((c) => ({ id: c.id, ref: `${p.id}@${c.alias}`, status: c.status }))} podeEditar={permissoes.editar} />

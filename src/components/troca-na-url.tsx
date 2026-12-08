@@ -9,7 +9,7 @@
 //   </TrocaNaUrl>
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createContext, useContext, useState, useTransition, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useTransition, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
 
 type Troca = { ativo: string; destino: string | null; pendente: boolean; ir: (href: string, alvo: string) => void };
 
@@ -36,6 +36,17 @@ export function TrocaNaUrl({ ativo, children }: { ativo: string; children: React
 export function LinkDaTroca({ alvo, href, onClick, children, ...resto }: { alvo: string; href: string } & Omit<ComponentProps<typeof Link>, 'href'>) {
   const { ativo, destino, pendente, ir } = useTroca();
   const aceso = (pendente && destino ? destino : ativo) === alvo;
+  // Num `.seg` ou `.tabs` que rola por dentro (celular), o item aceso nunca fica escondido do lado de fora.
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const item = ref.current;
+    const caixa = item?.parentElement;
+    if (!aceso || !item || !caixa || caixa.scrollWidth <= caixa.clientWidth) return;
+    const a = item.getBoundingClientRect();
+    const b = caixa.getBoundingClientRect();
+    if (a.right > b.right) caixa.scrollLeft += a.right - b.right + 8;
+    else if (a.left < b.left) caixa.scrollLeft -= b.left - a.left + 8;
+  }, [aceso]);
   const aoClicar = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -43,7 +54,7 @@ export function LinkDaTroca({ alvo, href, onClick, children, ...resto }: { alvo:
     if (alvo !== ativo || pendente) ir(href, alvo);
   };
   return (
-    <Link {...resto} href={href} aria-current={aceso ? 'page' : undefined} onClick={aoClicar}>
+    <Link {...resto} ref={ref} href={href} aria-current={aceso ? 'page' : undefined} onClick={aoClicar}>
       {children}
     </Link>
   );

@@ -15,7 +15,7 @@ const MEIA_HORA = 30 * 60_000;
 const AGORA = Math.floor(Date.now() / MEIA_HORA) * MEIA_HORA + MEIA_HORA / 2;
 
 beforeAll(async () => {
-  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "QuotaWindow", "Account", "Provider", "ApiKey", "UsageDaily", "DataKey", "Settings" RESTART IDENTITY CASCADE');
+  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "QuotaWindow", "Account", "Provider", "ApiKey", "UsageDaily", "StatsDaily", "DataKey", "Settings" RESTART IDENTITY CASCADE');
   await db().provider.create({ data: { id: 'cc', upstreamId: 'claude', name: 'Claude Code', kind: 'oauth', models: ['opus'] } });
   await db().provider.create({ data: { id: 'gh', upstreamId: 'github', name: 'GitHub Copilot', kind: 'oauth', models: ['gpt'] } });
   const conta = async (id: string, p: string, alias: string, extra: object = {}) => {

@@ -11,6 +11,30 @@ or operator can see do not need a line.
 ## [Unreleased]
 
 ### Added
+- **Search, Image and Video tabs in the Simulator**: send a query, an image prompt or a video prompt through the real router, with
+  the key you pick, and see the sources, the picture or the video (it follows the job by itself and plays the file when it is
+  done), plus the account that served and the time. They spend from the key's budget and show up in Requests.
+- **Video generation** (OpenRouter: Veo, Sora, Seedance): `POST /v1/videos/generations` creates the job, `GET /v1/videos/{id}`
+  follows it and `GET /v1/videos/{id}/content` downloads the file. The id and addresses are the router's, only the key that
+  created the video can see it, and the account key is never sent to the client. Videos are kept for 30 days. New table
+  `VideoJob` (additive migration).
+- **Web search**: `POST /v1/search` (body with `query`), through the provider that searches: Z.ai GLM (its own search API), Gemini,
+  Antigravity, Perplexity and xAI (a chat with search built in). It goes through the same key scope, rotation, failover and
+  request log as everything else; `glm/search` or `@account` pick the provider, and a key with a model list can still search.
+- **Usage over time on each key's page**: the same readings (requests, success, p95, tokens, cost), a chart of each, and
+  tables by model and by route, for the period you pick.
+- **Traffic by route** on the Endpoint screen: requests, success rate, failures, tokens, cost and p95 latency of each API
+  route (`/v1/chat/completions`, `/v1/messages`, `/v1/audio/speech`…), with the same period buttons.
+- **Statistics card on each provider page** (for example `/provedores/gcli`): requests, failure rate (failed attempts ÷
+  attempts, counted on the account that failed, not only on the one that ended up serving), tokens, variable cost and p95
+  latency, with a chart of each over time and the change against the previous period, plus tables by account and by
+  model. It has the same period buttons as the Overview, so it shows what the provider processed in the last hour up to
+  its whole history.
+- Overview periods of **30 days**, **90 days** and **All**, next to 1 h, 24 h and 7 days. They read a new daily summary
+  (success, failures, tokens, cost and latency per day, key, account, model and route) that the request-log retention
+  never deletes, so "All" really is all. Over long periods p95 is approximate (latency is grouped into bands) and the
+  first-token figure is an average; days whose detailed log was already deleted only have requests, tokens and cost, and
+  the screen says from which day success and latency are measured.
 - Per-account cap on concurrent requests (**Edit account → Concurrent requests**, `0` = no limit). An account at its cap
   leaves the route and the request goes to another account; with none left the client gets `429 conta_ocupada` with
   `Retry-After`. The slot is held until the response ends, streams included. Useful on subscription accounts, where a
@@ -18,6 +42,13 @@ or operator can see do not need a line.
 
 ### Changed
 - The risk notice on subscription providers now points to the cap and to API keys as the lower-risk option.
+
+### Fixed
+- Connecting an account with an API key (OpenRouter, Z.AI GLM, Qwen, DeepSeek…) failed with "concurrent requests: required":
+  the connect dialog did not send the concurrent-requests cap that became mandatory with the per-account cap. It now starts
+  at `0` (no limit), and a test checks the dialog's payload against the server's schema.
+- **Test account** on a provider with no model turned on (OpenRouter starts that way) no longer stops at "No model to test":
+  it picks one from the account's live model list, a free (`:free`) one first, and if the key is refused it says so.
 
 ## [0.1.0] - 2026-12-01
 

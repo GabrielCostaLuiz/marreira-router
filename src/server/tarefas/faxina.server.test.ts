@@ -8,7 +8,7 @@ const DIA = 86_400_000;
 const agora = Date.parse('2026-11-26T12:00:00Z');
 
 beforeAll(async () => {
-  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "Settings" RESTART IDENTITY CASCADE');
+  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "StatsDaily", "Settings" RESTART IDENTITY CASCADE');
   await db().settings.create({ data: { id: 1, data: { security: { retentionDays: 7 } } } });
   const log = (id: string, diasAtras: number) =>
     db().requestLog.create({ data: { id, at: new Date(agora - diasAtras * DIA), endpoint: '/v1/messages', requestedModel: 'x', stream: false, latencyMs: 1, status: 200, trace: [] } });

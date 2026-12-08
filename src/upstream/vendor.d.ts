@@ -126,6 +126,11 @@ declare module 'open-sse/providers/registry/index.js' {
     /** Configuração de fala (TTS) e de transcrição (STT), para provedores de voz como o ElevenLabs. */
     ttsConfig?: Record<string, unknown>;
     sttConfig?: Record<string, unknown>;
+    /** Busca na web: API própria (`searchConfig`) ou uma conversa com busca embutida (`searchViaChat`). */
+    searchConfig?: Record<string, unknown>;
+    searchViaChat?: Record<string, unknown>;
+    /** Vídeo: jobs assíncronos (POST cria, GET consulta). */
+    videoConfig?: Record<string, unknown>;
   };
   const REGISTRY: EntradaDoRegistro[];
   export default REGISTRY;
@@ -248,6 +253,35 @@ declare module 'open-sse/handlers/imageGenerationCore.js' {
     body: Record<string, unknown>;
     modelInfo: { provider: string; model: string };
     credentials: CredenciaisDoMotor;
+    log?: LogDoMotor;
+    onCredentialsRefreshed?: (novas: CredenciaisDoMotor) => Promise<void> | void;
+  }): Promise<ResultadoDoChatCore>;
+}
+
+declare module 'open-sse/handlers/search/index.js' {
+  import type { EntradaDoRegistro } from 'open-sse/providers/registry/index.js';
+  import type { CredenciaisDoMotor, LogDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/chatCore.js';
+  /** O formato dos resultados é o normalizado do motor (`results[]` com título, URL, trecho, posição e citação). */
+  export function handleSearchCore(args: {
+    body: Record<string, unknown>;
+    provider: EntradaDoRegistro;
+    providerConfig?: Record<string, unknown>;
+    credentials: CredenciaisDoMotor;
+    log?: LogDoMotor;
+  }): Promise<ResultadoDoChatCore>;
+}
+
+declare module 'open-sse/handlers/videoCore.js' {
+  import type { CredenciaisDoMotor, LogDoMotor, ResultadoDoChatCore } from 'open-sse/handlers/chatCore.js';
+  /** Criação de um job de vídeo (`action`) ou consulta (`requestId`); a resposta do provedor volta como veio. */
+  export function handleVideoProxyCore(args: {
+    provider: string;
+    action?: 'generations' | 'edits' | 'extensions' | null;
+    requestId?: string | null;
+    rawBody?: string | null;
+    contentType?: string | null;
+    credentials: CredenciaisDoMotor;
+    signal?: AbortSignal;
     log?: LogDoMotor;
     onCredentialsRefreshed?: (novas: CredenciaisDoMotor) => Promise<void> | void;
   }): Promise<ResultadoDoChatCore>;

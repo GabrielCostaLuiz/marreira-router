@@ -4,6 +4,7 @@ import { EsqueletoDaPoliticaDeCompressao } from '@/components/esqueleto-da-polit
 import { textosDasContas } from '@/i18n/contas';
 import { textosDosProvedores } from '@/i18n/provedores';
 import { textosDe } from '@/i18n/servidor';
+import { EsqueletoDoCartaoDeEstatisticas } from './estatisticas';
 
 const DUAS_LINHAS = (
   <span className="cell-main">
@@ -66,6 +67,7 @@ export default async function CarregandoProvedor() {
           />
         </div>
       </section>
+      <EsqueletoDoCartaoDeEstatisticas />
       <div className="grid-3 provider-side">
         <section className="card">
           <div className="card__head">

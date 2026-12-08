@@ -11,19 +11,8 @@ export const inicio = {
     noite: (nome: string) => `Boa noite, ${nome}.`,
   },
 
-  periodoRotulo: 'Período',
-  /** `rotulo` no botão e na leitura ("Requisições · 24 h"); `nome` na frase ("nas últimas 24 horas"). */
-  periodos: {
-    '1h': { rotulo: '1 h', nome: 'na última hora' },
-    '24h': { rotulo: '24 h', nome: 'nas últimas 24 horas' },
-    '7d': { rotulo: '7 dias', nome: 'nos últimos 7 dias' },
-  },
-
   plural: {
-    pedido: ['pedido', 'pedidos'] as Par,
     coisaPede: ['coisa pede', 'coisas pedem'] as Par,
-    falhaAbsorvida: ['falha absorvida', 'falhas absorvidas'] as Par,
-    desvio: ['desvio', 'desvios'] as Par,
   },
 
   descricao: {
@@ -34,44 +23,11 @@ export const inicio = {
     nada: 'Nada pede você agora.',
   },
 
-  /** `periodo` é o `nome` do período: "Indicadores nas últimas 24 horas". */
-  indicadores: (periodo: string) => `Indicadores ${periodo}`,
-
   leituras: {
-    requisicoes: 'Requisições',
-    semAnterior: 'sem período anterior para comparar',
-    contraOAnterior: 'vs. o período anterior',
-    sucesso: 'Entregues com sucesso',
-    /** `falhas` já vem contado ("3 falhas absorvidas"). */
-    falhasAbsorvidas: (falhas: string) => `${falhas} por desvio`,
-    /** `n` já vem formatado. */
-    bloqueadas: (quantas: number, n: string) => `${n} ${quantas === 1 ? 'bloqueada' : 'bloqueadas'} pela política`,
-    latencia: 'Latência p95',
-    semPrimeiroToken: 'sem primeiro token medido',
-    primeiroToken: (ms: string) => `primeiro token em ${ms} (mediana)`,
-    tokens: 'Tokens',
-    semUso: 'sem uso relatado',
-    doCache: (pct: string) => `${pct} da entrada veio do cache de prompt`,
-    custo: 'Custo variável',
-    seFosseApi: (valor: string) => `${valor} se fosse tudo por API`,
     contas: 'Contas conectadas',
     ativas: (n: number) => `${n} ativas`,
     emEspera: (n: number) => `${n} em espera`,
     comErro: (n: number) => `${n} com erro`,
-  },
-
-  /** O texto da faísca de cada leitura (descrição do gráfico e o que cada intervalo diz ao passar o mouse). */
-  faisca: {
-    requisicoes: (periodo: string) => `Requisições por intervalo ${periodo}`,
-    sucesso: 'Taxa de sucesso por intervalo',
-    p95: 'Latência p95 por intervalo',
-    tokens: 'Tokens por intervalo',
-    custo: 'Custo variável por intervalo',
-    intervaloRequisicoes: (n: string) => `${n} req`,
-    intervaloSucesso: (pct: string) => `${pct}% com sucesso`,
-    intervaloP95: (ms: string) => `p95 ${ms}`,
-    intervaloSemRequisicoes: 'sem requisições',
-    intervaloTokens: (n: string) => `${n} tokens`,
   },
 
   atencao: {

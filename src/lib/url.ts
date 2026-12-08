@@ -82,6 +82,11 @@ export function urlDaConversaDeTeste(c: { chave?: string; modelo?: string } = {}
   return `/simulador?${p.toString()}`;
 }
 
+/** As abas de teste de mídia do Simulador (busca, imagem, vídeo): a fonte única desses links. */
+export function urlDaAbaDeMidia(aba: 'busca' | 'imagem' | 'video'): string {
+  return `/simulador?aba=${aba}`;
+}
+
 /** Caminho do Simulador com a requisição de teste: a fonte única desses links (formulário, exemplos, outras telas). */
 export function urlDoSimulador(s: SimulacaoNaUrl = {}): string {
   const p = new URLSearchParams();

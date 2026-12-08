@@ -7,18 +7,8 @@ export const inicio = {
     noite: (nome) => `Good evening, ${nome}.`,
   },
 
-  periodoRotulo: 'Period',
-  periodos: {
-    '1h': { rotulo: '1 h', nome: 'in the last hour' },
-    '24h': { rotulo: '24 h', nome: 'in the last 24 hours' },
-    '7d': { rotulo: '7 days', nome: 'in the last 7 days' },
-  },
-
   plural: {
-    pedido: ['request', 'requests'],
     coisaPede: ['thing needs', 'things need'],
-    falhaAbsorvida: ['failure absorbed', 'failures absorbed'],
-    desvio: ['fallback', 'fallbacks'],
   },
 
   descricao: {
@@ -27,40 +17,11 @@ export const inicio = {
     nada: 'Nothing needs your attention now.',
   },
 
-  indicadores: (periodo) => `Indicators ${periodo}`,
-
   leituras: {
-    requisicoes: 'Requests',
-    semAnterior: 'no previous period to compare',
-    contraOAnterior: 'vs. the previous period',
-    sucesso: 'Delivered successfully',
-    falhasAbsorvidas: (falhas) => `${falhas} by fallback`,
-    bloqueadas: (quantas, n) => `${n} blocked by policy`,
-    latencia: 'p95 latency',
-    semPrimeiroToken: 'no first token measured',
-    primeiroToken: (ms) => `first token in ${ms} (median)`,
-    tokens: 'Tokens',
-    semUso: 'no usage reported',
-    doCache: (pct) => `${pct} of the input came from the prompt cache`,
-    custo: 'Variable cost',
-    seFosseApi: (valor) => `${valor} if it all went through the API`,
     contas: 'Connected accounts',
     ativas: (n) => `${n} active`,
     emEspera: (n) => `${n} cooling down`,
     comErro: (n) => `${n} failing`,
-  },
-
-  faisca: {
-    requisicoes: (periodo) => `Requests per interval ${periodo}`,
-    sucesso: 'Success rate per interval',
-    p95: 'p95 latency per interval',
-    tokens: 'Tokens per interval',
-    custo: 'Variable cost per interval',
-    intervaloRequisicoes: (n) => `${n} req`,
-    intervaloSucesso: (pct) => `${pct}% successful`,
-    intervaloP95: (ms) => `p95 ${ms}`,
-    intervaloSemRequisicoes: 'no requests',
-    intervaloTokens: (n) => `${n} tokens`,
   },
 
   atencao: {

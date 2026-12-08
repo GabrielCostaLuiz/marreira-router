@@ -65,7 +65,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db().$executeRawUnsafe(
-    'TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "PoolMember", "Pool", "ComboStage", "Combo", "VirtualModel", "Account", "Provider", "ApiKey", "AuditLog", "Settings" RESTART IDENTITY CASCADE',
+    'TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "StatsDaily", "PoolMember", "Pool", "ComboStage", "Combo", "VirtualModel", "Account", "Provider", "ApiKey", "AuditLog", "Settings" RESTART IDENTITY CASCADE',
   );
   await db().provider.create({ data: { id: 'pa', upstreamId: 'openai-compatible-chat-pa', name: 'Provedor A', kind: 'apikey', models: ['m'] } });
   await conta('a1', 'pa', 'um');

@@ -38,7 +38,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await descarregarRegistros();
   await estadoVivo().descarregar();
-  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "Account", "Provider", "ApiKey", "Model", "Settings" RESTART IDENTITY CASCADE');
+  await db().$executeRawUnsafe('TRUNCATE "RequestAttempt", "RequestLog", "UsageDaily", "StatsDaily", "Account", "Provider", "ApiKey", "Model", "Settings" RESTART IDENTITY CASCADE');
   await db().settings.create({ data: { id: 1, data: { defaults: { cooldownMaxMin: 30, keepAliveS: 15 } } } });
   await db().provider.create({ data: { id: 'fa', upstreamId: 'openai-compatible-chat-fa', name: 'Falso A', kind: 'apikey', strategy: 'priority', models: ['modelo-a'], config: { baseUrl: `${provedor.url}/v1` } } });
   const { dados, dataKeyId } = await cofre().cifrarCredencial('conta-boa', { apiKey: 'chave-boa' });

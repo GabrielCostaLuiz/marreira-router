@@ -12,6 +12,13 @@ export const endpoint = {
     chave: 'A chave vai em `Authorization: Bearer mr_live_…` ou `x-api-key`. Pedido sem `stream` responde JSON. Para apontar uma ferramenta de código sem mexer na configuração dela, use',
   },
 
+  /** O cartão de tráfego por rota: o que cada rota da API recebeu no período escolhido. */
+  trafego: {
+    titulo: 'Tráfego por rota',
+    /** `periodo` é o `nome` do período ("nos últimos 30 dias"). */
+    texto: (periodo: string) => `O que cada rota da API recebeu ${periodo}.`,
+  },
+
   seletor: {
     titulo: 'Escolher contas pela requisição',
     texto: 'Só em chaves com "deixar o cliente escolher contas"; nas outras, o pedido é recusado (403).',

@@ -16,7 +16,7 @@ export const configuracoes = {
     grupoBrasil: 'Brazil',
     grupoOutros: 'Other',
     retencao: 'Keep the request log for (days)',
-    retencaoDica: 'Between 7 and 365. Anything older is deleted every hour; daily usage, which feeds the budgets, stays.',
+    retencaoDica: 'Between 7 and 365. Anything older is deleted every hour; daily usage, which feeds the budgets, and the daily summary, which the 30 days, 90 days and All statistics read, stay.',
     trava: 'Lock the panel account after (wrong passwords)',
     travaDica: 'Between 3 and 20 in a row. The account locks for 15 minutes; the passkey still signs in.',
     salvas: 'Settings saved',

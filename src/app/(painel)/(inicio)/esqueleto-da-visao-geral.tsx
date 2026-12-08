@@ -1,25 +1,26 @@
 // Corpo do esqueleto da Visão geral (tudo abaixo do cabeçalho): o loading.tsx usa, e a troca de período também,
 // enquanto o servidor recalcula. Mesma grade da página: 6 leituras, principal + lateral, mapa, 2 cartões, últimos pedidos.
 import { EsqueletoDeBotao, EsqueletoDeLeituras, EsqueletoDeTabela, Osso } from '@/components/esqueleto';
+import { textosDasEstatisticas } from '@/i18n/estatisticas';
 import { textosDoInicio } from '@/i18n/inicio';
 import { textosDe } from '@/i18n/servidor';
-import type { Periodo } from '@/server/painel/visao-geral';
+import type { Periodo } from '@/lib/periodos';
 import { Atalhos } from './atalhos';
 import { CartaoDoMapa } from './mapa-cartao';
 
 export async function EsqueletoDoCorpoDaVisaoGeral({ periodo = '24h' }: { periodo?: Periodo }) {
-  const t = await textosDe(textosDoInicio);
-  const { rotulo, nome } = t.periodos[periodo];
+  const [t, est] = await Promise.all([textosDe(textosDoInicio), textosDe(textosDasEstatisticas)]);
+  const { rotulo, nome } = est.periodos[periodo];
   const col = t.pedidos.colunas;
   return (
     <>
         <EsqueletoDeLeituras
           leituras={[
-            { rotulo: `${t.leituras.requisicoes} · ${rotulo}`, icone: 'activity', spark: true },
-            { rotulo: t.leituras.sucesso, icone: 'check', spark: true },
-            { rotulo: t.leituras.latencia, icone: 'clock', spark: true },
-            { rotulo: `${t.leituras.tokens} · ${rotulo}`, icone: 'zap', spark: true },
-            { rotulo: `${t.leituras.custo} · ${rotulo}`, icone: 'dollar', spark: true },
+            { rotulo: `${est.leituras.requisicoes} · ${rotulo}`, icone: 'activity', spark: true },
+            { rotulo: est.leituras.sucesso, icone: 'check', spark: true },
+            { rotulo: est.leituras.latencia, icone: 'clock', spark: true },
+            { rotulo: `${est.leituras.tokens} · ${rotulo}`, icone: 'zap', spark: true },
+            { rotulo: `${est.leituras.custo} · ${rotulo}`, icone: 'dollar', spark: true },
             { rotulo: t.leituras.contas, icone: 'plug' },
           ]}
         />

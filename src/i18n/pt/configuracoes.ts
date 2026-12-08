@@ -19,7 +19,7 @@ export const configuracoes = {
     grupoBrasil: 'Brasil',
     grupoOutros: 'Outros',
     retencao: 'Guardar o registro de requisições por (dias)',
-    retencaoDica: 'Entre 7 e 365. O que passar disso é apagado de hora em hora; o uso diário, que alimenta os orçamentos, fica.',
+    retencaoDica: 'Entre 7 e 365. O que passar disso é apagado de hora em hora; o uso diário, que alimenta os orçamentos, e o resumo diário, de onde saem 30 dias, 90 dias e Tudo nas estatísticas, ficam.',
     trava: 'Travar a conta do painel depois de (senhas erradas)',
     travaDica: 'Entre 3 e 20 seguidas. A conta trava por 15 minutos; a chave de acesso (passkey) continua entrando.',
     salvas: 'Configurações salvas',

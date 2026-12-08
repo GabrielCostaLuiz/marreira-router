@@ -1,6 +1,8 @@
-// Conteúdo da tela Endpoint: todo fixo (rotas, sintaxe e cabeçalhos vêm de `src/lib/api-publica.ts`, no idioma de quem
-// pediu), então a página e o esqueleto dela mostram o mesmo, sem osso: a tela aparece inteira no clique.
+// Conteúdo da tela Endpoint: fixo (rotas, sintaxe e cabeçalhos vêm de `src/lib/api-publica.ts`, no idioma de quem pediu),
+// então a página e o esqueleto dela mostram o mesmo, sem osso: a tela aparece inteira no clique. O que vem do banco (o
+// tráfego por rota) entra por `depoisDoEndereco`, e o `loading.tsx` põe ali o esqueleto dele.
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { CopiaEmLinha } from '@/components/copiar';
 import { Icone } from '@/components/icone';
 import { Lampada } from '@/components/pecas';
@@ -11,7 +13,8 @@ import { idiomaDoPedido, textosDe } from '@/i18n/servidor';
 import { cabecalhosDaApi, rotasDaApi, sintaxeDoSeletor } from '@/lib/api-publica';
 import { linkPublico } from '@/lib/url';
 
-export async function ConteudoDoEndpoint() {
+/** `depoisDoEndereco` entra logo abaixo do cartão do endereço: é onde a página põe o tráfego por rota (dado do banco). */
+export async function ConteudoDoEndpoint({ depoisDoEndereco }: { depoisDoEndereco?: ReactNode }) {
   const [idioma, t, casca] = await Promise.all([idiomaDoPedido(), textosDe(textosDoEndpoint), textosDe(textosDaCasca)]);
   const v1 = linkPublico('/v1');
   return (
@@ -65,6 +68,8 @@ export async function ConteudoDoEndpoint() {
             </p>
           </div>
         </section>
+
+        {depoisDoEndereco}
 
         <section className="card">
           <div className="card__head">
