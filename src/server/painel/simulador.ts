@@ -29,6 +29,7 @@ export const esquemaDaSimulacao = z.object({
   ip: texto(64),
   imagem: z.boolean().default(false),
   audio: z.boolean().default(false),
+  video: z.boolean().default(false),
   /** O pedido traz um PDF (como a imagem, simula `/v1/chat/completions`). */
   pdf: z.boolean().default(false),
   /** O pedido traz JSON schema de saída (simula um cliente OpenAI: `/v1/chat/completions`). */
@@ -49,6 +50,7 @@ export function simulacaoDaUrl(params: Record<string, string | string[] | undefi
     ip: um('ip'),
     imagem: um('imagem') === '1',
     audio: um('audio') === '1',
+    video: um('video') === '1',
     pdf: um('pdf') === '1',
     schema: um('schema') === '1',
   });
@@ -57,7 +59,8 @@ export function simulacaoDaUrl(params: Record<string, string | string[] | undefi
 
 /** Os anexos marcados no formulário, conferidos como no proxy para um cliente em `/v1/chat/completions`. */
 function anexosDaSimulacao(s: Simulacao): Pedido['anexos'] {
-  const tipos: TipoDeAnexo[] = [...(s.imagem ? ['imagem' as const] : []), ...(s.pdf ? ['pdf' as const] : []), ...(s.audio ? ['audio' as const] : [])];
+  // O vídeo chega no mesmo campo da imagem, então é conferido como ela.
+  const tipos: TipoDeAnexo[] = [...(s.imagem || s.video ? ['imagem' as const] : []), ...(s.pdf ? ['pdf' as const] : []), ...(s.audio ? ['audio' as const] : [])];
   return tipos.length ? { tipos, chega: (p, modelo, tipo) => comoChegaOAnexo(p.upstreamId, modelo, FORMATS.OPENAI, tipo) } : null;
 }
 
@@ -82,6 +85,7 @@ export async function simularRota(s: Simulacao, agora = Date.now()) {
     tokensDeEntrada: s.tokens,
     temImagem: s.imagem,
     temAudio: s.audio,
+    temVideo: s.video,
     anexos: anexosDaSimulacao(s),
     garanteSchema: s.schema ? (p) => comoChegaOSchema(p.upstreamId, FORMATS.OPENAI) === 'nativo' : null,
     sessao,
@@ -150,7 +154,7 @@ export async function dadosDoSimulador() {
   const t = textosDoPainel[await idiomaDoPedido()].exemplos;
   const exemplos: Array<{ rotulo: string; s: Simulacao }> = [];
   if (ativa) {
-    const base = { chave: ativa.id, cliente: 'claude-cli/2.4.1', tokens: 30_000, contas: '', sessao: '', ip: '', imagem: false, pdf: false, audio: false, schema: false };
+    const base = { chave: ativa.id, cliente: 'claude-cli/2.4.1', tokens: 30_000, contas: '', sessao: '', ip: '', imagem: false, pdf: false, audio: false, video: false, schema: false };
     if (combo) exemplos.push({ rotulo: t.combo(combo.id), s: { ...base, modelo: combo.id, tokens: 42_000 } });
     if (conta && modeloDaConta) exemplos.push({ rotulo: t.conta, s: { ...base, modelo: `${conta.provedorId}/${modeloDaConta}@${conta.alias}` } });
     if (automatico) exemplos.push({ rotulo: t.automatico, s: { ...base, modelo: automatico, cliente: 'codex-cli/0.61' } });
@@ -160,7 +164,7 @@ export async function dadosDoSimulador() {
     exemplos.push({ rotulo: t.modeloInexistente, s: { ...base, modelo: t.modeloInexistenteId } });
   }
   const revogada = chaves.find((k) => k.status === 'revoked');
-  if (revogada && combo) exemplos.push({ rotulo: t.chaveRevogada, s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, pdf: false, audio: false, schema: false } });
+  if (revogada && combo) exemplos.push({ rotulo: t.chaveRevogada, s: { chave: revogada.id, modelo: combo.id, cliente: 'curl/8.9', tokens: 1000, contas: '', sessao: '', ip: '', imagem: false, pdf: false, audio: false, video: false, schema: false } });
 
   return { chaves, sugestoes, exemplos, padrao: exemplos[0]?.s ?? null };
 }

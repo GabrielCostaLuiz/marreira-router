@@ -71,6 +71,8 @@ import {
   saltosDeProxy,
   sessaoDoPedido,
   temAudio,
+  temImagem,
+  temVideo,
 } from './pedido-http';
 import { novoIdDeRequisicao, registrar, type Registro, type Tentativa } from './registro';
 import { respostaDeErro } from './respostas';
@@ -265,7 +267,8 @@ export async function atender(request: Request, endpoint: EndpointDoProxy, inter
     userAgent,
     endpoint,
     tokensDeEntrada,
-    temImagem: anexos.includes('imagem'),
+    temImagem: temImagem(corpo),
+    temVideo: temVideo(corpo),
     temAudio: temAudio(corpo) || anexos.includes('audio'),
     anexos: conferirAnexos
       ? { tipos: anexos, chega: (p, modelo, tipo) => (repasseNativo(cabecalhos, corpo, p.upstreamId) ? 'chega' : comoChegaOAnexo(p.upstreamId, modelo, formato, tipo)) }

@@ -56,7 +56,7 @@ function anexoDoMime(mime: unknown): TipoDeAnexo | null {
  * Os anexos que o corpo traz, no pedido atual ou no histórico da conversa, inclusive dentro do resultado de ferramenta.
  * Só segue os campos da conversa: o esquema de uma ferramenta com `type: "file"` não é anexo.
  */
-export function anexosDoPedido(corpo: unknown): TipoDeAnexo[] {
+export function anexosDoPedido(corpo: unknown, semVideo = false): TipoDeAnexo[] {
   const achados = new Set<TipoDeAnexo>();
   const visitar = (no: unknown, profundidade: number): void => {
     if (profundidade > 6 || no === null || typeof no !== 'object') return;
@@ -65,6 +65,7 @@ export function anexosDoPedido(corpo: unknown): TipoDeAnexo[] {
       return;
     }
     const obj = no as Record<string, unknown>;
+    if (semVideo && blocoDeVideo(obj)) return;
     if (typeof obj.type === 'string' && Object.hasOwn(ANEXO_DO_BLOCO, obj.type)) achados.add(ANEXO_DO_BLOCO[obj.type]!);
     // Gemini: `{ inlineData: { mimeType: 'image/png', data } }` ou `{ fileData: { mimeType, fileUri } }` dentro de `parts`.
     for (const campo of ['inlineData', 'fileData']) {
@@ -93,8 +94,35 @@ export function temAudio(corpo: unknown): boolean {
   };
   return visitar(corpo, 0);
 }
-/** O pedido traz imagem? É a condição das regras de rota. */
-export const temImagem = (corpo: unknown): boolean => anexosDoPedido(corpo).includes('imagem');
+/** Um bloco de conteúdo que carrega vídeo, inclusive os que usam o campo de imagem ou de arquivo com `data:video/`. */
+function blocoDeVideo(obj: Record<string, unknown>): boolean {
+  if (obj.type === 'video_url' || obj.type === 'input_video' || obj.type === 'video') return true;
+  const imagem = obj.image_url;
+  const arquivo = (obj.file as { file_data?: unknown } | undefined)?.file_data ?? obj.file_data;
+  const endereco = typeof imagem === 'string' ? imagem : (imagem as { url?: unknown } | undefined)?.url;
+  const fonte = (obj.source as { media_type?: unknown } | undefined)?.media_type;
+  if ([endereco, arquivo].some((v) => typeof v === 'string' && v.startsWith('data:video/'))) return true;
+  if (typeof fonte === 'string' && fonte.startsWith('video/')) return true;
+  return ['inlineData', 'inline_data', 'fileData', 'file_data'].some((campo) => {
+    const dado = obj[campo] as { mimeType?: unknown; mime_type?: unknown } | undefined;
+    const mime = typeof dado === 'object' ? (dado?.mimeType ?? dado?.mime_type) : undefined;
+    return typeof mime === 'string' && mime.startsWith('video/');
+  });
+}
+
+/** O pedido traz vídeo, na mensagem atual ou no histórico? */
+export function temVideo(corpo: unknown): boolean {
+  const visitar = (no: unknown, profundidade: number): boolean => {
+    if (profundidade > 6 || no === null || typeof no !== 'object') return false;
+    if (Array.isArray(no)) return no.some((item) => visitar(item, profundidade + 1));
+    const obj = no as Record<string, unknown>;
+    return blocoDeVideo(obj) || ['messages', 'input', 'content', 'contents', 'parts'].some((campo) => campo in obj && visitar(obj[campo], profundidade + 1));
+  };
+  return visitar(corpo, 0);
+}
+
+/** O pedido traz imagem (vídeo não conta)? É a condição das regras de rota. */
+export const temImagem = (corpo: unknown): boolean => anexosDoPedido(corpo, true).includes('imagem');
 
 const CLIENTES: Array<[RegExp, string]> = [
   [/claude-cli|claude-code/i, 'Claude Code'],

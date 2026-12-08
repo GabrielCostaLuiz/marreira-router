@@ -58,8 +58,8 @@ export function urlDasRequisicoes(f: FiltrosNaUrl = {}, base: '/requisicoes' | '
   return qs ? `${base}?${qs}` : base;
 }
 
-/** Requisição de teste do Simulador, na URL (`?chave=&modelo=&cliente=&tokens=&contas=&sessao=&ip=&imagem=1&pdf=1&audio=1`). */
-export type SimulacaoNaUrl = { chave?: string; modelo?: string; cliente?: string; tokens?: number; contas?: string; sessao?: string; ip?: string; imagem?: boolean; pdf?: boolean; audio?: boolean; schema?: boolean };
+/** Requisição de teste do Simulador, na URL (`?chave=&modelo=&cliente=&tokens=&contas=&sessao=&ip=&imagem=1&pdf=1&audio=1&video=1`). */
+export type SimulacaoNaUrl = { chave?: string; modelo?: string; cliente?: string; tokens?: number; contas?: string; sessao?: string; ip?: string; imagem?: boolean; pdf?: boolean; audio?: boolean; video?: boolean; schema?: boolean };
 
 export type FiltrosDaAuditoriaNaUrl = { assunto?: string; pessoa?: string; antes?: string };
 
@@ -95,6 +95,7 @@ export function urlDoSimulador(s: SimulacaoNaUrl = {}): string {
   if (s.imagem) p.set('imagem', '1');
   if (s.pdf) p.set('pdf', '1');
   if (s.audio) p.set('audio', '1');
+  if (s.video) p.set('video', '1');
   if (s.schema) p.set('schema', '1');
   const q = p.toString();
   return q ? `/simulador?${q}` : '/simulador';

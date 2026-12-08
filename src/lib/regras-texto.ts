@@ -18,6 +18,7 @@ export const OPERADORES_DO_CAMPO: Record<Campo, Operador[]> = {
   input_tokens: ['gt', 'lt'],
   has_images: ['is'],
   has_audio: ['is'],
+  has_video: ['is'],
   has_file: ['is'],
   time: ['between'],
   key: ['in'],
@@ -39,6 +40,7 @@ function criar(idioma: Idioma) {
         return tokens(c.valor);
       case 'has_images':
       case 'has_audio':
+      case 'has_video':
       case 'has_file':
         return c.valor ? t.sim : t.nao;
       case 'time': {

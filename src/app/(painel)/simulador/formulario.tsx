@@ -47,6 +47,7 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
       ip: s('ip'),
       imagem: d.get('imagem') === 'on',
       audio: d.get('audio') === 'on',
+      video: d.get('video') === 'on',
       pdf: d.get('pdf') === 'on',
       schema: d.get('schema') === 'on',
     });
@@ -107,6 +108,10 @@ export function FormularioDoSimulador({ chaves, sugestoes, clientes, exemplos, v
             <label className="check">
               <input type="checkbox" name="audio" defaultChecked={valores?.audio ?? false} />
               {t.audio}
+            </label>
+            <label className="check">
+              <input type="checkbox" name="video" defaultChecked={valores?.video ?? false} />
+              {t.video}
             </label>
             <label className="check">
               <input type="checkbox" name="pdf" defaultChecked={valores?.pdf ?? false} />

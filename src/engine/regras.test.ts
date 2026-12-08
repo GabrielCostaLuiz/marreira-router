@@ -11,6 +11,7 @@ const ctx = (extra: Partial<ContextoDaRegra> = {}): ContextoDaRegra => ({
   tokensDeEntrada: 12_000,
   temImagem: false,
   temAudio: false,
+  temVideo: false,
   temArquivo: false,
   chaveId: 'key.notebook',
   orcamentoGastoPct: 40,

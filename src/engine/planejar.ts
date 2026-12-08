@@ -217,6 +217,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
     tokensDeEntrada: req.tokensDeEntrada,
     temImagem: req.temImagem,
     temAudio: req.temAudio,
+    temVideo: req.temVideo,
     temArquivo: req.anexos?.tipos.includes('pdf') ?? false,
     chaveId: chave.id,
     orcamentoGastoPct: chave.limites.budgetMonthUsd ? (req.gasto.mesUsd / chave.limites.budgetMonthUsd) * 100 : null,
@@ -312,7 +313,7 @@ export function planejar(foto: Foto, req: Pedido): Plano {
         continue;
       }
       // A visão desmarcada no catálogo tira o modelo, mesmo que o motor mandasse a imagem.
-      if (modelo && req.temImagem && !modelo.capacidades.includes('vision')) {
+      if (modelo && (req.temImagem || req.temVideo) && !modelo.capacidades.includes('vision')) {
         algumSemOAnexo = true;
         fora(t.fora.semVisao(modelo.nome));
         continue;

@@ -142,6 +142,7 @@ export type Pedido = {
   tokensDeEntrada: number;
   temImagem: boolean;
   temAudio: boolean;
+  temVideo: boolean;
   /**
    * Anexos do corpo e como cada um chega a um provedor+modelo. Candidata em que algum não chega fica fora (o motor do
    * 9router apagaria o arquivo sem erro); ausente = nada a conferir. Injetado: filtro e tradutor moram no motor.

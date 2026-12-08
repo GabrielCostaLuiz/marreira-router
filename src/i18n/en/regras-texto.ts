@@ -8,6 +8,7 @@ export const regrasTexto = {
     input_tokens: 'Input tokens',
     has_images: 'Has an image',
     has_audio: 'Has audio',
+    has_video: 'Has video',
     has_file: 'Has a file',
     time: 'Time of day',
     key: 'Key',

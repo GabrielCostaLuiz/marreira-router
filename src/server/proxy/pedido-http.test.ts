@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anexosDoPedido, cabecalhoLigado, custoDaEntrada, custoDoUso, estrategiaDoCabecalho, ipDoCliente, lerCorpoCru, lerObjetoJson, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem } from './pedido-http';
+import { anexosDoPedido, cabecalhoLigado, custoDaEntrada, custoDoUso, estrategiaDoCabecalho, ipDoCliente, lerCorpoCru, lerObjetoJson, listaDoCabecalho, nomeDoCliente, sessaoDoPedido, temImagem, temVideo } from './pedido-http';
 
 describe('ipDoCliente', () => {
   const h = (xff: string) => new Headers({ 'x-forwarded-for': xff });
@@ -147,5 +147,28 @@ describe('anexosDoPedido', () => {
 
   it('o inverso: esquema de ferramenta com type "file" e texto simples não são anexo', () => {
     expect(anexosDoPedido({ messages: [{ role: 'user', content: 'oi' }], tools: [{ type: 'function', function: { parameters: { type: 'object', properties: { alvo: { type: 'file' } } } } }] })).toEqual([]);
+  });
+});
+
+describe('vídeo no pedido', () => {
+  const com = (bloco: unknown) => ({ messages: [{ role: 'user', content: [{ type: 'text', text: 'oi' }, bloco] }] });
+
+  it('reconhece o vídeo nos formatos que chegam, sem contar como imagem', () => {
+    for (const bloco of [
+      { type: 'image_url', image_url: { url: 'data:video/mp4;base64,AAAA' } },
+      { type: 'video_url', video_url: { url: 'https://exemplo/v.mp4' } },
+      { type: 'file', file: { file_data: 'data:video/mp4;base64,AAAA' } },
+      { inlineData: { mimeType: 'video/mp4', data: 'AAAA' } },
+    ]) {
+      expect(temVideo(com(bloco))).toBe(true);
+      expect(temImagem(com(bloco))).toBe(false);
+    }
+  });
+
+  it('imagem continua imagem, e texto não é vídeo', () => {
+    const imagem = com({ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } });
+    expect(temImagem(imagem)).toBe(true);
+    expect(temVideo(imagem)).toBe(false);
+    expect(temVideo(com({ type: 'text', text: 'data:video/mp4' }))).toBe(false);
   });
 });

@@ -129,6 +129,7 @@ export function pedidoDeExemplo(extra: Partial<Pedido> = {}): Pedido {
     tokensDeEntrada: 12_000,
     temImagem: false,
   temAudio: false,
+  temVideo: false,
     garanteSchema: null,
     sessao: null,
     ip: '127.0.0.1',
