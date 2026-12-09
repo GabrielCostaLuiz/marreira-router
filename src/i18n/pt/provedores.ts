@@ -171,6 +171,8 @@ export const provedores = {
       enderecoDoServidor: 'Endereço do servidor',
       chave: 'Chave de API',
       chaveExemplo: 'sk-…',
+      idDaConta: 'ID da conta (Account ID)',
+      idDaContaDica: 'A Cloudflare precisa dele para montar o endereço da API. Está no painel da Cloudflare, na página inicial da conta.',
       /** `opcional`: o provedor compatível aceita endpoint sem chave. */
       chaveDica: (opcional: boolean) => `${opcional ? 'Deixe em branco se o endpoint não pede chave. ' : ''}Guardada com AES-256-GCM; nunca volta para a tela.`,
       teto: 'Teto de gasto por mês (US$)',

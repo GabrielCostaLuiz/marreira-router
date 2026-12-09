@@ -239,6 +239,13 @@ export function DialogoDeConta({ alvo, aoFechar }: { alvo: AlvoDaConta | null; a
                     <span className="field__hint">{t.conectar.campos.chaveDica(compativel)}</span>
                   </div>
                 ) : null}
+                {metodo === 'chave' && alvo?.upstreamId === 'cloudflare-ai' ? (
+                  <div className="field span-2">
+                    <label htmlFor="a-id-da-conta">{t.conectar.campos.idDaConta}</label>
+                    <input className="input input--mono" id="a-id-da-conta" name="idDaConta" required pattern="[A-Za-z0-9_-]{1,64}" autoComplete="off" spellCheck={false} />
+                    <span className="field__hint">{t.conectar.campos.idDaContaDica}</span>
+                  </div>
+                ) : null}
                 {compativel || alvo?.tipo === 'apikey' ? (
                   <div className="field span-2">
                     <label htmlFor="a-teto">{t.conectar.campos.teto}</label>

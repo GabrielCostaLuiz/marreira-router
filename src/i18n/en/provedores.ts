@@ -148,6 +148,8 @@ export const provedores = {
       enderecoDoServidor: 'Server URL',
       chave: 'API key',
       chaveExemplo: 'sk-…',
+      idDaConta: 'Account ID',
+      idDaContaDica: 'Cloudflare needs it to build the API address. It is on the Cloudflare dashboard, on the account home page.',
       chaveDica: (opcional) => `${opcional ? 'Leave it blank if the endpoint takes no key. ' : ''}Stored with AES-256-GCM; it never comes back to the screen.`,
       teto: 'Monthly spending cap (US$)',
       tetoExemplo: 'No cap',

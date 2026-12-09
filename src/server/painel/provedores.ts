@@ -60,7 +60,12 @@ async function exigirDestinoPublico(url: string): Promise<void> {
 }
 
 export const esquemaCredencial = z.discriminatedUnion('tipo', [
-  z.object({ tipo: z.literal('chave'), valor: z.string().trim().min(8, regra('chaveInteira')).max(8192) }),
+  z.object({
+    tipo: z.literal('chave'),
+    valor: z.string().trim().min(8, regra('chaveInteira')).max(8192),
+    /** O que o provedor pede além da chave (Cloudflare: o ID da conta, que entra no endereço). Vai nos dados do provedor. */
+    idDaConta: z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+  }),
   z.object({ tipo: z.literal('servidor-local'), url: urlHttp }),
   z.object({ tipo: z.literal('sem-credencial') }),
 ]);
@@ -114,7 +119,7 @@ function identificacao(c: Credencial): string | null {
 
 /** Credencial no formato do motor do 9router (o que o cofre guarda). */
 function paraOMotor(c: Credencial): Record<string, unknown> {
-  if (c.tipo === 'chave') return { apiKey: c.valor };
+  if (c.tipo === 'chave') return { apiKey: c.valor, ...(c.idDaConta ? { providerSpecificData: { accountId: c.idDaConta } } : {}) };
   if (c.tipo === 'servidor-local') return { providerSpecificData: { baseUrl: c.url } };
   return {};
 }

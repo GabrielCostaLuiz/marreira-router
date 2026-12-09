@@ -22,6 +22,7 @@ export function numeroOuNulo(texto: FormDataEntryValue | null): number | null {
  */
 export function contaDoFormulario(fd: Pick<FormData, 'get'>, metodo: MetodoDeConexao, compativel: boolean): NovaConta {
   const chave = String(fd.get('chave') ?? '').trim();
+  const idDaConta = String(fd.get('idDaConta') ?? '').trim();
   return {
     alias: String(fd.get('alias') ?? '').trim(),
     rotulo: String(fd.get('rotulo') ?? '').trim(),
@@ -34,6 +35,6 @@ export function contaDoFormulario(fd: Pick<FormData, 'get'>, metodo: MetodoDeCon
         ? { tipo: 'servidor-local', url: String(fd.get('url') ?? '').trim() }
         : metodo === 'sem-credencial' || (compativel && !chave)
           ? { tipo: 'sem-credencial' }
-          : { tipo: 'chave', valor: chave },
+          : { tipo: 'chave', valor: chave, ...(idDaConta ? { idDaConta } : {}) },
   };
 }
