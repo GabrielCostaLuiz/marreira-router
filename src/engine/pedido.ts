@@ -15,7 +15,9 @@ const MARCADOR_DE_CONTEXTO = /\[([0-9a-z]+)\]$/i;
 export function interpretarModelo(bruto: string, foto: Pick<Foto, 'combos' | 'modelosVirtuais' | 'provedores'>): PedidoInterpretado {
   let texto = bruto.trim();
   let seletor: string[] = [];
-  const arroba = texto.indexOf('@');
+  // O seletor é o primeiro `@` que não abre um trecho do nome: no começo ou logo depois de `/` o `@` é do modelo
+  // (`cf/@cf/black-forest-labs/flux-1-schnell`, os da Cloudflare).
+  const arroba = texto.search(/(?<=[^/])@/);
   if (arroba > 0) {
     seletor = texto
       .slice(arroba + 1)

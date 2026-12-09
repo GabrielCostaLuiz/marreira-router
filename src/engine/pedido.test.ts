@@ -20,6 +20,13 @@ describe('interpretarModelo', () => {
     expect(interpretarModelo('claude-opus-5-5@!pessoal', foto).seletor).toEqual(['!pessoal']);
   });
 
+  it('o @ que faz parte do nome do modelo não é seletor (Cloudflare)', () => {
+    const comCf = { ...foto, provedores: [{ id: 'cf' }] as never };
+    expect(interpretarModelo('cf/@cf/black-forest-labs/flux-1-schnell', comCf)).toMatchObject({ tipo: 'provedor', provedorId: 'cf', modelo: '@cf/black-forest-labs/flux-1-schnell', seletor: [] });
+    expect(interpretarModelo('cf/@cf/black-forest-labs/flux-1-schnell@principal', comCf)).toMatchObject({ modelo: '@cf/black-forest-labs/flux-1-schnell', seletor: ['principal'] });
+    expect(interpretarModelo('@cf/meta/llama-3.1', comCf)).toMatchObject({ tipo: 'auto', modelo: '@cf/meta/llama-3.1', seletor: [] });
+  });
+
   it('combo pelo nome ou com prefixo combo:', () => {
     expect(interpretarModelo('dev-pesado', foto)).toMatchObject({ tipo: 'combo', modelo: 'dev-pesado' });
     expect(interpretarModelo('combo:dev-pesado', foto)).toMatchObject({ tipo: 'combo', modelo: 'dev-pesado' });
